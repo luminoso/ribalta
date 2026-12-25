@@ -97,9 +97,8 @@ const lisbon = (iso: string) =>
 /** What the server says itself: page head, plain HTML list, feed and notifications. */
 export const SERVER_TEXT = {
   en: {
-    title: "Eventos Lumi",
-    description:
-      "Concerts, theatre, dance, cinema and workshops in Aveiro, Ílhavo, Águeda and Santa Maria da Feira, on one page.",
+    description: (area: string) =>
+      `Concerts, theatre, dance, cinema and workshops in and around ${area}, on one page.`,
     list: (area: string) => `Events in and around ${area}`,
     feed: (area: string) => `New events: ${area}`,
     soldOut: "Sold out",
@@ -109,9 +108,8 @@ export const SERVER_TEXT = {
     testBody: "Notifications are working.",
   },
   pt: {
-    title: "Eventos Lumi",
-    description:
-      "Concertos, teatro, dança, cinema e workshops em Aveiro, Ílhavo, Águeda e Santa Maria da Feira, numa só página.",
+    description: (area: string) =>
+      `Concertos, teatro, dança, cinema e workshops em ${area} e arredores, numa só página.`,
     list: (area: string) => `Eventos em ${area} e arredores`,
     feed: (area: string) => `Novos eventos: ${area}`,
     soldOut: "Esgotado",

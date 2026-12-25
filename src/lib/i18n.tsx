@@ -2,11 +2,12 @@ import { CATEGORY_LABELS, createFormat, isLang, plural, type Lang } from "@share
 import type { Category, ChangeKind } from "@shared/types";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { When } from "./events";
+import { SITE } from "./site";
 import { readPrefs, savePrefs } from "./prefs";
 import { updatePushLanguage } from "./push";
 
 const en = {
-  site: "Eventos Lumi",
+  site: SITE.name,
   pages: "Pages",
   status: "Status",
   otherLang: "Mudar para português",
@@ -28,7 +29,8 @@ const en = {
   seeEvents: "See the events",
 
   skip: "Skip to the events",
-  heading: "Upcoming events in and around Aveiro",
+  heading: `Upcoming events in and around ${SITE.area}`,
+  instance: SITE.owner ? `${SITE.owner}'s instance of Ribalta` : "Powered by Ribalta",
   loading: "Loading events",
   loadFailed: "The events could not be loaded",
   loadFailedHelp: "The server did not answer. Try again in a moment.",
@@ -149,7 +151,7 @@ const en = {
 };
 
 const pt: typeof en = {
-  site: "Eventos Lumi",
+  site: SITE.name,
   pages: "Páginas",
   status: "Estado",
   otherLang: "Switch to English",
@@ -172,7 +174,8 @@ const pt: typeof en = {
   seeEvents: "Ver os eventos",
 
   skip: "Saltar para os eventos",
-  heading: "Próximos eventos em Aveiro e arredores",
+  heading: `Próximos eventos em ${SITE.area} e arredores`,
+  instance: SITE.owner ? `Ribalta, instância de ${SITE.owner}` : "Feito com Ribalta",
   loading: "A carregar eventos",
   loadFailed: "Não foi possível carregar os eventos",
   loadFailedHelp: "O servidor não respondeu. Tente outra vez dentro de momentos.",

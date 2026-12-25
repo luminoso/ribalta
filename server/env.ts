@@ -53,7 +53,6 @@ export const config = {
   version: pkg.version as string,
   port: Number(env.PORT ?? 8080),
   dataDir: env.DATA_DIR ?? "./data",
-  area: env.AREA_NAME ?? "Aveiro",
   adminPassword: env.ADMIN_PASSWORD ?? "",
   passwordLogin: env.PASSWORD_LOGIN !== "false",
   signInPauseMs: 1000,

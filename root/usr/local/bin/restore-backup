@@ -6,12 +6,12 @@ if [[ ! -f ${1:-} ]]; then
     exit 1
 fi
 cd /app || exit 1
-s6-svc -wD -d /run/service/svc-eventos-lumi
+s6-svc -wD -d /run/service/svc-ribalta
 if [[ -z ${LSIO_NON_ROOT_USER} ]]; then
     s6-setuidgid abc node server/cli.ts restore "$1"
 else
     node server/cli.ts restore "$1"
 fi
 result=$?
-s6-svc -u /run/service/svc-eventos-lumi
+s6-svc -u /run/service/svc-ribalta
 exit "${result}"

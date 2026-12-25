@@ -60,6 +60,7 @@ import { fetchPage } from "./scrape/fetch.ts";
 import { parseListing, Recipe, slug } from "./scrape/recipe.ts";
 import { closeInterruptedRuns, isRunning, startRun, type SourceRecord } from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
+import { saveSiteInfo, siteInfo, SiteInput } from "./site.ts";
 import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
 import { isLang, type Lang } from "../shared/i18n.ts";
 import { atomFeed, publicStatus, renderPage } from "./public.ts";
@@ -249,7 +250,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     return c.json({
       events: upcomingEvents(db),
       updatedAt: last.at,
-      area: config.area,
+      area: siteInfo(db).area,
       version: config.version,
     } satisfies EventsResponse);
   });
@@ -761,6 +762,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   });
 
   const settingsPage = (): SettingsPage => ({
+    site: siteInfo(db),
     timers: timerSettings(db),
     nextReading: timers.nextReading()?.toISOString() ?? null,
     nextBackup: timers.nextBackup()?.toISOString() ?? null,
@@ -784,6 +786,17 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
         `Changed the timers: readings ${r.time} + ${r.spread} min, pauses up to ${r.gap} s. Backups ${backups}`,
       );
     }
+    return c.json(settingsPage());
+  });
+  admin.put("/site", async (c) => {
+    const { data, error } = await body(c, SiteInput);
+    if (!data) return c.json({ error }, 400);
+    const before = siteInfo(db);
+    saveSiteInfo(db, data);
+    const edits = (["name", "area", "owner"] as const)
+      .filter((k) => data[k] !== before[k])
+      .map((k) => `${k} to ${data[k] || "none"}`);
+    if (edits.length) changed(c, "settings", `Changed the site: ${edits.join(", ")}`);
     return c.json(settingsPage());
   });
   admin.post("/backups", (c) => {
@@ -916,6 +929,13 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     return c.html(renderPage(readFileSync("./dist/index.html", "utf8"), db, pageLang(c)));
   };
   app.get("/", index);
+  app.get("/manifest.webmanifest", async (c) => {
+    const { name } = siteInfo(db);
+    const file = JSON.parse(readFileSync("./dist/manifest.webmanifest", "utf8"));
+    return c.json({ ...file, name, short_name: name }, 200, {
+      "Content-Type": "application/manifest+json",
+    });
+  });
   app.use("*", serveStatic({ root: "./dist" }));
   app.get("*", index);
   return app;

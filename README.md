@@ -1,6 +1,6 @@
-# Eventos Lumi
+# Ribalta
 
-One page with every upcoming event around Aveiro, Portugal. Once a day it reads the programme pages of local venues and stores what it finds in SQLite. You get a timeline or a table, with filters. Each event says in a sentence or two what it is about, and whether Wikipedia knows the people in it.
+One page with every upcoming event in your area. Once a day it reads the programme pages of venues in Portugal and stores what it finds in SQLite. It comes set up for Aveiro, and you can point it at any venue. You get a timeline or a table, with filters. Each event says in a sentence or two what it is about, and whether Wikipedia knows the people in it.
 
 - `/` is the events page, in English or Portuguese.
 - `/added` lists the same events by the day they were found, newest first.
@@ -13,7 +13,7 @@ One page with every upcoming event around Aveiro, Portugal. Once a day it reads 
 ```bash
 cp .env.example .env    # optional: every setting has a default
 docker compose up -d --build
-docker logs eventos-lumi
+docker logs ribalta
 ```
 
 The last command shows the admin password. Open http://localhost:8080, and sign in at http://localhost:8080/admin.
@@ -33,16 +33,28 @@ Admin password: xxxxx-xxxxx-xxxxx-xxxxx
 It is shown once, and only a hash of it is stored. To find it later in the log:
 
 ```bash
-docker logs eventos-lumi 2>&1 | grep "Admin password"
+docker logs ribalta 2>&1 | grep "Admin password"
 ```
 
 The log is gone when the container is recreated. Then make a new password. This works while the site runs, and signs out everyone who used the old one:
 
 ```bash
-docker exec eventos-lumi reset-password
+docker exec ribalta reset-password
 ```
 
 To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. It then replaces the generated one.
+
+### Your own instance
+
+Ribalta is the software. Your installation gets its own name in `/admin/settings`, under "This site":
+
+- **Name** is at the top of every page, in the browser tab and on the home screen of a phone.
+- **Area** is where the events are, as in "Upcoming events in and around Aveiro".
+- **Run by** is optional. With "Ana" there, the bottom of every page says "Ana's instance of Ribalta".
+
+They are part of the database, so a backup brings them along.
+
+The built-in sources are around Aveiro. For another town, switch them off or delete them, and add your own venues. Dates and prices are read in Portuguese.
 
 ### Container settings
 
@@ -65,7 +77,7 @@ It also runs as another user with `user: 1000:1000`, and with `read_only: true`.
 
 With rootless Podman, a folder of your own mounted on `/config` needs `PUID=0` and `PGID=0`: root inside the container is you outside it. A volume needs nothing.
 
-For a shell in the container, run `docker exec -it eventos-lumi bash`.
+For a shell in the container, run `docker exec -it ribalta bash`.
 
 ### Timers
 
@@ -75,7 +87,7 @@ If the server was off at that time, it reads the sources when it starts again.
 
 ### Backups
 
-A backup is made every night between 04:00 and 04:30, and the newest 5 are kept. Change that, or make one now, in `/admin/settings`. Each backup is one archive, `eventos-lumi-<date>.tar.gz`, with everything needed to start again:
+A backup is made every night between 04:00 and 04:30, and the newest 5 are kept. Change that, or make one now, in `/admin/settings`. Each backup is one archive, `ribalta-<date>.tar.gz`, with everything needed to start again:
 
 - `events.db`, the whole database with posters, settings and logs.
 - `settings.env`, the settings the container got from `.env`.
@@ -98,8 +110,8 @@ If your proxy limits uploads, raise the limit above the size of the archive. For
 If the site does not start at all, restore from the command line. This stops the site, restores, and starts it again. The database that was there is kept as `/config/events.db.before-restore`.
 
 ```bash
-docker exec eventos-lumi ls /config/backups
-docker exec eventos-lumi restore-backup /config/backups/<file>.tar.gz
+docker exec ribalta ls /config/backups
+docker exec ribalta restore-backup /config/backups/<file>.tar.gz
 ```
 
 ### In a Docker stack
@@ -107,7 +119,7 @@ docker exec eventos-lumi restore-backup /config/backups/<file>.tar.gz
 `docker stack deploy` neither builds images nor reads `.env`. Do both first:
 
 ```bash
-docker build -t localhost/eventos-lumi:latest .
+docker build -t localhost/ribalta:latest .
 set -a; . ./.env; set +a
 docker stack deploy -c compose.yaml events
 ```
@@ -145,8 +157,8 @@ docker run --rm authelia/authelia:latest authelia crypto hash generate pbkdf2 --
 Add the client to Authelia's configuration, under `identity_providers`, `oidc`, `clients`:
 
 ```yaml
-- client_id: eventos-lumi
-  client_name: Eventos Lumi
+- client_id: ribalta
+  client_name: Ribalta
   client_secret: "$pbkdf2-sha512$..." # the digest
   redirect_uris:
     - https://events.example.com/api/admin/oidc/callback
@@ -163,7 +175,7 @@ Then set these in `.env` and run `docker compose up -d --force-recreate`:
 ```bash
 PUBLIC_URL=https://events.example.com
 OIDC_ISSUER=https://auth.example.com
-OIDC_CLIENT_ID=eventos-lumi
+OIDC_CLIENT_ID=ribalta
 OIDC_CLIENT_SECRET='the password from the first step'
 OIDC_ADMIN_USERS=your-username    # or OIDC_ADMIN_GROUPS=admins
 ```

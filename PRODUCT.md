@@ -42,7 +42,7 @@ Runs in Docker Compose or a Docker stack in a home lab, next to an existing Bypa
 
 ## Brand Commitments
 
-- No existing name, logo or palette. The product is called "Eventos Lumi" in both languages.
+- No existing name, logo or palette. The product is called "Ribalta" in both languages.
 - Binding: it must not borrow the theme of the reference frontend, which belongs to a company. The owner asked for "something more neutral".
 
 ## Evidence on Hand

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { siteInfo } from "./site.ts";
 import { CATEGORY_LABELS, createFormat, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
 import { CHANGE_KINDS } from "../shared/types.ts";
 import type { ChangeLog, EventItem, PublicStatus } from "../shared/types.ts";
@@ -32,11 +33,20 @@ export function renderPage(html: string, db: DatabaseSync, lang: Lang): string {
         `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e, lang))}${e.brief[lang] ? `<br>${escape(e.brief[lang])}` : ""}</li>`,
     )
     .join("\n");
-  const list = `<noscript><h1>${escape(text.list(config.area))}</h1><ul>${items}</ul></noscript>`;
+  const site = siteInfo(db);
+  const list = `<noscript><h1>${escape(text.list(site.area))}</h1><ul>${items}</ul></noscript>`;
+  // Functions, because "$&" in a replacement text would mean something.
   return html
     .replace('<html lang="en">', lang === "pt" ? '<html lang="pt-PT">' : '<html lang="en">')
-    .replace(`<title>${SERVER_TEXT.en.title}</title>`, `<title>${text.title}</title>`)
-    .replace(SERVER_TEXT.en.description, text.description)
+    .replace("<title>Ribalta</title>", () => `<title>${escape(site.name)}</title>`)
+    .replace(
+      '<meta name="description" content=""',
+      () => `<meta name="description" content="${escape(text.description(site.area))}"`,
+    )
+    .replace(
+      '<meta name="site" content=""',
+      () => `<meta name="site" content="${escape(JSON.stringify(site))}"`,
+    )
     .replace("<!--event-list-->", () => list);
 }
 
@@ -50,12 +60,12 @@ export function atomFeed(db: DatabaseSync, origin: string, lang: Lang): string {
   const updated = `${events[0]?.newSince ?? lisbonNow().slice(0, 10)}T00:00:00Z`;
   return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${lang}">
-  <title>${escape(SERVER_TEXT[lang].feed(config.area))}</title>
+  <title>${escape(SERVER_TEXT[lang].feed(siteInfo(db).area))}</title>
   <id>${origin}/</id>
   <link rel="self" href="${self}"/>
   <link href="${origin}/"/>
   <updated>${updated}</updated>
-  <author><name>Eventos Lumi</name></author>
+  <author><name>${escape(siteInfo(db).name)}</name></author>
 ${events
   .map(
     (e) => `  <entry>
@@ -116,7 +126,7 @@ export function publicStatus(
     .slice(0, 40);
 
   return {
-    area: config.area,
+    area: siteInfo(db).area,
     version: config.version,
     nextRun: nextRun?.toISOString() ?? null,
     running,

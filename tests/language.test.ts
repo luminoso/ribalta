@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -8,6 +8,7 @@ import { createFormat, SERVER_TEXT } from "../shared/i18n.ts";
 import type { EventItem } from "../shared/types.ts";
 import { openDb } from "../server/db.ts";
 import { atomFeed, renderPage } from "../server/public.ts";
+import { saveSiteInfo } from "../server/site.ts";
 import { digest } from "../server/push.ts";
 import { addDays } from "../server/scrape/dates.ts";
 import { lisbonNow } from "../server/env.ts";
@@ -79,8 +80,12 @@ test("the page and the feed are rendered in the language asked for", async () =>
   assert.ok(en.includes("&#60;Fado&#62;"));
   const pt = renderPage(html, db, "pt");
   assert.match(pt, /<html lang="pt-PT">/);
-  assert.match(pt, /<title>Eventos Lumi<\/title>/);
-  assert.ok(pt.includes(SERVER_TEXT.pt.description) && !pt.includes(SERVER_TEXT.en.description));
+  assert.match(pt, /<title>Ribalta<\/title>/);
+  assert.match(pt, /content="Concertos.* em Aveiro e arredores/);
+  assert.ok(
+    pt.includes(SERVER_TEXT.pt.description("Aveiro")) &&
+      !pt.includes(SERVER_TEXT.en.description("Aveiro")),
+  );
   assert.match(pt, /Esgotado/);
 
   assert.match(atomFeed(db, "https://x.pt", "en"), /term="music" label="Music"/);
@@ -107,4 +112,19 @@ test("an existing database keeps its categories, now under English names", () =>
     after.prepare("SELECT filters FROM push_subscriptions").get()!.filters,
     '{"categories":["music","dance"]}',
   );
+});
+
+test("an installation's own name is on the page, and cannot break out of it", () => {
+  const db = openDb(":memory:");
+  saveSiteInfo(db, { name: `Lumi "$&" </title><script>`, area: "Ovar", owner: "Ana" });
+  const html = renderPage(
+    readFileSync(new URL("../index.html", import.meta.url), "utf8"),
+    db,
+    "en",
+  );
+  assert.doesNotMatch(html, /<\/title><script>/);
+  assert.match(html, /<title>Lumi &#34;\$&#38;&#34; /);
+  assert.match(html, /in and around Ovar, on one page/);
+  assert.match(html, /name="site" content="\{&#34;name&#34;/);
+  assert.match(atomFeed(db, "https://a.pt", "en"), /New events: Ovar/);
 });

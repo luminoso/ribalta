@@ -1,5 +1,5 @@
 ---
-name: Eventos Lumi
+name: Ribalta
 description: Upcoming events around Aveiro, read as a tide table
 colors:
   background: "oklch(0.975 0.008 200)"
@@ -134,7 +134,7 @@ components:
     backgroundColor: "{colors.sand}"
 ---
 
-# Design System: Eventos Lumi
+# Design System: Ribalta
 
 ## Overview
 

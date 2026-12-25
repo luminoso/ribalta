@@ -56,7 +56,9 @@ export function SiteFooter({ version }: { version?: string | undefined }) {
       <Link to="/status" className="link">
         {t.sourceStatus}
       </Link>
-      {version && <span className="data">v{version}</span>}
+      <span>
+        {t.instance} {version && <span className="data">v{version}</span>}
+      </span>
     </footer>
   );
 }

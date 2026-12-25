@@ -7,7 +7,7 @@ RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 # Brings PUID, PGID, UMASK, TZ, FILE__ secrets, custom scripts and Docker mods.
 FROM ghcr.io/linuxserver/baseimage-alpine:3.25
-LABEL org.opencontainers.image.title="Eventos Lumi" \
+LABEL org.opencontainers.image.title="Ribalta" \
       org.opencontainers.image.description="Upcoming events around Aveiro on one page" \
       org.opencontainers.image.licenses="MIT"
 # Without icu-data-full, Node knows English only and every date is written wrong. The check makes

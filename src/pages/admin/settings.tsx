@@ -1,4 +1,10 @@
-import type { BackupFile, ImportResult, SettingsPage, TimerSettings } from "@shared/types";
+import type {
+  BackupFile,
+  ImportResult,
+  SettingsPage,
+  SiteInfo,
+  TimerSettings,
+} from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
@@ -112,6 +118,7 @@ function Settings({ page }: { page: SettingsPage }) {
 
   return (
     <div className="grid gap-12 lg:grid-cols-2">
+      <Site site={page.site} />
       <form
         className="grid content-start gap-8"
         onSubmit={(e) => {
@@ -299,5 +306,52 @@ function Settings({ page }: { page: SettingsPage }) {
         </Dialog>
       </section>
     </div>
+  );
+}
+
+function Site({ site }: { site: SiteInfo }) {
+  const [draft, setDraft] = useState(site);
+  const save = useMutation({
+    mutationFn: () => api<SettingsPage>("/admin/site", "PUT", draft),
+    // The name is written into the page itself.
+    onSuccess: () => location.reload(),
+  });
+  const field = (key: keyof SiteInfo, label: string, required = true) => (
+    <Row label={label}>
+      <Input
+        required={required}
+        maxLength={60}
+        value={draft[key]}
+        onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+        className="bg-card"
+      />
+    </Row>
+  );
+  return (
+    <form
+      className="grid content-start gap-4 border-b pb-10 lg:col-span-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <h2 className="text-lg font-bold">This site</h2>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {field("name", "Name")}
+        {field("area", "Area")}
+        {field("owner", "Run by (optional)", false)}
+      </div>
+      <p className="text-muted-foreground">
+        The top of every page says "{draft.name}", and the bottom says "
+        {draft.owner ? `${draft.owner}'s instance of Ribalta` : "Powered by Ribalta"}". Readers see
+        events "in and around {draft.area}".
+      </p>
+      <p role="alert" className="text-destructive empty:hidden">
+        {save.error?.message}
+      </p>
+      <Button type="submit" className="justify-self-start" disabled={save.isPending}>
+        Save
+      </Button>
+    </form>
   );
 }

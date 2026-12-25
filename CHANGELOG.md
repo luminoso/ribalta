@@ -2,6 +2,17 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-25
+
+### Added
+
+- Each installation has its own name, area and owner, set in `/admin/settings`. The bottom of every page says whose instance of Ribalta it is.
+
+### Changed
+
+- The project is now called Ribalta. The container, its service, the image and the volume are `ribalta`. Copy the old `eventos-lumi_config` volume to `ribalta_config` to keep your data. Old backups still work.
+- `AREA_NAME` is gone. The area is a setting now.
+
 ## [0.6.1] - 2026-12-25
 
 ### Added

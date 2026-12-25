@@ -18,7 +18,7 @@ if (config.passwordLogin && !config.adminPassword && !methods(db).password) {
     Admin password: ${newPassword(db)}
 
     Sign in at /admin. This is shown only once.
-    For a new one: docker exec eventos-lumi reset-password
+    For a new one: docker exec ribalta reset-password
   ***********************************************************
 `);
 }
@@ -83,7 +83,7 @@ const app = createApp(db, {
   },
 });
 const server = serve({ fetch: app.fetch, port: config.port }, () => {
-  console.log(`eventos-lumi ${config.version} on port ${config.port}`);
+  console.log(`ribalta ${config.version} on port ${config.port}`);
   console.log(
     `next reading ${readings.next?.toISOString()}, Byparr ${config.byparrUrl || "not set"}`,
   );

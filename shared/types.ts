@@ -138,7 +138,17 @@ export interface BackupFile {
   at: string;
 }
 
+export interface SiteInfo {
+  /** Shown at the top of every page. */
+  name: string;
+  /** "Upcoming events in and around ..." */
+  area: string;
+  /** Whose installation this is. Empty for no mention. */
+  owner: string;
+}
+
 export interface SettingsPage {
+  site: SiteInfo;
   timers: TimerSettings;
   nextReading: string | null;
   nextBackup: string | null;

@@ -1,11 +1,11 @@
 # Works with `docker compose up -d --build` and with `docker stack deploy`. See the README.
-name: eventos-lumi
+name: ribalta
 
 services:
-  eventos-lumi:
-    image: ${IMAGE:-localhost/eventos-lumi:latest}
+  ribalta:
+    image: ${IMAGE:-localhost/ribalta:latest}
     build: .
-    container_name: eventos-lumi
+    container_name: ribalta
     environment:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
