@@ -32,6 +32,7 @@ const PEOPLE: Record<string, [id: string, what: string, wikis: number][]> = {
 };
 let calls: string[] = [];
 let throttle = false;
+let apiError = false;
 let asked: { response_format?: unknown; provider?: unknown; messages?: { content: string }[] }[] =
   [];
 let answer: unknown;
@@ -55,6 +56,7 @@ const server = createServer(async (req, res) => {
     res.statusCode = 429;
     return res.end();
   }
+  if (apiError) return json({ error: { code: "maxlag" } });
   if (url.pathname.startsWith("/views")) return json({ items: [{ views: 900 }, { views: 1100 }] });
   if (url.searchParams.get("action") === "wbsearchentities") {
     const name = url.searchParams.get("search")!;
@@ -116,6 +118,7 @@ beforeEach(() => {
   calls = [];
   asked = [];
   throttle = false;
+  apiError = false;
 });
 
 let n = 0;
@@ -283,5 +286,15 @@ test("a notification does not wait for a long round", async () => {
   await describeEvents(db, [upcomingEvents(db)[1]!.id]);
   assert.equal(only().known.length, 0, "returned while the round was still going");
   await round;
+  assert.equal(only().known.length, 1);
+});
+
+test("an error inside a normal reply is not remembered as nobody", async () => {
+  add("Andy Sheppard", "music");
+  apiError = true;
+  await describeEvents(db);
+  assert.deepEqual(only().known, []);
+  apiError = false;
+  await describeEvents(db);
   assert.equal(only().known.length, 1);
 });

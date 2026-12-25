@@ -48,7 +48,13 @@ async function get<T>(url: string): Promise<T | null> {
       signal: AbortSignal.timeout(20_000),
     });
     if (res.status === 404) return null;
-    if (res.ok) return (await res.json()) as T;
+    if (res.ok) {
+      const body = (await res.json()) as T & { error?: { code?: string } };
+      // MediaWiki reports some failures with status 200. Taken as an answer, one would be
+      // remembered as "nobody by that name".
+      if (body.error) throw new Throttled(`Wikipedia: ${body.error.code}`);
+      return body;
+    }
     if (res.status !== 429 && res.status < 500) throw new Error(`Wikipedia: HTTP ${res.status}`);
     nextCall =
       Date.now() +
@@ -130,6 +136,8 @@ async function search(name: string, category: Category, context: string): Promis
     const t = title(lang);
     if (t) views += await monthlyViews(lang, t);
   }
+  // One word that hardly anyone looks up is more likely a coincidence, such as "Branco".
+  if (!/\s/.test(name) && views < 100) return null;
   const [site, first] = pages[0]!;
   const en = title("en");
   const pt = title("pt");

@@ -8,7 +8,7 @@ import { fold, lookUp, Throttled } from "./wiki.ts";
 
 const MAX_NAMES = 4;
 /** Raise this when namesIn finds more, so that every event is looked at again. */
-const NAMES_VERSION = 2;
+const NAMES_VERSION = 3;
 
 export interface About {
   /** Written by the AI. Null means the venue's own words are used. */

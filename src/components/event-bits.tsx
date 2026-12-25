@@ -89,7 +89,7 @@ export function FameLine({ event }: { event: EventItem }) {
         className={cn("mt-[3px] size-4 shrink-0", best.level >= 2 && "text-primary")}
         fill={best.level === 3 ? "currentColor" : "none"}
       />
-      <span className="line-clamp-2">
+      <span className="line-clamp-3 md:line-clamp-2">
         <span className={cn(best.level >= 2 && "font-medium text-foreground")}>
           {t.fame[best.level]}
         </span>
