@@ -90,7 +90,8 @@ test("later runs announce new events and report sold-out changes", async () => {
   shows.push({ id: 3, title: "Gama", date: day(2) });
   shows[0]!.soldOut = true;
   const { changes } = await run();
-  assert.deepEqual(changes, { new: ["Gama"], changed: ["Alfa: sold out"], gone: [] });
+  assert.deepEqual(changes.new, ["Gama"]);
+  assert.deepEqual(changes.soldOut, ["Alfa"]);
   assert.equal(upcomingEvents(db).find((e) => e.title === "Gama")!.newSince, TODAY);
 });
 
@@ -113,14 +114,14 @@ test("an event missing four runs in a row is withdrawn, and announced if it retu
   assert.deepEqual((await run()).changes.gone, ["Beta"]);
   assert.deepEqual(titles(), ["Alfa"]);
   shows.push(beta);
-  assert.deepEqual((await run()).changes.new, ["Beta (listed again)"]);
+  assert.deepEqual((await run()).changes.returned, ["Beta"]);
   assert.equal(upcomingEvents(db).find((e) => e.title === "Beta")!.newSince, TODAY);
 });
 
 test("a moved date is reported and saved", async () => {
   await run();
   shows[1]!.date = day(20);
-  assert.deepEqual((await run()).changes.changed, ["Beta: dates changed"]);
+  assert.deepEqual((await run()).changes.moved, ["Beta"]);
   assert.equal(upcomingEvents(db)[1]!.sessions[0]!.start, day(20));
 });
 

@@ -47,15 +47,6 @@ export interface EventsResponse {
   version: string;
 }
 
-export interface Filters {
-  q: string;
-  categories: string[];
-  cities: string[];
-  venues: string[];
-  when: "all" | "week" | "weekend" | "month";
-  hideSoldOut: boolean;
-}
-
 export type FetchMode = "auto" | "direct" | "byparr";
 
 export type Parser = "rules" | "ai";
@@ -94,11 +85,10 @@ export interface SourceRow {
   history: { runId: number; listed: number; ok: boolean }[];
 }
 
-export interface ChangeLog {
-  new: string[];
-  changed: string[];
-  gone: string[];
-}
+export const CHANGE_KINDS = ["new", "returned", "soldOut", "onSale", "moved", "gone"] as const;
+export type ChangeKind = (typeof CHANGE_KINDS)[number];
+/** Event titles by what happened to them. */
+export type ChangeLog = Record<ChangeKind, string[]>;
 
 export interface RunSource {
   runId: number;
@@ -123,9 +113,6 @@ export interface Run {
   startedAt: string;
   finishedAt: string | null;
   status: "running" | "ok" | "partial" | "failed";
-  newCount: number;
-  changedCount: number;
-  goneCount: number;
   notified: number;
   sources: RunSource[];
 }
@@ -182,5 +169,5 @@ export interface PublicStatus {
   }[];
   byMonth: { month: string; count: number }[];
   byCategory: { name: string; count: number }[];
-  changes: { at: string; source: string; kind: "new" | "changed" | "gone"; text: string }[];
+  changes: { at: string; source: string; kind: ChangeKind; title: string }[];
 }

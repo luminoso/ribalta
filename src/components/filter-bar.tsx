@@ -1,0 +1,315 @@
+import {
+  CalendarRange,
+  ChevronDown,
+  Search as SearchIcon,
+  SlidersHorizontal,
+  Table2,
+  X,
+} from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { activeCount, NO_FILTERS, type Filters, type When } from "@/lib/events";
+import { plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Input } from "./ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
+
+export type View = "cronologia" | "tabela";
+
+/** Values with how many events each has, most common first. */
+export interface Options {
+  categories: [string, number][];
+  cities: [string, number][];
+  venues: [string, number][];
+  hasNew: boolean;
+}
+
+const WHEN: Record<When, string> = {
+  all: "Todas as datas",
+  week: "Próximos 7 dias",
+  weekend: "Este fim de semana",
+  month: "Próximos 30 dias",
+};
+
+function Check({
+  checked,
+  onChange,
+  children,
+  count,
+}: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  children: string;
+  count?: number;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted pointer-coarse:py-2.5">
+      <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      <span className="flex-1">{children}</span>
+      {count !== undefined && <span className="data text-muted-foreground">{count}</span>}
+    </label>
+  );
+}
+
+function CheckList({
+  options,
+  chosen,
+  onChange,
+}: {
+  options: [string, number][];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}) {
+  return options.map(([name, count]) => (
+    <Check
+      key={name}
+      checked={chosen.includes(name)}
+      count={count}
+      onChange={(on) => onChange(on ? [...chosen, name] : chosen.filter((c) => c !== name))}
+    >
+      {name}
+    </Check>
+  ));
+}
+
+function FilterMenu({
+  label,
+  ...list
+}: {
+  label: string;
+  options: [string, number][];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}) {
+  const { chosen } = list;
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button variant="outline" className={cn("bg-card", chosen.length && "border-primary")} />
+        }
+      >
+        {chosen.length === 1 ? chosen[0] : label}
+        {chosen.length > 1 && <span className="data">({chosen.length})</span>}
+        <ChevronDown className="text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="max-h-[60vh] w-64 gap-0 overflow-y-auto p-1.5 text-[15px]"
+      >
+        <CheckList {...list} />
+        {chosen.length > 0 && (
+          <Button variant="ghost" size="sm" className="mt-1" onClick={() => list.onChange([])}>
+            Limpar
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function PeriodList({ value, onChange }: { value: When; onChange: (when: When) => void }) {
+  const name = useId();
+  return (Object.keys(WHEN) as When[]).map((when) => (
+    <label
+      key={when}
+      className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted pointer-coarse:py-2.5"
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={value === when}
+        onChange={() => onChange(when)}
+        className="size-4"
+      />
+      {WHEN[when]}
+    </label>
+  ));
+}
+
+function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="flex rounded-md border border-input bg-card p-0.5">
+      <legend className="sr-only">Vista</legend>
+      {(
+        [
+          ["cronologia", "Cronologia", CalendarRange],
+          ["tabela", "Tabela", Table2],
+        ] as const
+      ).map(([value, label, Icon]) => (
+        <label
+          key={value}
+          title={label}
+          className="flex h-[30px] cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium text-muted-foreground has-checked:bg-foreground has-checked:text-background has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
+        >
+          <input
+            type="radio"
+            name={name}
+            value={value}
+            checked={view === value}
+            onChange={() => onChange(value)}
+            className="sr-only"
+          />
+          <Icon className="size-4" aria-hidden />
+          <span className="max-lg:sr-only">{label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  useEffect(() => {
+    if (text === value) return;
+    const timer = setTimeout(() => onChange(text), 200);
+    return () => clearTimeout(timer);
+  });
+  return (
+    <div className="relative min-w-36 flex-1 sm:max-w-72">
+      <SearchIcon
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        type="search"
+        aria-label="Procurar eventos"
+        placeholder="Procurar"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        className="bg-card pl-8"
+      />
+    </div>
+  );
+}
+
+export function FilterBar({
+  filters,
+  options,
+  count,
+  view,
+  onChange,
+  onView,
+}: {
+  filters: Filters;
+  options: Options;
+  count: number;
+  view: View;
+  onChange: (filters: Filters) => void;
+  onView: (view: View) => void;
+}) {
+  const set = (change: Partial<Filters>) => onChange({ ...filters, ...change });
+  const active = activeCount(filters);
+  const result = plural(count, "evento", "eventos");
+  const lists = [
+    ["Categoria", "categories"],
+    ["Local", "cities"],
+    ["Sala", "venues"],
+  ] as const;
+  const switches = (
+    <>
+      <Check checked={filters.hideSoldOut} onChange={(hideSoldOut) => set({ hideSoldOut })}>
+        Sem esgotados
+      </Check>
+      {(options.hasNew || filters.onlyNew) && (
+        <Check checked={filters.onlyNew} onChange={(onlyNew) => set({ onlyNew })}>
+          Novidades
+        </Check>
+      )}
+    </>
+  );
+
+  return (
+    <div
+      role="search"
+      aria-label="Filtrar eventos"
+      className="flex flex-wrap items-center gap-2 py-2"
+    >
+      <SearchBox value={filters.q} onChange={(q) => set({ q })} />
+
+      <div className="contents max-md:hidden">
+        {lists.map(([label, key]) => (
+          <FilterMenu
+            key={key}
+            label={label}
+            options={options[key]}
+            chosen={filters[key]}
+            onChange={(chosen) => set({ [key]: chosen })}
+          />
+        ))}
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="outline"
+                className={cn("bg-card", filters.when !== "all" && "border-primary")}
+              />
+            }
+          >
+            {WHEN[filters.when]}
+            <ChevronDown className="text-muted-foreground" />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-56 gap-0 p-1.5 text-[15px]">
+            <PeriodList value={filters.when} onChange={(when) => set({ when })} />
+          </PopoverContent>
+        </Popover>
+        <div className="flex">{switches}</div>
+      </div>
+
+      <Sheet>
+        <SheetTrigger render={<Button variant="outline" className="bg-card md:hidden" />}>
+          <SlidersHorizontal />
+          Filtros{active > 0 && <span className="data">({active})</span>}
+        </SheetTrigger>
+        <SheetContent
+          side="bottom"
+          closeLabel="Fechar"
+          className="max-h-[85dvh] gap-0 rounded-t-lg text-[15px]"
+        >
+          <SheetTitle className="px-4 pt-4 pb-2 text-lg font-bold">Filtros</SheetTitle>
+          <div className="grid gap-4 overflow-y-auto px-2 pb-4">
+            <fieldset>
+              <legend className="px-2 pb-1 font-semibold">Período</legend>
+              <PeriodList value={filters.when} onChange={(when) => set({ when })} />
+            </fieldset>
+            {lists.map(([label, key]) => (
+              <fieldset key={key}>
+                <legend className="px-2 pb-1 font-semibold">{label}</legend>
+                <CheckList
+                  options={options[key]}
+                  chosen={filters[key]}
+                  onChange={(chosen) => set({ [key]: chosen })}
+                />
+              </fieldset>
+            ))}
+            <fieldset>
+              <legend className="px-2 pb-1 font-semibold">Mostrar</legend>
+              {switches}
+            </fieldset>
+          </div>
+          <p className="border-t px-4 py-3 text-muted-foreground" aria-live="polite">
+            {result} com estes filtros
+          </p>
+        </SheetContent>
+      </Sheet>
+
+      {(active > 0 || filters.q) && (
+        <Button variant="ghost" onClick={() => onChange(NO_FILTERS)} className="px-2">
+          <X />
+          <span className="max-md:sr-only">Limpar</span>
+        </Button>
+      )}
+
+      <div className="flex items-center gap-3 md:ml-auto max-md:w-full max-md:justify-between">
+        <p className="data text-[15px] text-muted-foreground" aria-live="polite">
+          {result}
+        </p>
+        <ViewSwitch view={view} onChange={onView} />
+      </div>
+    </div>
+  );
+}

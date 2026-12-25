@@ -1,0 +1,34 @@
+# Works with `docker compose up -d --build` and with `docker stack deploy`. See the README.
+services:
+  app:
+    image: ${IMAGE:-localhost/local-events:latest}
+    build: .
+    init: true
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      BYPARR_URL: ${BYPARR_URL:-}
+      SCHEDULE: ${SCHEDULE:-0 9 * * *}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-https://github.com}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    # Read by `docker stack deploy`. SQLite allows one writer, so never run two copies.
+    deploy:
+      replicas: 1
+      update_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+
+volumes:
+  data:

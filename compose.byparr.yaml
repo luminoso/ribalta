@@ -1,0 +1,12 @@
+# Only for people without a Byparr of their own:
+#   docker compose -f compose.yaml -f compose.byparr.yaml up -d
+services:
+  app:
+    environment:
+      BYPARR_URL: http://byparr:8191
+  byparr:
+    image: ghcr.io/thephaseless/byparr:latest
+    restart: unless-stopped
+    shm_size: "1gb"
+    tmpfs:
+      - /tmp:exec,mode=1777,size=1G

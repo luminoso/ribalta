@@ -1,0 +1,150 @@
+@import "tailwindcss";
+@import "@fontsource-variable/sofia-sans";
+@import "@fontsource-variable/sofia-sans-condensed";
+@import "@fontsource-variable/sofia-sans-extra-condensed";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: light;
+  --background: oklch(0.975 0.008 200);
+  --card: oklch(0.995 0.003 200);
+  --foreground: oklch(0.24 0.03 235);
+  --muted-foreground: oklch(0.47 0.025 230);
+  --muted: oklch(0.945 0.012 205);
+  --border: oklch(0.88 0.015 215);
+  --input: oklch(0.63 0.03 220);
+  --primary: oklch(0.45 0.1 225);
+  --primary-foreground: oklch(0.99 0.004 200);
+  --sold: oklch(0.5 0.02 250);
+  --new: oklch(0.5 0.15 345);
+  --new-foreground: oklch(0.99 0.005 345);
+  --ok: oklch(0.5 0.11 155);
+  --warn: oklch(0.52 0.11 70);
+  --destructive: oklch(0.52 0.18 28);
+  --sand: oklch(0.955 0.02 85);
+  --ghost: oklch(0.83 0.025 215);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.21 0.025 235);
+  --card: oklch(0.255 0.028 235);
+  --foreground: oklch(0.93 0.01 200);
+  --muted-foreground: oklch(0.74 0.02 220);
+  --muted: oklch(0.29 0.028 235);
+  --border: oklch(0.34 0.025 230);
+  --input: oklch(0.55 0.03 225);
+  --primary: oklch(0.76 0.09 215);
+  --primary-foreground: oklch(0.2 0.03 235);
+  --sold: oklch(0.7 0.015 250);
+  --new: oklch(0.78 0.11 345);
+  --new-foreground: oklch(0.2 0.03 345);
+  --ok: oklch(0.76 0.12 155);
+  --warn: oklch(0.81 0.12 80);
+  --destructive: oklch(0.72 0.15 28);
+  --sand: oklch(0.262 0.012 95);
+  --ghost: oklch(0.4 0.03 230);
+}
+
+@theme inline {
+  --font-sans: "Sofia Sans Variable", system-ui, sans-serif;
+  --font-data: "Sofia Sans Condensed Variable", "Sofia Sans Variable", system-ui, sans-serif;
+  --font-day: "Sofia Sans Extra Condensed Variable", "Sofia Sans Condensed Variable", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--primary);
+  --color-sold: var(--sold);
+  --color-new: var(--new);
+  --color-new-foreground: var(--new-foreground);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-sand: var(--sand);
+  --color-ghost: var(--ghost);
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    scrollbar-color: var(--ghost) transparent;
+    accent-color: var(--primary);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  a,
+  button,
+  input,
+  textarea,
+  summary {
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring, var(--primary));
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+@utility data {
+  font-family: var(--font-data);
+}
+
+@utility shell {
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 2.4vw, 2rem);
+}
+
+/* Keeps links in running text recognisable without colour. */
+@utility link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

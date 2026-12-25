@@ -1,0 +1,94 @@
+import { Link } from "@tanstack/react-router";
+import { groupByDay, isNew, isWeekend, type Entry } from "@/lib/events";
+import { dayMonth, fullDate, monthLong, price, time, weekdayShort } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { NewLabel, Poster, SoldOutLabel } from "./event-bits";
+
+function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string }) {
+  const soldOut = e.status === "sold_out";
+  const cost = price(e);
+  const when = session.end ? `até ${dayMonth(session.end)}` : time(session);
+  return (
+    <li className="group relative grid grid-cols-[1fr_auto] items-start gap-x-3 rounded-md px-2 py-2.5 hover:bg-foreground/[0.045] md:grid-cols-[3.25rem_minmax(0,1fr)_7rem_7.5rem_3rem] md:items-center md:gap-x-5">
+      <span className="data text-[15px] font-medium tabular-nums max-md:hidden">{when}</span>
+      <div className="min-w-0">
+        <p className="data text-[15px] leading-tight font-medium tabular-nums empty:hidden md:hidden">
+          {when}
+        </p>
+        <h3 className="flex flex-wrap items-center gap-x-2 text-[17px] leading-snug font-semibold">
+          <Link
+            to="/"
+            search={(s) => ({ ...s, evento: e.id })}
+            resetScroll={false}
+            className={cn(
+              "after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary",
+              soldOut && "text-muted-foreground",
+            )}
+          >
+            {e.title}
+          </Link>
+          {isNew(e, now) && <NewLabel />}
+        </h3>
+        {e.subtitle && <p className="truncate text-muted-foreground">{e.subtitle}</p>}
+        <p className="text-muted-foreground">
+          {e.venue}
+          {e.city && !e.venue.includes(e.city) && `, ${e.city}`}
+        </p>
+        <p className="data mt-0.5 flex flex-wrap items-center gap-x-2 text-[15px] md:hidden">
+          <span className="text-muted-foreground">{e.category}</span>
+          {soldOut ? <SoldOutLabel /> : cost && <span>{cost}</span>}
+        </p>
+      </div>
+      <span className="data text-[15px] text-muted-foreground max-md:hidden">{e.category}</span>
+      <span className="data text-right text-[15px] tabular-nums max-md:hidden">
+        {soldOut ? <SoldOutLabel /> : cost}
+      </span>
+      <Poster
+        event={e}
+        className="h-16 w-12 rounded-sm saturate-[0.4] transition-[filter] duration-200 group-hover:saturate-100"
+      />
+    </li>
+  );
+}
+
+export function Timeline({ entries, now }: { entries: Entry[]; now: string }) {
+  const months = Map.groupBy(groupByDay(entries), (d) => d.day.slice(0, 7));
+  return (
+    <div>
+      {[...months].map(([month, days]) => (
+        <section key={month} aria-label={monthLong(`${month}-01`)}>
+          <h2 className="sticky top-(--sticky-top) z-10 border-b bg-background pt-4 pb-1.5 text-lg font-bold first-letter:uppercase">
+            {monthLong(`${month}-01`)}
+          </h2>
+          <ol>
+            {days.map(({ day, entries }) => (
+              <li
+                key={day}
+                data-day={day}
+                className={cn(
+                  "grid scroll-mt-(--day-scroll) grid-cols-[2.75rem_1fr] gap-x-1 border-b px-2 py-1.5 sm:grid-cols-[4rem_1fr] sm:gap-x-4 sm:px-4",
+                  isWeekend(day) && "bg-sand",
+                )}
+              >
+                <div className="pt-2" aria-hidden>
+                  <span className="block font-day text-4xl leading-[0.85] font-bold tabular-nums sm:text-[44px]">
+                    {Number(day.slice(8))}
+                  </span>
+                  <span className="data mt-1 block text-base leading-tight text-muted-foreground">
+                    {day === now ? "hoje" : weekdayShort(day)}
+                  </span>
+                </div>
+                <span className="sr-only">{fullDate(day)}</span>
+                <ul className="col-start-2 row-start-1 min-w-0">
+                  {entries.map((entry) => (
+                    <Row key={`${entry.event.id}-${entry.session.start}`} entry={entry} now={now} />
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}

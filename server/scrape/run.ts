@@ -109,7 +109,14 @@ async function runSource(
 ): Promise<{ result: RunSource; fresh: EventItem[] }> {
   const started = Date.now();
   const today = lisbonNow().slice(0, 10);
-  const changes: ChangeLog = { new: [], changed: [], gone: [] };
+  const changes: ChangeLog = {
+    new: [],
+    returned: [],
+    soldOut: [],
+    onSale: [],
+    moved: [],
+    gone: [],
+  };
   const fresh: EventItem[] = [];
   const result: RunSource = {
     runId,
@@ -237,12 +244,10 @@ async function runSource(
               id,
             );
           }
-          if (returned) changes.new.push(`${item.title} (listed again)`);
+          if (returned) changes.returned.push(item.title);
           else if (known.status !== item.status && known.status !== "unknown") {
-            changes.changed.push(
-              `${item.title}: ${item.status === "sold_out" ? "sold out" : "tickets available again"}`,
-            );
-          } else if (datesMoved) changes.changed.push(`${item.title}: dates changed`);
+            changes[item.status === "sold_out" ? "soldOut" : "onSale"].push(item.title);
+          } else if (datesMoved) changes.moved.push(item.title);
           if (returned && source.baselined) {
             fresh.push(toEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(id)!));
           }
@@ -335,7 +340,7 @@ export function startRun(
         r.error,
         JSON.stringify(r.warnings),
         JSON.stringify(r.changes),
-        r.changes.new.length + r.changes.changed.length + r.changes.gone.length,
+        Object.values(r.changes).flat().length,
         r.cost,
       );
       console.log(

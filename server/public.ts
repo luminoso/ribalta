@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { CHANGE_KINDS } from "../shared/types.ts";
 import type { ChangeLog, EventItem, PublicStatus } from "../shared/types.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
@@ -113,8 +114,8 @@ export function publicStatus(
   )
     .flatMap((r) => {
       const log = JSON.parse(r.changes) as ChangeLog;
-      return (["new", "changed", "gone"] as const).flatMap((kind) =>
-        log[kind].map((text) => ({ at: r.started_at, source: r.source_name, kind, text })),
+      return CHANGE_KINDS.flatMap((kind) =>
+        log[kind].map((title) => ({ at: r.started_at, source: r.source_name, kind, title })),
       );
     })
     .slice(0, 40);

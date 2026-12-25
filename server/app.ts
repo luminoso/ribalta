@@ -101,7 +101,15 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       strictTransportSecurity: false,
     }),
   );
-  app.use("/api/*", csrf(), bodyLimit({ maxSize: 100_000 }));
+  // Compared by host: behind a TLS proxy the server itself is reached over plain HTTP.
+  const sameHost = (origin: string, c: Context) => {
+    try {
+      return new URL(origin).host === c.req.header("host");
+    } catch {
+      return false;
+    }
+  };
+  app.use("/api/*", csrf({ origin: sameHost }), bodyLimit({ maxSize: 100_000 }));
   app.onError((e, c) => {
     console.error(e);
     return c.json({ error: "Something went wrong on the server. Its log has the details" }, 500);
@@ -283,17 +291,12 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
         const sources = (perRun.all(r.id as number) as Record<string, unknown>[])
           .map(toRunSource)
           .filter((s) => !source || s.sourceId === source);
-        const count = (kind: "new" | "changed" | "gone") =>
-          sources.reduce((n, s) => n + s.changes[kind].length, 0);
         return {
           id: r.id as number,
           trigger: r.trigger as Run["trigger"],
           startedAt: r.started_at as string,
           finishedAt: r.finished_at as string | null,
           status: r.status as Run["status"],
-          newCount: count("new"),
-          changedCount: count("changed"),
-          goneCount: count("gone"),
           notified: r.notified as number,
           sources,
         };
