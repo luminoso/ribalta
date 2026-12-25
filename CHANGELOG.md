@@ -2,6 +2,23 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- Three sources further away: Super Bock Arena in Porto, and the "Teatro" and "Outros Eventos" pages of CAE in Figueira da Foz. They are off in a new installation.
+- `merge`, a rule for pages with one card per performance: cards with the same title become one event with several dates.
+- An event's category can be read from its own page.
+
+### Changed
+
+- The project is now called Eventos Lumi. The container, its service, the image and the volume are `eventos-lumi`. Copy the old `local-events_config` volume to `eventos-lumi_config` to keep your data. Old backups still work.
+
+### Fixed
+
+- When the AI key stops working, Activity says so. Events still get their text and star from the venue's words and Wikipedia.
+- A show with several dates was reported as moved each time one of them had passed.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

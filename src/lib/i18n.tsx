@@ -6,7 +6,7 @@ import { readPrefs, savePrefs } from "./prefs";
 import { updatePushLanguage } from "./push";
 
 const en = {
-  site: "Events in Aveiro",
+  site: "Eventos Lumi",
   pages: "Pages",
   status: "Status",
   otherLang: "Mudar para português",
@@ -149,7 +149,7 @@ const en = {
 };
 
 const pt: typeof en = {
-  site: "Eventos em Aveiro",
+  site: "Eventos Lumi",
   pages: "Páginas",
   status: "Estado",
   otherLang: "Switch to English",

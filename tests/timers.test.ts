@@ -88,6 +88,8 @@ test("a backup is one private archive that any tool can open, and old ones go", 
   const { dir, file } = folders();
   const db = openDb(":memory:");
   writeFileSync(file("holiday.tar.gz"), "mine");
+  // From before the rename: older, so it is the first to go.
+  writeFileSync(file("local-events-2026-01-01-000000000.tar.gz"), "old");
   process.env.PUBLIC_URL = "https://it's.test";
   const { name } = backUp(db, 2);
   assert.equal(statSync(file(name)).mode & 0o777, 0o600);

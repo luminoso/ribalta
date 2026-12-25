@@ -55,7 +55,7 @@ export function atomFeed(db: DatabaseSync, origin: string, lang: Lang): string {
   <link rel="self" href="${self}"/>
   <link href="${origin}/"/>
   <updated>${updated}</updated>
-  <author><name>local-events</name></author>
+  <author><name>Eventos Lumi</name></author>
 ${events
   .map(
     (e) => `  <entry>

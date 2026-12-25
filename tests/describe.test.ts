@@ -9,6 +9,7 @@ const { config } = await import("../server/env.ts");
 const { openDb, setSetting } = await import("../server/db.ts");
 const { PROVIDERS } = await import("../server/providers.ts");
 const { upcomingEvents } = await import("../server/events.ts");
+const { adminLog } = await import("../server/audit.ts");
 const { describeEvents, namesIn } = await import("../server/describe.ts");
 const { addDays } = await import("../server/scrape/dates.ts");
 const { lisbonNow } = await import("../server/env.ts");
@@ -36,6 +37,7 @@ let apiError = false;
 let asked: { response_format?: unknown; provider?: unknown; messages?: { content: string }[] }[] =
   [];
 let answer: unknown;
+let keyRefused = false;
 const server = createServer(async (req, res) => {
   const url = new URL(req.url!, "http://x");
   const json = (body: unknown) => {
@@ -46,6 +48,10 @@ const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     asked.push(JSON.parse(body));
+    if (keyRefused) {
+      res.statusCode = 401;
+      return json({ error: { message: "User not found." } });
+    }
     return json({
       choices: [{ message: { content: JSON.stringify(answer) } }],
       usage: { cost: 0.001 },
@@ -119,6 +125,7 @@ beforeEach(() => {
   asked = [];
   throttle = false;
   apiError = false;
+  keyRefused = false;
 });
 
 let n = 0;
@@ -297,4 +304,30 @@ test("an error inside a normal reply is not remembered as nobody", async () => {
   apiError = false;
   await describeEvents(db);
   assert.equal(only().known.length, 1);
+});
+
+test("AI: a key that stopped working is reported once, and events still get their star", async () => {
+  useTestModel();
+  add("Andy Sheppard", "music", {
+    summary: "Uma noite de jazz com músicos da cidade e convidados.",
+  });
+  add("Luana do Bem", "comedy");
+  add("Picas", "music");
+  keyRefused = true;
+  await describeEvents(db);
+  assert.equal(asked.length, 1, "the next events are not tried with a refused key");
+  assert.deepEqual(
+    upcomingEvents(db).map((e) => e.known.length),
+    [1, 1, 0],
+  );
+  assert.match(only().brief.en!, /noite de jazz/);
+  const lines = adminLog(db, 10);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!.what, /Describing events with AI failed: .*HTTP 401.*User not found/);
+
+  keyRefused = false;
+  answer = { about_en: "Jazz.", about_pt: "Jazz.", names: [] };
+  await describeEvents(db);
+  assert.equal(only().brief.en, "Jazz.", "asked again once the key works");
+  assert.equal(adminLog(db, 10).length, 1);
 });

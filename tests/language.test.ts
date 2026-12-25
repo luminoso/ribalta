@@ -79,7 +79,7 @@ test("the page and the feed are rendered in the language asked for", async () =>
   assert.ok(en.includes("&#60;Fado&#62;"));
   const pt = renderPage(html, db, "pt");
   assert.match(pt, /<html lang="pt-PT">/);
-  assert.match(pt, /<title>Eventos em Aveiro<\/title>/);
+  assert.match(pt, /<title>Eventos Lumi<\/title>/);
   assert.ok(pt.includes(SERVER_TEXT.pt.description) && !pt.includes(SERVER_TEXT.en.description));
   assert.match(pt, /Esgotado/);
 

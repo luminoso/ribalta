@@ -1,4 +1,4 @@
-# local-events
+# Eventos Lumi
 
 One page with every upcoming event around Aveiro, Portugal. Once a day it reads the programme pages of local venues and stores what it finds in SQLite. You get a timeline or a table, with filters. Each event says in a sentence or two what it is about, and whether Wikipedia knows the people in it.
 
@@ -13,7 +13,7 @@ One page with every upcoming event around Aveiro, Portugal. Once a day it reads 
 ```bash
 cp .env.example .env    # optional: every setting has a default
 docker compose up -d --build
-docker logs local-events
+docker logs eventos-lumi
 ```
 
 The last command shows the admin password. Open http://localhost:8080, and sign in at http://localhost:8080/admin.
@@ -33,13 +33,13 @@ Admin password: xxxxx-xxxxx-xxxxx-xxxxx
 It is shown once, and only a hash of it is stored. To find it later in the log:
 
 ```bash
-docker logs local-events 2>&1 | grep "Admin password"
+docker logs eventos-lumi 2>&1 | grep "Admin password"
 ```
 
 The log is gone when the container is recreated. Then make a new password. This works while the site runs, and signs out everyone who used the old one:
 
 ```bash
-docker exec local-events reset-password
+docker exec eventos-lumi reset-password
 ```
 
 To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. It then replaces the generated one.
@@ -65,7 +65,7 @@ It also runs as another user with `user: 1000:1000`, and with `read_only: true`.
 
 With rootless Podman, a folder of your own mounted on `/config` needs `PUID=0` and `PGID=0`: root inside the container is you outside it. A volume needs nothing.
 
-For a shell in the container, run `docker exec -it local-events bash`.
+For a shell in the container, run `docker exec -it eventos-lumi bash`.
 
 ### Timers
 
@@ -75,7 +75,7 @@ If the server was off at that time, it reads the sources when it starts again.
 
 ### Backups
 
-A backup is made every night between 04:00 and 04:30, and the newest 5 are kept. Change that, or make one now, in `/admin/settings`. Each backup is one archive, `local-events-<date>.tar.gz`, with everything needed to start again:
+A backup is made every night between 04:00 and 04:30, and the newest 5 are kept. Change that, or make one now, in `/admin/settings`. Each backup is one archive, `eventos-lumi-<date>.tar.gz`, with everything needed to start again:
 
 - `events.db`, the whole database with posters, settings and logs.
 - `settings.env`, the settings the container got from `.env`.
@@ -98,8 +98,8 @@ If your proxy limits uploads, raise the limit above the size of the archive. For
 If the site does not start at all, restore from the command line. This stops the site, restores, and starts it again. The database that was there is kept as `/config/events.db.before-restore`.
 
 ```bash
-docker exec local-events ls /config/backups
-docker exec local-events restore-backup /config/backups/<file>.tar.gz
+docker exec eventos-lumi ls /config/backups
+docker exec eventos-lumi restore-backup /config/backups/<file>.tar.gz
 ```
 
 ### In a Docker stack
@@ -107,7 +107,7 @@ docker exec local-events restore-backup /config/backups/<file>.tar.gz
 `docker stack deploy` neither builds images nor reads `.env`. Do both first:
 
 ```bash
-docker build -t localhost/local-events:latest .
+docker build -t localhost/eventos-lumi:latest .
 set -a; . ./.env; set +a
 docker stack deploy -c compose.yaml events
 ```
@@ -145,8 +145,8 @@ docker run --rm authelia/authelia:latest authelia crypto hash generate pbkdf2 --
 Add the client to Authelia's configuration, under `identity_providers`, `oidc`, `clients`:
 
 ```yaml
-- client_id: local-events
-  client_name: Local events
+- client_id: eventos-lumi
+  client_name: Eventos Lumi
   client_secret: "$pbkdf2-sha512$..." # the digest
   redirect_uris:
     - https://events.example.com/api/admin/oidc/callback
@@ -163,7 +163,7 @@ Then set these in `.env` and run `docker compose up -d --force-recreate`:
 ```bash
 PUBLIC_URL=https://events.example.com
 OIDC_ISSUER=https://auth.example.com
-OIDC_CLIENT_ID=local-events
+OIDC_CLIENT_ID=eventos-lumi
 OIDC_CLIENT_SECRET='the password from the first step'
 OIDC_ADMIN_USERS=your-username    # or OIDC_ADMIN_GROUPS=admins
 ```
@@ -188,7 +188,7 @@ The event list is also in the page's plain HTML, so changedetection.io and simil
 
 ## Sites that block bots
 
-Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All eight built-in sources answered plain requests on 25 December 2026.
+Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All eleven built-in sources answered plain requests on 25 December 2026.
 
 `BYPARR_URL` can point at an instance you already run. If you have none, add one:
 
@@ -199,6 +199,8 @@ docker compose -f compose.yaml -f compose.byparr.yaml up -d
 Byparr 3.1.1 times out on bol.pt. BOL puts a Cloudflare script on every page, and Byparr takes it for a challenge and waits for it to go away. Leave those sources on automatic.
 
 ## Sources and rules
+
+Eleven sources are built in. The eight around Aveiro are on. Super Bock Arena in Porto and the two CAE pages in Figueira da Foz are off until you switch them on in `/admin/sources`.
 
 A source is a page address plus a way to read it. Edit both in `/admin/sources`. Preview shows what your settings find in a saved copy of the page. Nothing is stored until you save.
 
@@ -223,10 +225,11 @@ Rules are JSON:
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `item`    | CSS selector for one event card. Leave it out to read schema.org event data from the whole page.                                                             |
 | `jsonld`  | `true` reads schema.org data inside each card for anything `fields` does not set.                                                                            |
+| `merge`   | `true` for pages with one card per performance. Cards with the same title become one event with several dates.                                               |
 | `key`     | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key. |
 | `fields`  | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                     |
 | `exclude` | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                         |
-| `detail`  | `date`, `description`, `price` and `image` from the event's own page.                                                                                        |
+| `detail`  | `date`, `description`, `price`, `image` and `category` from the event's own page.                                                                            |
 | `single`  | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                    |
 | `empty`   | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                |
 
@@ -266,7 +269,7 @@ To add another kind, write an entry in `server/providers.ts`.
 
 The short text under a title comes from the venue. If the listing only says "Um filme de Marco Martins.", the start of the full description follows it.
 
-With an AI key and model set, the model writes that sentence instead, in English and Portuguese, using only the venue's text. Each event is sent once, and again only if its text changes. To turn this off, clear "Describe every event" in `/admin/ai`.
+With an AI key and model set, the model writes that sentence instead, in English and Portuguese, using only the venue's text. Each event is sent once, and again only if its text changes. To turn this off, clear "Describe every event" in `/admin/ai`. If the key stops working, `/admin/runs` says so under Admin, and the venue's own text is used until it works again.
 
 The line with a star says how well known someone in the event is, going by Wikipedia:
 

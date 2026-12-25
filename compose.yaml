@@ -1,9 +1,11 @@
 # Works with `docker compose up -d --build` and with `docker stack deploy`. See the README.
+name: eventos-lumi
+
 services:
-  local-events:
-    image: ${IMAGE:-localhost/local-events:latest}
+  eventos-lumi:
+    image: ${IMAGE:-localhost/eventos-lumi:latest}
     build: .
-    container_name: local-events
+    container_name: eventos-lumi
     environment:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}

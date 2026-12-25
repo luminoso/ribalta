@@ -17,10 +17,11 @@ import { openDb, SCHEMA_VERSION } from "./db.ts";
 import { config, ENV_NAMES, SERVER_TZ } from "./env.ts";
 import { pack, unpack } from "./tar.ts";
 
-/** Only files with exactly this name are ever read by name or deleted. */
-const NAME = /^local-events-\d{4}-\d{2}-\d{2}-\d{9}\.tar\.gz$/;
+/** Only files with exactly this name are ever read by name or deleted. local-events was our name. */
+const NAME = /^(?:eventos-lumi|local-events)-(\d{4}-\d{2}-\d{2}-\d{9})\.tar\.gz$/;
+const stampOf = (name: string) => NAME.exec(name)?.[1] ?? "";
 
-const README = `A backup of local-events.
+const README = `A backup of Eventos Lumi.
 
 events.db     The whole database: events, posters, sources, rules, settings and logs.
 settings.env  The settings that came from .env. Copy them to the new server's .env.
@@ -35,8 +36,7 @@ export function listBackups(): BackupFile[] {
   if (!backupsPossible()) return [];
   return readdirSync(config.backupDir)
     .filter((name) => NAME.test(name))
-    .sort()
-    .reverse()
+    .sort((a, b) => stampOf(b).localeCompare(stampOf(a)))
     .map((name) => {
       const { size, mtime } = statSync(join(config.backupDir, name));
       return { name, size, at: mtime.toISOString() };
@@ -68,7 +68,7 @@ function check(path: string): void {
   };
   again.close();
   if (version > SCHEMA_VERSION) {
-    throw new Error("This backup is from a newer version of local-events. Update this one first");
+    throw new Error("This backup is from a newer version of Eventos Lumi. Update this one first");
   }
 }
 
@@ -103,7 +103,7 @@ export function backUp(db: DatabaseSync, keep: number): BackupFile {
     string,
   ];
   const stamp = `${day}-${time.replaceAll(":", "")}${String(now.getMilliseconds()).padStart(3, "0")}`;
-  const name = `local-events-${stamp}.tar.gz`;
+  const name = `eventos-lumi-${stamp}.tar.gz`;
   const path = join(config.backupDir, name);
   const copy = `${path}.db`;
   const part = `${path}.part`;
@@ -142,7 +142,7 @@ function open<T>(archive: Uint8Array, use: (file: string, env: string) => T): T 
   }
   const data = files.get("events.db");
   if (!data) throw new Error("This archive has no events.db in it");
-  const dir = mkdtempSync(join(tmpdir(), "local-events-"));
+  const dir = mkdtempSync(join(tmpdir(), "eventos-lumi-"));
   try {
     const file = join(dir, "events.db");
     writeFileSync(file, data, { mode: 0o600 });

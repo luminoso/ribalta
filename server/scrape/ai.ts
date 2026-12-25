@@ -190,6 +190,16 @@ export interface Turn {
   content: string;
 }
 
+/** Something is wrong with the model or its provider, not with the page. */
+export class AiError extends Error {
+  /** Asking again will not help until the admin changes something. */
+  readonly final: boolean;
+  constructor(message: string, final = false) {
+    super(message);
+    this.final = final;
+  }
+}
+
 /**
  * One question with structured output: the model must answer in the JSON schema. The answer is
  * still checked here before anything uses it, because not every service enforces it.
@@ -199,7 +209,7 @@ export async function askModel<T extends z.ZodType>(
   { name, schema, system, turns }: { name: string; schema: T; system: string; turns: Turn[] },
 ): Promise<{ data: z.infer<T>; cost: number }> {
   const ai = aiConfig(db);
-  if (!ai.ready) throw new Error("No AI model is set up. Choose one in AI settings");
+  if (!ai.ready) throw new AiError("No AI model is set up. Choose one in AI settings");
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
   const res = await fetch(`${ai.baseUrl}/chat/completions`, {
     method: "POST",
@@ -214,6 +224,8 @@ export async function askModel<T extends z.ZodType>(
       },
       messages: [{ role: "system", content: system }, ...turns],
     }),
+  }).catch((e: Error) => {
+    throw new AiError(`The AI provider could not be reached (${e.name})`);
   });
   const body = (await res.json().catch(() => null)) as {
     error?: { message?: string };
@@ -227,10 +239,14 @@ export async function askModel<T extends z.ZodType>(
   const choice = body?.choices?.[0];
   const failure = body?.error?.message ?? choice?.error?.message;
   if (!res.ok || failure) {
-    throw new Error(`The AI provider failed (HTTP ${res.status}): ${failure ?? "no details"}`);
+    throw new AiError(
+      `The AI provider failed (HTTP ${res.status}): ${failure ?? "no details"}`,
+      // A key that is wrong, out of credit or not allowed. The next question would fail too.
+      [401, 402, 403].includes(res.status),
+    );
   }
   if (choice?.finish_reason === "length") {
-    throw new Error("The model ran out of output space before finishing its answer");
+    throw new AiError("The model ran out of output space before finishing its answer");
   }
   try {
     return {
@@ -238,7 +254,7 @@ export async function askModel<T extends z.ZodType>(
       cost: body?.usage?.cost ?? 0,
     };
   } catch {
-    throw new Error("The model's answer did not match the expected structure. Try another model");
+    throw new AiError("The model's answer did not match the expected structure. Try another model");
   }
 }
 

@@ -3,7 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Category, Fame } from "../shared/types.ts";
 import { config, lisbonNow } from "./env.ts";
-import { aiConfig, askModel } from "./scrape/ai.ts";
+import { logAdmin } from "./audit.ts";
+import { AiError, aiConfig, askModel } from "./scrape/ai.ts";
 import { fold, lookUp, Throttled } from "./wiki.ts";
 
 const MAX_NAMES = 4;
@@ -24,6 +25,7 @@ interface Row {
   category: Category;
   summary: string | null;
   description: string | null;
+  about: string | null;
   about_hash: string | null;
 }
 
@@ -128,13 +130,16 @@ async function work(db: DatabaseSync, only: number[] | undefined): Promise<numbe
   const rows = (
     db
       .prepare(
-        `SELECT id, title, subtitle, category, summary, description, about_hash FROM events
+        `SELECT id, title, subtitle, category, summary, description, about, about_hash FROM events
          WHERE last_date >= ? ORDER BY last_date`,
       )
       .all(lisbonNow().slice(0, 10)) as unknown as Row[]
   ).filter((r) => !only || only.includes(r.id));
   let cost = 0;
   let failures = 0;
+  let aiFailures = 0;
+  let aiDown = false;
+  let aiProblem: string | null = null;
   for (const row of rows) {
     const hash = createHash("sha256")
       .update(
@@ -150,22 +155,43 @@ async function work(db: DatabaseSync, only: number[] | undefined): Promise<numbe
       )
       .digest("hex");
     if (row.about_hash === hash) continue;
-    try {
-      const done = await describe(db, row, useAi);
-      cost += done.cost;
+    const save = (about: About, done: string | null) =>
       db.prepare("UPDATE events SET about = ?, about_hash = ? WHERE id = ? AND title = ?").run(
-        JSON.stringify(done.about),
-        hash,
+        JSON.stringify(about),
+        done,
         row.id,
         // A backup may have been imported meanwhile, with other events under the same numbers.
         row.title,
       );
+    try {
+      if (useAi && !aiDown) {
+        try {
+          const done = await describe(db, row, true);
+          cost += done.cost;
+          save(done.about, hash);
+          aiFailures = 0;
+          continue;
+        } catch (e) {
+          if (!(e instanceof AiError)) throw e;
+          aiProblem = e.message;
+          aiDown = e.final || ++aiFailures === 3;
+        }
+      }
+      // Without the model, the venue's words and the names in the title are better than nothing.
+      // While it is only failing, the event counts as not done and is asked about next time.
+      if (useAi && row.about) continue;
+      save((await describe(db, row, false)).about, useAi ? null : hash);
       failures = 0;
     } catch (e) {
       console.warn(`no background for "${row.title}": ${(e as Error).message}`);
       // The rest waits for the next reading instead of failing one by one.
       if (e instanceof Throttled || ++failures === 3) break;
     }
+  }
+  if (aiProblem) {
+    const what = `Describing events with AI failed: ${aiProblem}`;
+    console.error(what);
+    logAdmin(db, { who: "AI", ip: "local", kind: "refused", what });
   }
   return cost;
 }
