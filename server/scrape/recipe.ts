@@ -1,0 +1,368 @@
+import * as cheerio from "cheerio";
+import type { AnyNode } from "domhandler";
+import { z } from "zod";
+import type { Category, Session, Status } from "../../shared/types.ts";
+import { mergeSessions, parseDates } from "./dates.ts";
+
+const regex = z.string().refine(
+  (s) => {
+    try {
+      new RegExp(s);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { message: "is not a valid regular expression" },
+);
+
+/** A CSS selector, or an object when an attribute, a pattern or a fixed value is needed. */
+const Field = z.union([
+  z.string().min(1),
+  z
+    .strictObject({
+      sel: z.string().optional(),
+      attr: z.string().optional(),
+      regex: regex.optional(),
+      const: z.string().optional(),
+      /** Ignore text that sits in child elements. */
+      own: z.boolean().optional(),
+      /** Read what follows the element, up to the next one matching this selector. */
+      until: z.string().optional(),
+    })
+    .refine((f) => f.sel || f.attr || f.const, { message: "needs sel, attr or const" }),
+]);
+type Field = z.infer<typeof Field>;
+
+export const Recipe = z.strictObject({
+  /** One event card. Leave it out to read schema.org Event data from the whole page. */
+  item: z.string().min(1).optional(),
+  /** Read schema.org Event JSON-LD inside each card for anything `fields` does not set. */
+  jsonld: z.boolean().optional(),
+  /** Builds the event's permanent key from its URL, so two sources with one event share it. */
+  key: z.strictObject({ prefix: z.string().min(1), regex }).optional(),
+  fields: z
+    .strictObject({
+      title: Field.optional(),
+      subtitle: Field.optional(),
+      url: Field.optional(),
+      venue: Field.optional(),
+      city: Field.optional(),
+      category: Field.optional(),
+      date: Field.optional(),
+      image: Field.optional(),
+      summary: Field.optional(),
+      price: Field.optional(),
+      soldOut: Field.optional(),
+    })
+    .default({}),
+  exclude: z
+    .array(z.strictObject({ field: z.enum(["title", "category", "summary", "venue"]), regex }))
+    .default([]),
+  /** Read from the event's own page. */
+  detail: z
+    .strictObject({
+      date: Field.optional(),
+      description: Field.optional(),
+      price: Field.optional(),
+    })
+    .optional(),
+});
+export type Recipe = z.infer<typeof Recipe>;
+
+export interface Parsed {
+  key: string;
+  title: string;
+  subtitle: string | null;
+  venue: string | null;
+  city: string | null;
+  category: string | null;
+  summary: string | null;
+  image: string | null;
+  url: string | null;
+  price: string | null;
+  status: Status;
+  sessions: Session[];
+  excludedBy: string | null;
+  problem: string | null;
+}
+
+type Doc = cheerio.CheerioAPI;
+type Node = cheerio.Cheerio<AnyNode>;
+
+const BLOCKS = "p, div, li, h1, h2, h3, h4, tr";
+
+/** Text with line breaks kept where the page has them. */
+function textOf($: Doc, node: Node): string {
+  const copy = node.clone();
+  copy.find("script, style").remove();
+  copy.find("br").replaceWith("\n");
+  copy.find(BLOCKS).each((_, el) => {
+    $(el).append("\n");
+  });
+  return copy
+    .text()
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/ ?\n ?/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function readAll($: Doc, root: Node, field: Field | undefined): string[] {
+  if (!field) return [];
+  const f = typeof field === "string" ? { sel: field } : field;
+  if ("const" in f && f.const !== undefined) return [f.const];
+  const nodes = f.sel ? root.find(f.sel) : root;
+  const attr = "attr" in f ? f.attr : undefined;
+  const own = "own" in f && f.own;
+  const until = "until" in f ? f.until : undefined;
+  const pattern = "regex" in f && f.regex ? new RegExp(f.regex, "iu") : null;
+  return nodes
+    .toArray()
+    .map((el) => {
+      if (attr) return $(el).attr(attr) ?? "";
+      if (until) {
+        return $(el)
+          .nextUntil(until)
+          .toArray()
+          .map((n) => textOf($, $(n)))
+          .filter(Boolean)
+          .join("\n\n");
+      }
+      if (!own) return textOf($, $(el));
+      return textOf($, $(el).clone().children().remove().end());
+    })
+    .map((value) => {
+      if (!pattern) return value;
+      const m = pattern.exec(value);
+      return m ? (m[1] ?? m[0]) : "";
+    })
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+const read = ($: Doc, root: Node, field: Field | undefined) => readAll($, root, field)[0] ?? null;
+
+const SMALL = new Set(
+  "a à ao aos as às by com da das de do dos e em na nas no nos o of os ou para pela pelo por the um uma".split(
+    " ",
+  ),
+);
+
+/** Ticket sites shout. Parts of a title written only in capitals become title case. */
+export function calmTitle(title: string): string {
+  return title
+    .replace(/\[(estreia[^\]]*|esgotado)\]/gi, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" | ")
+    .map(calmPart)
+    .join(" | ");
+}
+
+function calmPart(t: string): string {
+  if (/\p{Ll}/u.test(t) || t.replace(/\P{L}/gu, "").length < 5) return t;
+  return t.replace(/[\p{L}\d]+(?:['’][\p{L}]+)?/gu, (word, at: number) => {
+    const lower = word.toLowerCase();
+    const starts = at === 0 || /[|:–—\-/([.!?"“]\s*$/.test(t.slice(0, at));
+    if (!starts && SMALL.has(lower)) return lower;
+    if (/^[IVX]{2,}$/.test(word)) return word;
+    const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+    return /^d['’]/.test(lower) ? `D${lower.charAt(1)}${capital(lower.slice(2))}` : capital(lower);
+  });
+}
+
+/** The lowest price in the text as "7.50", "0" when it says entry is free, null when unknown. */
+export function parsePrice(text: string | null): string | null {
+  if (!text) return null;
+  const prices = [...text.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?\b)/gi)].map((m) =>
+    Number(m[1]!.replace(",", ".")),
+  );
+  if (prices.length) return String(Math.min(...prices));
+  if (/entrada (livre|gratuita)|gratuito|grátis/i.test(text)) return "0";
+  return null;
+}
+
+const CATEGORY_RULES: [RegExp, Category][] = [
+  [/stand.?up|com[eé]dia|humor/i, "Comédia"],
+  [/workshop|forma[cç][aã]o|masterclass|oficina|curso/i, "Workshops"],
+  [/dan[cç]a|bailado|ballet/i, "Dança"],
+  [/cinema|filme/i, "Cinema"],
+  [/conversa|confer[eê]ncia|palestra|debate|poesia|literatura/i, "Conversas"],
+  [/exposi[cç]|instala[cç]/i, "Exposições"],
+  [/fam[ií]lia|infantil|marionetas|crian[cç]as|circo/i, "Família"],
+  [/teatro\s*&\s*arte\s+(teatro|musical)/i, "Teatro"],
+  [/m[uú]sica|concerto|festival|jazz|fado|[oó]pera/i, "Música"],
+  [/teatro|musical|encenada/i, "Teatro"],
+];
+/** The source's own category decides; the title only helps when that says nothing. */
+export function categorize(raw: string | null, title: string): Category {
+  for (const text of [raw ?? "", title]) {
+    for (const [pattern, category] of CATEGORY_RULES) if (pattern.test(text)) return category;
+  }
+  return "Outros";
+}
+
+interface JsonLdEvent {
+  name?: string;
+  url?: string;
+  image?: unknown;
+  startDate?: string;
+  endDate?: string;
+  description?: string;
+  location?: { name?: string; address?: { addressLocality?: string } };
+  offers?: unknown;
+}
+
+function jsonLdEvents($: Doc, root: Node): JsonLdEvent[] {
+  const found: JsonLdEvent[] = [];
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== "object") return;
+    const n = node as Record<string, unknown>;
+    if ([n["@type"]].flat().some((t) => typeof t === "string" && /(Event|Festival)$/.test(t))) {
+      found.push(n as JsonLdEvent);
+    } else {
+      visit(n["@graph"]);
+      visit(n["itemListElement"]);
+      visit(n["item"]);
+    }
+  };
+  const selector = 'script[type="application/ld+json"]';
+  root
+    .find(selector)
+    .addBack(selector)
+    .each((_, el) => {
+      try {
+        visit(JSON.parse($(el).text()));
+      } catch {
+        // One malformed block must not lose the rest of the page.
+      }
+    });
+  return found;
+}
+
+function jsonLdSessions(ev: JsonLdEvent, today: string): Session[] {
+  const first = parseDates(ev.startDate ?? "", today)[0];
+  const last = parseDates(ev.endDate ?? "", today)[0];
+  if (!first) return [];
+  if (!last || last.start <= first.start) return [first];
+  const [a, b] = [first.start.slice(0, 10), last.start.slice(0, 10)];
+  const nights = (Date.parse(b) - Date.parse(a)) / 86_400_000;
+  // Ticket sites put the last performance in endDate, so two close dates are two sessions. Over a
+  // longer span there may be more in between, which only a range can say honestly.
+  if (nights <= 1) return [first, last];
+  return [{ start: first.start, end: b }];
+}
+
+const text = (v: unknown) => (typeof v === "string" ? cheerio.load(v).text().trim() || null : null);
+
+function jsonLdImage(image: unknown): string | null {
+  const first = [image].flat()[0];
+  return typeof first === "string" ? first : ((first as { url?: string } | undefined)?.url ?? null);
+}
+
+function jsonLdPrice(offers: unknown): string | null {
+  const prices = [offers]
+    .flat()
+    .map((o) => o as { price?: unknown; lowPrice?: unknown } | undefined)
+    .map((o) => Number(o?.lowPrice ?? o?.price ?? NaN))
+    .filter((n) => n > 0);
+  return prices.length ? String(Math.min(...prices)) : null;
+}
+
+function absolute(url: string | null, base: string): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url, base);
+    return /^https?:$/.test(u.protocol) ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function keyOf(recipe: Recipe, url: string | null): string | null {
+  if (!url) return null;
+  const u = new URL(url);
+  if (!recipe.key) return `${u.host}${u.pathname}${u.search}`;
+  const m = new RegExp(recipe.key.regex, "iu").exec(url);
+  return m ? `${recipe.key.prefix}:${m[1] ?? m[0]}` : null;
+}
+
+export function parseListing(html: string, recipe: Recipe, base: string, today: string): Parsed[] {
+  const $ = cheerio.load(html);
+  const body = $.root() as unknown as Node;
+  const cards: { node: Node; ld: JsonLdEvent | undefined }[] = recipe.item
+    ? body
+        .find(recipe.item)
+        .toArray()
+        .map((el) => ({
+          node: $(el) as Node,
+          ld: recipe.jsonld ? jsonLdEvents($, $(el) as Node)[0] : undefined,
+        }))
+    : jsonLdEvents($, body).map((ld) => ({ node: $([]) as unknown as Node, ld }));
+
+  const seen = new Set<string>();
+  return cards.flatMap(({ node, ld }) => {
+    const f = recipe.fields;
+    const get = (field: Field | undefined) => read($, node, field);
+    const title = get(f.title) ?? text(ld?.name) ?? "";
+    const url = absolute(get(f.url) ?? ld?.url ?? null, base);
+    const summary = get(f.summary) ?? text(ld?.description);
+    const category = get(f.category);
+    const venue = get(f.venue) ?? text(ld?.location?.name);
+    const dated = readAll($, node, f.date).flatMap((d) => parseDates(d, today));
+    const sessions = mergeSessions(dated.length ? dated : ld ? jsonLdSessions(ld, today) : []);
+    const key = keyOf(recipe, url);
+    if (key && seen.has(key)) return [];
+    if (key) seen.add(key);
+
+    const values = { title, category, summary, venue };
+    const rule = recipe.exclude.find((r) => new RegExp(r.regex, "iu").test(values[r.field] ?? ""));
+    const problem = !title
+      ? "no title"
+      : !url
+        ? "no link"
+        : !key
+          ? "the key pattern does not match the link"
+          : null;
+    return [
+      {
+        key: key ?? "",
+        title: calmTitle(title),
+        subtitle:
+          get(f.subtitle)
+            ?.replace(/\s*\/?\s*\n\s*/g, " · ")
+            .replace(/\s*\/$/, "") ?? null,
+        venue: venue ? calmTitle(venue) : null,
+        city: get(f.city) ?? text(ld?.location?.address?.addressLocality),
+        category: category?.replace(/\s+/g, " ") ?? null,
+        summary,
+        image: absolute(get(f.image) ?? jsonLdImage(ld?.image), base),
+        url,
+        price: parsePrice(get(f.price)) ?? jsonLdPrice(ld?.offers),
+        status: !f.soldOut ? "unknown" : get(f.soldOut) ? "sold_out" : "on_sale",
+        sessions,
+        excludedBy: rule ? `${rule.field} matches ${rule.regex}` : null,
+        problem,
+      } satisfies Parsed,
+    ];
+  });
+}
+
+export interface Detail {
+  sessions: Session[];
+  description: string | null;
+  price: string | null;
+}
+
+export function parseDetail(html: string, recipe: Recipe, today: string): Detail {
+  const $ = cheerio.load(html);
+  const body = $.root() as unknown as Node;
+  const d = recipe.detail ?? {};
+  const description = readAll($, body, d.description).join("\n\n").trim();
+  return {
+    sessions: mergeSessions(readAll($, body, d.date).flatMap((t) => parseDates(t, today))),
+    description: description ? description.slice(0, 1500) : null,
+    price: parsePrice(readAll($, body, d.price).join(" ")),
+  };
+}

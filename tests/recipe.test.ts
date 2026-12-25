@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  calmTitle,
+  categorize,
+  parseDetail,
+  parseListing,
+  parsePrice,
+  Recipe,
+} from "../server/scrape/recipe.ts";
+import { DEFAULT_SOURCES } from "../server/sources.ts";
+
+const TODAY = "2026-12-25";
+const fixture = (name: string) =>
+  readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+const source = (id: string) => {
+  const s = DEFAULT_SOURCES.find((d) => d.id === id)!;
+  return { url: s.url, recipe: Recipe.parse(s.recipe) };
+};
+const listing = (id: string, file: string) => {
+  const { url, recipe } = source(id);
+  return parseListing(fixture(file), recipe, url, TODAY);
+};
+
+test("BOL listing: dates, price and link come from the card's data", () => {
+  const items = listing("bol_agueda", "bol-listing.html");
+  assert.equal(items.length, 5);
+  const evita = items.find((i) => i.key === "bol:190045")!;
+  assert.equal(evita.title, "Evita");
+  assert.equal(evita.venue, "Centro de Artes de Águeda");
+  assert.equal(evita.price, "15");
+  assert.equal(evita.status, "on_sale");
+  assert.deepEqual(evita.sessions, [{ start: "2027-01-15T21:30" }, { start: "2027-01-16T21:30" }]);
+});
+
+test("BOL listing: the sold-out badge beats the InStock in the data", () => {
+  const items = listing("bol_agueda", "bol-listing.html");
+  assert.match(fixture("bol-listing.html"), /InStock/);
+  assert.deepEqual(
+    items.filter((i) => i.status === "sold_out").map((i) => i.title),
+    ["Joana Tavares"],
+  );
+});
+
+test("BOL detail: a synopsis with nested paragraphs is read up to the next heading", () => {
+  const { recipe } = source("bol_agueda");
+  const { description } = parseDetail(fixture("bol-detail.html"), recipe, TODAY);
+  assert.match(description!, /^SINOPSE - TOUR ‘INVERBO’/);
+  assert.match(description!, /música portuguesa/);
+  assert.doesNotMatch(description!, /Preços/);
+});
+
+test("Teatro Aveirense: school sessions are excluded, their public twin is kept", () => {
+  const items = listing("teatroaveirense", "ta-listing.html");
+  const school = items.find((i) => i.key === "ta:quebra-cabecas-v")!;
+  const open = items.find((i) => i.key === "ta:quebra-cabecas")!;
+  assert.match(school.excludedBy!, /summary/);
+  assert.equal(open.excludedBy, null);
+  assert.equal(open.title, "Quebra-Cabeças");
+  assert.equal(open.subtitle, "Cláudia Nóvoa");
+  assert.equal(items.find((i) => i.key === "ta:concerto-de-ano-novo")!.status, "sold_out");
+});
+
+test("Teatro Aveirense detail: every session with time and room, and the price", () => {
+  const { recipe } = source("teatroaveirense");
+  const detail = parseDetail(fixture("ta-detail.html"), recipe, TODAY);
+  assert.deepEqual(detail.sessions, [
+    { start: "2027-01-01T18:00", room: "Sala Principal" },
+    { start: "2027-01-02T21:30", room: "Sala Principal" },
+  ]);
+  assert.equal(detail.price, "5");
+});
+
+test("Ticketline: 'Top da semana' uses the same cards and is ignored", () => {
+  assert.match(fixture("ticketline-listing.html"), /Top da semana/);
+  const items = listing("ticketline_auchan", "ticketline-listing.html");
+  assert.ok(items.length >= 1);
+  assert.ok(items.every((i) => i.category === "Formação"));
+  assert.deepEqual(items[0]!.sessions, [{ start: "2027-01-09" }]);
+});
+
+test("a recipe with no selectors reads schema.org events from any page", () => {
+  const html = `<script type="application/ld+json">{"@graph":[{"@type":"MusicEvent","name":"Jazz &amp; Blues",
+    "url":"/e/1","startDate":"2027-03-01T21:00:00+00:00","location":{"name":"Bar"},"offers":[{"price":"12"},{"price":"9"}]},
+    {"@type":"Organization","name":"x"}]}</script><script type="application/ld+json">{broken</script>`;
+  const [item, ...rest] = parseListing(html, Recipe.parse({}), "https://bar.pt/agenda", TODAY);
+  assert.equal(rest.length, 0);
+  assert.equal(item!.title, "Jazz & Blues");
+  assert.equal(item!.url, "https://bar.pt/e/1");
+  assert.equal(item!.key, "bar.pt/e/1");
+  assert.equal(item!.price, "9");
+});
+
+test("links that are not http are rejected", () => {
+  const html = `<div class=e><a href="javascript:alert(1)">X</a></div>`;
+  const recipe = Recipe.parse({
+    item: ".e",
+    fields: { title: "a", url: { sel: "a", attr: "href" } },
+  });
+  assert.equal(parseListing(html, recipe, "https://a.pt", TODAY)[0]!.problem, "no link");
+});
+
+test("calmTitle", () => {
+  assert.equal(
+    calmTitle("CONCERTO DE ANO NOVO | LENA D'ÁGUA"),
+    "Concerto de Ano Novo | Lena D'Água",
+  );
+  assert.equal(
+    calmTitle("CELTIC LEGENDS | Santa Maria da Feira"),
+    "Celtic Legends | Santa Maria da Feira",
+  );
+  assert.equal(calmTitle("EXODUS II"), "Exodus II");
+  assert.equal(calmTitle("GNR"), "GNR");
+  assert.equal(calmTitle("Capitão Fausto [ESTREIA]"), "Capitão Fausto");
+});
+
+test("parsePrice", () => {
+  assert.equal(parsePrice("Plateia 35€ Balcão 30€"), "30");
+  assert.equal(parsePrice("Geral: 7,50 euros"), "7.5");
+  assert.equal(parsePrice("Entrada livre"), "0");
+  assert.equal(parsePrice("Maiores de 6 anos"), null);
+});
+
+test("categorize", () => {
+  assert.equal(categorize("Teatro & Arte Stand-Up", "x"), "Comédia");
+  assert.equal(categorize("Teatro & Arte Musical", "x"), "Teatro");
+  assert.equal(categorize("Música & Festivais Dança", "x"), "Dança");
+  assert.equal(categorize("Formação", "Risotto"), "Workshops");
+  assert.equal(categorize(null, "Coisa"), "Outros");
+});

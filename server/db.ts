@@ -1,0 +1,130 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { config } from "./env.ts";
+import { DEFAULT_SOURCES } from "./sources.ts";
+
+/** Each entry runs once, in order. Append only: PRAGMA user_version counts how many have run. */
+const MIGRATIONS = [
+  `CREATE TABLE sources (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     url TEXT NOT NULL,
+     enabled INTEGER NOT NULL DEFAULT 1,
+     fetch_mode TEXT NOT NULL DEFAULT 'auto',
+     parser TEXT NOT NULL DEFAULT 'rules',
+     recipe TEXT NOT NULL,
+     ai_hint TEXT NOT NULL DEFAULT '',
+     ai_hash TEXT,
+     ai_result TEXT,
+     baselined INTEGER NOT NULL DEFAULT 0,
+     snapshot TEXT,
+     snapshot_at TEXT,
+     snapshot_via TEXT,
+     position INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE TABLE events (
+     id INTEGER PRIMARY KEY,
+     key TEXT NOT NULL UNIQUE,
+     title TEXT NOT NULL,
+     subtitle TEXT,
+     venue TEXT NOT NULL,
+     city TEXT,
+     category TEXT NOT NULL,
+     description TEXT,
+     image TEXT,
+     url TEXT NOT NULL,
+     price TEXT,
+     status TEXT NOT NULL,
+     sessions TEXT NOT NULL,
+     last_date TEXT NOT NULL,
+     listed_dates TEXT NOT NULL,
+     first_seen TEXT NOT NULL,
+     announced_at TEXT,
+     detail_at TEXT
+   );
+   CREATE INDEX events_last_date ON events (last_date);
+   CREATE TABLE event_sources (
+     event_id INTEGER NOT NULL REFERENCES events ON DELETE CASCADE,
+     source_id TEXT NOT NULL REFERENCES sources ON DELETE CASCADE,
+     misses INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (event_id, source_id)
+   );
+   CREATE TABLE runs (
+     id INTEGER PRIMARY KEY,
+     trigger TEXT NOT NULL,
+     started_at TEXT NOT NULL,
+     finished_at TEXT,
+     status TEXT NOT NULL,
+     notified INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE TABLE run_sources (
+     run_id INTEGER NOT NULL REFERENCES runs ON DELETE CASCADE,
+     source_id TEXT NOT NULL,
+     source_name TEXT NOT NULL,
+     started_at TEXT NOT NULL,
+     ok INTEGER NOT NULL,
+     via TEXT,
+     ms INTEGER NOT NULL,
+     listed INTEGER NOT NULL DEFAULT 0,
+     excluded INTEGER NOT NULL DEFAULT 0,
+     error TEXT,
+     warnings TEXT NOT NULL DEFAULT '[]',
+     changes TEXT NOT NULL,
+     change_count INTEGER NOT NULL DEFAULT 0,
+     cost REAL NOT NULL DEFAULT 0,
+     PRIMARY KEY (run_id, source_id)
+   );
+   CREATE INDEX run_sources_source ON run_sources (source_id, run_id);
+   CREATE TABLE visits (
+     day TEXT NOT NULL,
+     visitor TEXT NOT NULL,
+     views INTEGER NOT NULL DEFAULT 1,
+     PRIMARY KEY (day, visitor)
+   );
+   CREATE TABLE push_subscriptions (
+     endpoint TEXT PRIMARY KEY,
+     p256dh TEXT NOT NULL,
+     auth TEXT NOT NULL,
+     filters TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+];
+
+export function openDb(path: string): DatabaseSync {
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  const row = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  for (let v = row.user_version; v < MIGRATIONS.length; v++) {
+    db.exec(`BEGIN; ${MIGRATIONS[v]} PRAGMA user_version = ${v + 1}; COMMIT;`);
+  }
+  const count = db.prepare("SELECT count(*) AS n FROM sources").get() as { n: number };
+  if (count.n === 0) {
+    const insert = db.prepare(
+      "INSERT INTO sources (id, name, url, recipe, position) VALUES (?, ?, ?, ?, ?)",
+    );
+    DEFAULT_SOURCES.forEach((s, i) =>
+      insert.run(s.id, s.name, s.url, JSON.stringify(s.recipe, null, 2), i),
+    );
+  }
+  return db;
+}
+
+export function openDataDb(): DatabaseSync {
+  mkdirSync(config.dataDir, { recursive: true });
+  return openDb(join(config.dataDir, "events.db"));
+}
+
+export function setSetting(db: DatabaseSync, key: string, value: string): void {
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value);
+}
+
+export function getSetting(db: DatabaseSync, key: string, create: () => string): string {
+  const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as
+    { value: string } | undefined;
+  if (row) return row.value;
+  const value = create();
+  db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(key, value);
+  return value;
+}

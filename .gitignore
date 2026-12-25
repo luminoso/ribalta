@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+# Reference material from other projects. Never publish it.
+examples/
+# Impeccable working files; surfaces/ and design.json are kept
+.impeccable/*
+!.impeccable/surfaces/
+!.impeccable/design.json
+!.impeccable/config.json
+test-results/

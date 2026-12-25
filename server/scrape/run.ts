@@ -1,0 +1,373 @@
+import type { DatabaseSync } from "node:sqlite";
+import type {
+  ChangeLog,
+  EventItem,
+  FetchMode,
+  Parser,
+  Run,
+  RunSource,
+} from "../../shared/types.ts";
+import { config, lisbonNow } from "../env.ts";
+import { MAX_MISSES, toEvent } from "../events.ts";
+import { notifyNew } from "../push.ts";
+import { parseWithAi } from "./ai.ts";
+import { addDays, lastDate } from "./dates.ts";
+import { fetchPage } from "./fetch.ts";
+import {
+  categorize,
+  parseDetail,
+  parseListing,
+  Recipe,
+  type Detail,
+  type Parsed,
+} from "./recipe.ts";
+
+const DETAIL_MAX_AGE_DAYS = 7;
+const PAUSE_MS = 700;
+
+export interface SourceRecord {
+  id: string;
+  name: string;
+  url: string;
+  enabled: number;
+  fetch_mode: FetchMode;
+  parser: Parser;
+  recipe: string;
+  ai_hint: string;
+  ai_hash: string | null;
+  ai_result: string | null;
+  baselined: number;
+}
+
+interface EventRecord {
+  id: number;
+  key: string;
+  title: string;
+  status: string;
+  listed_dates: string;
+  detail_at: string | null;
+  last_date: string;
+  announced_at: string | null;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The event's own page has times and rooms, so it wins. The exception is a listing that shows a
+ * range when that page names one day only: that day is the opening, not the whole run.
+ */
+export function chooseSessions(listed: Parsed["sessions"], detail: Parsed["sessions"]) {
+  if (!detail.length) return listed;
+  if (detail.length === 1 && listed.some((s) => s.end)) return listed;
+  return detail;
+}
+
+async function readListing(db: DatabaseSync, source: SourceRecord, today: string) {
+  const recipe = Recipe.parse(JSON.parse(source.recipe));
+  const parse = async (html: string) => {
+    if (source.parser === "ai") {
+      const r = await parseWithAi(db, html, source.url, source.ai_hint, today, {
+        hash: source.ai_hash,
+        result: source.ai_result,
+      });
+      db.prepare("UPDATE sources SET ai_hash = ?, ai_result = ? WHERE id = ?").run(
+        r.hash,
+        JSON.stringify(r.items),
+        source.id,
+      );
+      return r;
+    }
+    return { items: parseListing(html, recipe, source.url, today), cost: 0, warnings: [] };
+  };
+
+  let page = await fetchPage(source.url, source.fetch_mode);
+  let parsed = await parse(page.html);
+  // Some sites answer 200 with an empty shell, which only a real browser fills in.
+  if (
+    !parsed.items.length &&
+    source.fetch_mode === "auto" &&
+    page.via === "direct" &&
+    config.byparrUrl
+  ) {
+    page = await fetchPage(source.url, "byparr");
+    const again = await parse(page.html);
+    parsed = { ...again, cost: again.cost + parsed.cost };
+  }
+  db.prepare("UPDATE sources SET snapshot = ?, snapshot_at = ?, snapshot_via = ? WHERE id = ?").run(
+    page.html,
+    new Date().toISOString(),
+    page.via,
+    source.id,
+  );
+  return { ...parsed, via: page.via, recipe };
+}
+
+async function runSource(
+  db: DatabaseSync,
+  source: SourceRecord,
+  runId: number,
+): Promise<{ result: RunSource; fresh: EventItem[] }> {
+  const started = Date.now();
+  const today = lisbonNow().slice(0, 10);
+  const changes: ChangeLog = { new: [], changed: [], gone: [] };
+  const fresh: EventItem[] = [];
+  const result: RunSource = {
+    runId,
+    sourceId: source.id,
+    sourceName: source.name,
+    startedAt: new Date(started).toISOString(),
+    ok: false,
+    via: null,
+    ms: 0,
+    listed: 0,
+    excluded: 0,
+    cost: 0,
+    error: null,
+    warnings: [],
+    changes,
+  };
+
+  try {
+    const { items, via, cost, warnings, recipe } = await readListing(db, source, today);
+    result.via = via;
+    result.cost = cost;
+    result.warnings.push(...warnings);
+    result.listed = items.length;
+    result.excluded = items.filter((i) => i.excludedBy).length;
+    // Never read an empty page as "everything was cancelled".
+    if (!items.length) {
+      throw new Error(
+        "The page loaded but no events were found. The layout may have changed, or nothing is listed",
+      );
+    }
+    for (const i of items) {
+      if (i.problem) result.warnings.push(`Skipped "${i.title || "untitled card"}": ${i.problem}`);
+    }
+
+    const find = db.prepare("SELECT * FROM events WHERE key = ?");
+    const present = new Set<number>();
+    for (const item of items) {
+      if (item.excludedBy || item.problem) continue;
+      const known = find.get(item.key) as EventRecord | undefined;
+      const listedDates = JSON.stringify(item.sessions);
+      const datesMoved = known !== undefined && known.listed_dates !== listedDates;
+
+      let detail: Detail | null = null;
+      const stale = !known?.detail_at || known.detail_at < addDays(today, -DETAIL_MAX_AGE_DAYS);
+      const over = item.sessions.length > 0 && lastDate(item.sessions) < today;
+      if (over && !known) continue;
+      if (recipe.detail && source.parser === "rules" && !over && (stale || datesMoved)) {
+        await pause(PAUSE_MS);
+        try {
+          detail = parseDetail((await fetchPage(item.url!, source.fetch_mode)).html, recipe, today);
+        } catch (e) {
+          result.warnings.push(`No details for "${item.title}": ${(e as Error).message}`);
+        }
+      }
+
+      const sessions = chooseSessions(item.sessions, detail?.sessions ?? []);
+      if (!sessions.length) {
+        if (known) present.add(known.id);
+        else result.warnings.push(`Skipped "${item.title}": no date found`);
+        continue;
+      }
+
+      db.exec("BEGIN");
+      try {
+        let id: number;
+        if (!known) {
+          const inserted = db
+            .prepare(
+              `INSERT INTO events (key, title, subtitle, venue, city, category, description, image,
+                 url, price, status, sessions, last_date, listed_dates, first_seen, announced_at, detail_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              item.key,
+              item.title,
+              item.subtitle,
+              item.venue ?? source.name,
+              item.city,
+              categorize(item.category, item.title),
+              detail?.description ?? item.summary,
+              item.image,
+              item.url!,
+              detail?.price ?? item.price,
+              item.status,
+              JSON.stringify(sessions),
+              lastDate(sessions),
+              listedDates,
+              today,
+              source.baselined ? today : null,
+              detail ? today : null,
+            );
+          id = Number(inserted.lastInsertRowid);
+        } else {
+          id = known.id;
+          const { m } = db
+            .prepare("SELECT min(misses) AS m FROM event_sources WHERE event_id = ?")
+            .get(id) as { m: number | null };
+          const returned = (m !== null && m >= MAX_MISSES) || (known.last_date < today && !over);
+          db.prepare(
+            `UPDATE events SET title = ?, subtitle = ?, venue = ?, city = ?, category = ?,
+               description = coalesce(?, description), image = ?, url = ?,
+               price = coalesce(?, price), status = ?, listed_dates = ?,
+               detail_at = coalesce(?, detail_at), announced_at = ? WHERE id = ?`,
+          ).run(
+            item.title,
+            item.subtitle,
+            item.venue ?? source.name,
+            item.city,
+            categorize(item.category, item.title),
+            detail?.description ?? (recipe.detail ? null : item.summary),
+            item.image,
+            item.url!,
+            detail?.price ?? item.price,
+            item.status,
+            listedDates,
+            detail ? today : null,
+            returned && source.baselined ? today : known.announced_at,
+            id,
+          );
+          // Without a fresh detail page, unchanged listing dates must not wipe the known times.
+          if (detail || datesMoved) {
+            db.prepare("UPDATE events SET sessions = ?, last_date = ? WHERE id = ?").run(
+              JSON.stringify(sessions),
+              lastDate(sessions),
+              id,
+            );
+          }
+          if (returned) changes.new.push(`${item.title} (listed again)`);
+          else if (known.status !== item.status && known.status !== "unknown") {
+            changes.changed.push(
+              `${item.title}: ${item.status === "sold_out" ? "sold out" : "tickets available again"}`,
+            );
+          } else if (datesMoved) changes.changed.push(`${item.title}: dates changed`);
+          if (returned && source.baselined) {
+            fresh.push(toEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(id)!));
+          }
+        }
+        if (!known) {
+          changes.new.push(item.title);
+          if (source.baselined) {
+            fresh.push(toEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(id)!));
+          }
+        }
+        db.prepare(
+          `INSERT INTO event_sources (event_id, source_id) VALUES (?, ?)
+           ON CONFLICT DO UPDATE SET misses = 0`,
+        ).run(id, source.id);
+        present.add(id);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    }
+
+    const tracked = db
+      .prepare(
+        `SELECT e.id, e.title, es.misses FROM event_sources es JOIN events e ON e.id = es.event_id
+         WHERE es.source_id = ? AND e.last_date >= ? AND es.misses < ?`,
+      )
+      .all(source.id, today, MAX_MISSES) as { id: number; title: string; misses: number }[];
+    for (const t of tracked) {
+      if (present.has(t.id)) continue;
+      db.prepare(
+        "UPDATE event_sources SET misses = misses + 1 WHERE event_id = ? AND source_id = ?",
+      ).run(t.id, source.id);
+      if (t.misses + 1 >= MAX_MISSES) changes.gone.push(t.title);
+    }
+    db.prepare("UPDATE sources SET baselined = 1 WHERE id = ?").run(source.id);
+    result.ok = true;
+  } catch (e) {
+    result.error = (e as Error).message;
+  }
+  result.ms = Date.now() - started;
+  return { result, fresh };
+}
+
+let running = false;
+export const isRunning = () => running;
+
+/** Runs every enabled source, or just one. Returns null when a run is already in progress. */
+export function startRun(
+  db: DatabaseSync,
+  trigger: Run["trigger"],
+  sourceId?: string,
+): { runId: number; done: Promise<void> } | null {
+  if (running) return null;
+  const sources = db
+    .prepare(
+      sourceId
+        ? "SELECT * FROM sources WHERE id = ?"
+        : "SELECT * FROM sources WHERE enabled = 1 ORDER BY position, id",
+    )
+    .all(...(sourceId ? [sourceId] : [])) as unknown as SourceRecord[];
+  running = true;
+  const runId = Number(
+    db
+      .prepare("INSERT INTO runs (trigger, started_at, status) VALUES (?, ?, 'running')")
+      .run(trigger, new Date().toISOString()).lastInsertRowid,
+  );
+
+  const work = async () => {
+    const fresh = new Map<number, EventItem>();
+    let failed = 0;
+    for (const source of sources) {
+      const { result: r, fresh: found } = await runSource(db, source, runId);
+      if (!r.ok) failed++;
+      for (const e of found) fresh.set(e.id, e);
+      db.prepare(
+        `INSERT INTO run_sources (run_id, source_id, source_name, started_at, ok, via, ms, listed,
+           excluded, error, warnings, changes, change_count, cost)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        runId,
+        r.sourceId,
+        r.sourceName,
+        r.startedAt,
+        r.ok ? 1 : 0,
+        r.via,
+        r.ms,
+        r.listed,
+        r.excluded,
+        r.error,
+        JSON.stringify(r.warnings),
+        JSON.stringify(r.changes),
+        r.changes.new.length + r.changes.changed.length + r.changes.gone.length,
+        r.cost,
+      );
+      console.log(
+        `${r.sourceId}: ${r.ok ? "ok" : `FAILED ${r.error}`}, ${r.listed} listed, ${r.changes.new.length} new, ${r.ms} ms`,
+      );
+    }
+    const notified = await notifyNew(db, [...fresh.values()]);
+    const status = failed === 0 ? "ok" : failed === sources.length ? "failed" : "partial";
+    db.prepare("UPDATE runs SET finished_at = ?, status = ?, notified = ? WHERE id = ?").run(
+      new Date().toISOString(),
+      status,
+      notified,
+      runId,
+    );
+  };
+  const done = work()
+    .catch((e) => {
+      console.error("run crashed", e);
+      db.prepare("UPDATE runs SET finished_at = ?, status = 'failed' WHERE id = ?").run(
+        new Date().toISOString(),
+        runId,
+      );
+    })
+    .finally(() => {
+      running = false;
+    });
+  return { runId, done };
+}
+
+/** A run that a restart cut short would otherwise look like it never ends. */
+export function closeInterruptedRuns(db: DatabaseSync): void {
+  db.prepare(
+    "UPDATE runs SET status = 'failed', finished_at = started_at WHERE status = 'running'",
+  ).run();
+}
