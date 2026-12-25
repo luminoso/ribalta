@@ -39,7 +39,7 @@ const bol = (city: string): RecipeInput => ({
 });
 
 /** The shows are listed by category, each on a page of its own. */
-const cae = (category: RecipeInput["fields"]): RecipeInput => ({
+const cae = (category?: string): RecipeInput => ({
   item: ".event_item_container",
   key: { prefix: "cae", regex: "/evento/([^/?]+)" },
   fields: {
@@ -49,7 +49,7 @@ const cae = (category: RecipeInput["fields"]): RecipeInput => ({
     city: { const: "Figueira da Foz" },
     date: ".dates",
     summary: ".summary",
-    ...category,
+    ...(category ? { category: { const: category } } : {}),
   },
   empty: ".events_list .widget_warning",
   detail: {
@@ -57,8 +57,9 @@ const cae = (category: RecipeInput["fields"]): RecipeInput => ({
     description: ".text.widget_field",
     price: ".price.widget_field",
     image: { sel: 'meta[property="og:image"]', attr: "content" },
-    // "STAND UP COMEDY | M/16 | Duração: 1h30"
-    category: { sel: ".additional_info", regex: "adicional:\\s*([^|]+)" },
+    // On the page for everything else, the show's own page says what it is:
+    // "STAND UP COMEDY | M/16 | Duração: 1h30".
+    ...(category ? {} : { category: { sel: ".additional_info", regex: "adicional:\\s*([^|]+)" } }),
   },
 });
 
@@ -192,13 +193,13 @@ export const DEFAULT_SOURCES: {
     name: "CAE Figueira da Foz: Teatro",
     url: "https://www.cae.pt/programacao/teatro",
     off: true,
-    recipe: cae({ category: { const: "Teatro" } }),
+    recipe: cae("Teatro"),
   },
   {
     id: "cae-figueira-da-foz-outros-eventos",
     name: "CAE Figueira da Foz: Outros Eventos",
     url: "https://www.cae.pt/programacao/outros-eventos",
     off: true,
-    recipe: cae({}),
+    recipe: cae(),
   },
 ];
