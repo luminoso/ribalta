@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Rules for a source can be written by AI, checked on the real page before you see them.
 - AI providers: OpenRouter, or any service with OpenAI's API, such as Ollama.
 - A log of sign-ins and changes in the admin area, under Activity.
+- Two venues on BOL: Campus de Santiago and Campus Univ. Santiago.
+- Rules can say how to read an address that leads straight to a single event (`single`), and how a page says it has none (`empty`).
 - Daily backups to `/backups`, with a command to restore one.
 - Sign-in through Authelia or another OpenID Connect provider. `PASSWORD_LOGIN=false` turns the password off.
 

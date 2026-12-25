@@ -20,6 +20,13 @@ const bol = (city: string): RecipeInput => ({
     image: { sel: ".base img", attr: "src" },
     soldOut: ".label-esgotado",
   },
+  // A search with one result leads straight to that event.
+  single: {
+    category: "#infoNomeEsp + span",
+    city: { const: city },
+    soldOut: "li.itemEsgotado",
+  },
+  empty: "#Corpo_MensagemSemResultados",
   exclude: [
     { field: "category", regex: "cinema|desporto" },
     { field: "title", regex: NOT_EVENTS },
@@ -82,6 +89,18 @@ export const DEFAULT_SOURCES: { id: string; name: string; url: string; recipe: R
     name: "Município de Ílhavo",
     url: "https://ilhavo.bol.pt/",
     recipe: bol("Ílhavo"),
+  },
+  {
+    id: "bol_campus_santiago",
+    name: "Campus de Santiago",
+    url: "https://www.bol.pt/Comprar/Pesquisa?q=&dist=1&e=GMDUdaK9",
+    recipe: bol("Aveiro"),
+  },
+  {
+    id: "bol_campus_univ_santiago",
+    name: "Campus Univ. Santiago",
+    url: "https://www.bol.pt/Comprar/Pesquisa?q=&dist=1&e=ejQu",
+    recipe: bol("Aveiro"),
   },
   {
     id: "ticketline_auchan",

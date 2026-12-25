@@ -20,6 +20,7 @@ import {
   categorize,
   parseDetail,
   parseListing,
+  saysEmpty,
   Recipe,
   type Detail,
   type Parsed,
@@ -99,9 +100,11 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
 
   let page = await fetchPage(source.url, source.fetch_mode);
   let parsed = await parse(page.html);
+  let empty = source.parser === "rules" && !parsed.items.length && saysEmpty(page.html, recipe);
   // Some sites answer 200 with an empty shell, which only a real browser fills in.
   if (
     !parsed.items.length &&
+    !empty &&
     source.fetch_mode === "auto" &&
     page.via === "direct" &&
     config.byparrUrl
@@ -111,6 +114,7 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
       const again = await parse(rendered.html);
       parsed = { ...again, cost: again.cost + parsed.cost };
       page = rendered;
+      empty = source.parser === "rules" && !parsed.items.length && saysEmpty(rendered.html, recipe);
     } catch (e) {
       // The page itself did load, so "no events found" stays the headline.
       parsed.warnings.push(`Byparr did not help: ${(e as Error).message}`);
@@ -122,7 +126,7 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
     page.via,
     source.id,
   );
-  return { ...parsed, via: page.via, recipe };
+  return { ...parsed, via: page.via, recipe, empty };
 }
 
 async function runSource(
@@ -158,14 +162,14 @@ async function runSource(
   };
 
   try {
-    const { items, via, cost, warnings, recipe } = await readListing(db, source, today);
+    const { items, via, cost, warnings, recipe, empty } = await readListing(db, source, today);
     result.via = via;
     result.cost = cost;
     result.warnings.push(...warnings);
     result.listed = items.length;
     result.excluded = items.filter((i) => i.excludedBy).length;
-    // Never read an empty page as "everything was cancelled".
-    if (!items.length) {
+    // Never read an empty page as "everything was cancelled", unless it says so itself.
+    if (!items.length && !empty) {
       throw new Error(
         "The page loaded but no events were found. The layout may have changed, or nothing is listed",
       );

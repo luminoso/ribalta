@@ -59,7 +59,7 @@ export function ZoomPoster({ event }: { event: EventItem }) {
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        className="block w-fit max-w-[96vw]! rounded-sm bg-transparent p-0 ring-0"
+        className="block w-max max-w-[96vw]! rounded-sm bg-transparent p-0 ring-0"
       >
         <DialogTitle className="sr-only">{t.posterOf(event.title)}</DialogTitle>
         <DialogClose

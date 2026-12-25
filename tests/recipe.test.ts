@@ -6,6 +6,7 @@ import {
   categorize,
   parseDetail,
   parseListing,
+  saysEmpty,
   parsePrice,
   Recipe,
 } from "../server/scrape/recipe.ts";
@@ -134,4 +135,29 @@ test("categorize", () => {
   assert.equal(categorize("Formação", "Risotto"), "workshops");
   assert.equal(categorize(null, "Coisa"), "other");
   assert.equal(categorize("talks", "x"), "talks");
+});
+
+test("BOL: a venue with one event leads straight to it", () => {
+  const { url, recipe } = source("bol_campus_santiago");
+  const [event, ...rest] = parseListing(fixture("bol-single.html"), recipe, url, TODAY);
+  assert.equal(rest.length, 0);
+  assert.equal(event!.key, "bol:187697");
+  assert.equal(event!.title, "Concerto Áurea – 32.º Aniversário da AFUAv");
+  assert.equal(event!.venue, "Campus de Santiago");
+  assert.equal(event!.city, "Aveiro");
+  assert.equal(categorize(event!.category, event!.title), "music");
+  assert.equal(event!.status, "on_sale");
+  assert.equal(event!.sessions[0]!.start, "2027-01-16T21:30");
+  const soldOut = fixture("bol-single.html").replace(
+    "<body>",
+    '<body><li class="itemEsgotado">Esgotado</li>',
+  );
+  assert.equal(parseListing(soldOut, recipe, url, TODAY)[0]!.status, "sold_out");
+});
+
+test("BOL: a venue with nothing on says so, and a page with events does not", () => {
+  const { recipe } = source("bol_campus_santiago");
+  assert.equal(saysEmpty(fixture("bol-none.html"), recipe), true);
+  assert.equal(saysEmpty(fixture("bol-listing.html"), recipe), false);
+  assert.equal(saysEmpty(fixture("bol-single.html"), recipe), false);
 });

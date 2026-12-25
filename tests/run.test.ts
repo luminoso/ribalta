@@ -423,3 +423,17 @@ test("a larger poster from the event's page wins, and stays between visits", asy
   await run();
   assert.equal(poster(), `${base}/img/large.png`);
 });
+
+test("a page that says nothing is on is a normal reading, and its events go after four", async () => {
+  await run();
+  const { recipe } = db.prepare("SELECT recipe FROM sources").get()! as { recipe: string };
+  db.prepare("UPDATE sources SET recipe = ?").run(
+    JSON.stringify({ ...JSON.parse(recipe), empty: "body:not(:has(li))" }),
+  );
+  shows = [];
+  for (let i = 0; i < 4; i++) {
+    const { ok, error } = await run();
+    assert.deepEqual([ok, error], [true, null]);
+  }
+  assert.deepEqual(titles(), []);
+});

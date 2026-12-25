@@ -34,6 +34,20 @@ const Field = z.union([
 ]);
 type Field = z.infer<typeof Field>;
 
+const Fields = z.strictObject({
+  title: Field.optional(),
+  subtitle: Field.optional(),
+  url: Field.optional(),
+  venue: Field.optional(),
+  city: Field.optional(),
+  category: Field.optional(),
+  date: Field.optional(),
+  image: Field.optional(),
+  summary: Field.optional(),
+  price: Field.optional(),
+  soldOut: Field.optional(),
+});
+
 export const Recipe = z.strictObject({
   /** One event card. Leave it out to read schema.org Event data from the whole page. */
   item: z.string().min(1).optional(),
@@ -41,21 +55,14 @@ export const Recipe = z.strictObject({
   jsonld: z.boolean().optional(),
   /** Builds the event's permanent key from its URL, so two sources with one event share it. */
   key: z.strictObject({ prefix: z.string().min(1), regex }).optional(),
-  fields: z
-    .strictObject({
-      title: Field.optional(),
-      subtitle: Field.optional(),
-      url: Field.optional(),
-      venue: Field.optional(),
-      city: Field.optional(),
-      category: Field.optional(),
-      date: Field.optional(),
-      image: Field.optional(),
-      summary: Field.optional(),
-      price: Field.optional(),
-      soldOut: Field.optional(),
-    })
-    .default({}),
+  fields: Fields.default({}),
+  /**
+   * For an address that leads straight to the event when there is only one. Used when no card is
+   * found. The page's schema.org Event fills in what is not set here.
+   */
+  single: Fields.optional(),
+  /** Something found only on a page that says it has no events. Such a page is not a failure. */
+  empty: z.string().min(1).optional(),
   exclude: z
     .array(z.strictObject({ field: z.enum(["title", "category", "summary", "venue"]), regex }))
     .default([]),
@@ -315,9 +322,17 @@ export function parseListing(html: string, recipe: Recipe, base: string, today: 
         }))
     : jsonLdEvents($, body).map((ld) => ({ node: $([]) as unknown as Node, ld }));
 
+  let f = recipe.fields;
+  if (!cards.length && recipe.single) {
+    const ld = jsonLdEvents($, body)[0];
+    if (ld) {
+      f = recipe.single;
+      cards.push({ node: body, ld });
+    }
+  }
+
   const seen = new Set<string>();
   return cards.flatMap(({ node, ld }) => {
-    const f = recipe.fields;
     const get = (field: Field | undefined) => read($, node, field);
     const title = get(f.title) ?? text(ld?.name) ?? "";
     const url = absolute(get(f.url) ?? ld?.url ?? null, base);
@@ -362,6 +377,10 @@ export function parseListing(html: string, recipe: Recipe, base: string, today: 
     ];
   });
 }
+
+/** The page itself says that nothing is on. */
+export const saysEmpty = (html: string, recipe: Recipe) =>
+  recipe.empty !== undefined && cheerio.load(html)(recipe.empty).length > 0;
 
 export interface Detail {
   sessions: Session[];

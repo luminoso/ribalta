@@ -123,6 +123,23 @@ const MIGRATIONS = [
    UPDATE events SET detail_at = NULL WHERE key LIKE 'bol:%';`,
   // Failed questions to Wikipedia were remembered as "nobody".
   "DELETE FROM known_names WHERE data = 'null';",
+  // BOL: a search with one result leads to that event, and one with none says so.
+  `UPDATE sources SET recipe = json_pretty(json_set(recipe,
+       '$.single', json_object(
+         'category', '#infoNomeEsp + span',
+         'city', json_extract(recipe, '$.fields.city'),
+         'soldOut', 'li.itemEsgotado'),
+       '$.empty', '#Corpo_MensagemSemResultados'), '  ')
+     WHERE json_valid(recipe) AND json_extract(recipe, '$.key.prefix') = 'bol'
+       AND json_extract(recipe, '$.single') IS NULL;
+   INSERT OR IGNORE INTO sources (id, name, url, recipe, position)
+     SELECT v.column1, v.column2, 'https://www.bol.pt/Comprar/Pesquisa?q=&dist=1&e=' || v.column3,
+       json_pretty(json_set(s.recipe, '$.fields.city.const', 'Aveiro', '$.single.city.const', 'Aveiro'), '  '),
+       (SELECT max(position) + v.column4 FROM sources)
+     FROM sources s, (VALUES
+       ('bol_campus_santiago', 'Campus de Santiago', 'GMDUdaK9', 1),
+       ('bol_campus_univ_santiago', 'Campus Univ. Santiago', 'ejQu', 2)) v
+     WHERE s.id = 'bol_agueda' AND json_extract(s.recipe, '$.key.prefix') = 'bol';`,
 ];
 
 export function openDb(path: string): DatabaseSync {

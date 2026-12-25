@@ -174,6 +174,8 @@ Rules are JSON:
 | `fields`  | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                     |
 | `exclude` | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                         |
 | `detail`  | `date`, `description`, `price` and `image` from the event's own page.                                                                                        |
+| `single`  | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                    |
+| `empty`   | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                |
 
 A field is a CSS selector, or an object with `sel` and any of: `attr` (read an attribute), `regex` (keep the first group), `const` (a fixed value), `own` (ignore child elements), `until` (read what follows, up to the next match).
 
