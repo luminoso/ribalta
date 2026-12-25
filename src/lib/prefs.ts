@@ -1,8 +1,10 @@
+import type { Lang } from "@shared/i18n";
 import type { Search } from "./events";
 
 /** Kept in one first-party cookie: only what the reader chose, nothing that identifies them. */
 export interface Prefs {
   theme?: "light" | "dark";
+  lang?: Lang;
   search?: Search;
   /** The filters the reader asked to be notified about. */
   push?: { categories: string[]; cities: string[]; venues: string[] };

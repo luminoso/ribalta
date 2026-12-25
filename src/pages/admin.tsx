@@ -27,12 +27,8 @@ function AdminLayout() {
     queryFn: () => api<Session>("/admin/session"),
   });
   useEffect(() => {
-    document.title = "Admin, Eventos em Aveiro";
+    document.title = "Admin, Events in Aveiro";
     document.documentElement.lang = "en";
-    return () => {
-      document.title = "Eventos em Aveiro";
-      document.documentElement.lang = "pt-PT";
-    };
   }, []);
 
   if (session.isPending) return null;
@@ -42,7 +38,7 @@ function AdminLayout() {
       <header className="border-b bg-card">
         <div className="shell flex min-h-14 flex-wrap items-center gap-x-6 gap-y-1 py-2">
           <Link to="/" className="text-lg font-bold tracking-tight" title="Open the public page">
-            Eventos em Aveiro
+            Events in Aveiro
           </Link>
           <nav aria-label="Admin" className="flex gap-1 max-sm:order-last max-sm:w-full">
             {TABS.map(([to, label]) => (

@@ -98,6 +98,9 @@ const MIGRATIONS = [
    );
    ALTER TABLE runs ADD COLUMN only_source TEXT;
    UPDATE events SET listed_dates = '';`,
+  // Categories were stored under their Portuguese names.
+  `UPDATE events SET category = CASE category WHEN 'Música' THEN 'music' WHEN 'Teatro' THEN 'theatre' WHEN 'Dança' THEN 'dance' WHEN 'Comédia' THEN 'comedy' WHEN 'Cinema' THEN 'cinema' WHEN 'Família' THEN 'family' WHEN 'Exposições' THEN 'exhibitions' WHEN 'Workshops' THEN 'workshops' WHEN 'Conversas' THEN 'talks' WHEN 'Outros' THEN 'other' ELSE category END;
+   UPDATE push_subscriptions SET filters = replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(filters, '"Música"', '"music"'), '"Teatro"', '"theatre"'), '"Dança"', '"dance"'), '"Comédia"', '"comedy"'), '"Cinema"', '"cinema"'), '"Família"', '"family"'), '"Exposições"', '"exhibitions"'), '"Workshops"', '"workshops"'), '"Conversas"', '"talks"'), '"Outros"', '"other"');`,
 ];
 
 export function openDb(path: string): DatabaseSync {

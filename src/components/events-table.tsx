@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { isNew, isWeekend, type Entry } from "@/lib/events";
-import { dayMonth, price, shortDate, time } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { NewLabel, SoldOutLabel } from "./event-bits";
 
@@ -11,17 +11,26 @@ export interface Sort {
   down: boolean;
 }
 
-const COLUMNS: { key: SortKey; label: string; className?: string }[] = [
-  { key: "day", label: "Data" },
-  { key: "title", label: "Evento" },
-  { key: "category", label: "Categoria", className: "max-md:hidden" },
-  { key: "venue", label: "Sala", className: "max-md:hidden" },
-  { key: "price", label: "Preço", className: "text-right" },
+const COLUMNS: {
+  key: SortKey;
+  label: "date" | "event" | "category" | "venue" | "price";
+  className?: string;
+}[] = [
+  { key: "day", label: "date" },
+  { key: "title", label: "event" },
+  { key: "category", label: "category", className: "max-md:hidden" },
+  { key: "venue", label: "venue", className: "max-md:hidden" },
+  { key: "price", label: "price", className: "text-right" },
 ];
 
-function sorted(entries: Entry[], { key, down }: Sort): Entry[] {
+function sorted(entries: Entry[], { key, down }: Sort, category: (c: string) => string): Entry[] {
   // Entries arrive in date order and the sort is stable, so ties stay in date order.
-  const text = (e: Entry) => (key === "day" ? e.day : key === "price" ? "" : e.event[key]);
+  const text = (e: Entry) =>
+    key === "day" || key === "price"
+      ? e.day
+      : key === "category"
+        ? category(e.event.category)
+        : e.event[key];
   const value = (e: Entry) => (e.event.price === null ? Infinity : Number(e.event.price));
   const compare =
     key === "price"
@@ -41,6 +50,7 @@ export function EventsTable({
   sort: Sort;
   onSort: (sort: Sort) => void;
 }) {
+  const { t, f, category } = useI18n();
   return (
     <table className="w-full border-separate border-spacing-0 text-left">
       <thead>
@@ -65,7 +75,7 @@ export function EventsTable({
                     !on && "text-muted-foreground",
                   )}
                 >
-                  {c.label}
+                  {t[c.label]}
                   {on &&
                     (sort.down ? <ArrowDown className="size-4" /> : <ArrowUp className="size-4" />)}
                 </button>
@@ -75,7 +85,7 @@ export function EventsTable({
         </tr>
       </thead>
       <tbody>
-        {sorted(entries, sort).map(({ day, event: e, session }) => {
+        {sorted(entries, sort, category).map(({ day, event: e, session }) => {
           const soldOut = e.status === "sold_out";
           return (
             <tr
@@ -88,15 +98,15 @@ export function EventsTable({
               )}
             >
               <td className="data text-[15px] whitespace-nowrap">
-                {day === now ? "hoje" : shortDate(day)}
+                {day === now ? t.today : f.shortDate(day)}
                 <span className="text-muted-foreground max-sm:block sm:ml-2">
-                  {session.end ? `até ${dayMonth(session.end)}` : time(session)}
+                  {session.end ? t.until(f.dayMonth(session.end)) : session.start.slice(11)}
                 </span>
               </td>
               <td className="min-w-0">
                 <Link
                   to="/"
-                  search={(s) => ({ ...s, evento: e.id })}
+                  search={(s) => ({ ...s, event: e.id })}
                   resetScroll={false}
                   className={cn(
                     "font-semibold group-hover:underline after:absolute after:inset-0",
@@ -107,16 +117,18 @@ export function EventsTable({
                 </Link>{" "}
                 {isNew(e, now) && <NewLabel />}
                 <span className="block text-sm text-muted-foreground md:hidden">
-                  {e.venue} · {e.category}
+                  {e.venue} · {category(e.category)}
                 </span>
               </td>
-              <td className="data text-[15px] text-muted-foreground max-md:hidden">{e.category}</td>
+              <td className="data text-[15px] text-muted-foreground max-md:hidden">
+                {category(e.category)}
+              </td>
               <td className="text-muted-foreground max-md:hidden">
                 {e.venue}
                 {e.city && !e.venue.includes(e.city) && `, ${e.city}`}
               </td>
               <td className="data text-right text-[15px] whitespace-nowrap">
-                {soldOut ? <SoldOutLabel /> : price(e)}
+                {soldOut ? <SoldOutLabel /> : f.price(e)}
               </td>
             </tr>
           );

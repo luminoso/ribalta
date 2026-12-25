@@ -1,5 +1,6 @@
+import type { Lang } from "@shared/i18n";
 import { api } from "./api";
-import { savePrefs, type Prefs } from "./prefs";
+import { readPrefs, savePrefs, type Prefs } from "./prefs";
 
 export type PushState = "unsupported" | "ios" | "denied" | "off" | "on";
 
@@ -21,7 +22,10 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 }
 
 /** Call only from a click: this is what makes the browser ask for permission. */
-export async function subscribe(filters: NonNullable<Prefs["push"]>): Promise<PushState> {
+export async function subscribe(
+  filters: NonNullable<Prefs["push"]>,
+  lang: Lang,
+): Promise<PushState> {
   if ((await Notification.requestPermission()) !== "granted") return pushState();
   await navigator.serviceWorker.register("/sw.js");
   const registration = await navigator.serviceWorker.ready;
@@ -32,7 +36,10 @@ export async function subscribe(filters: NonNullable<Prefs["push"]>): Promise<Pu
       userVisibleOnly: true,
       applicationServerKey: keyBytes(key),
     }));
-  await api("/push/subscribe", "POST", { subscription: subscription.toJSON(), filters });
+  await api("/push/subscribe", "POST", {
+    subscription: subscription.toJSON(),
+    filters: { ...filters, lang },
+  });
   savePrefs({ push: filters });
   return "on";
 }
@@ -45,4 +52,10 @@ export async function unsubscribe(): Promise<PushState> {
     await subscription.unsubscribe();
   }
   return "off";
+}
+
+/** Notifications follow the language of the page. */
+export async function updatePushLanguage(lang: Lang): Promise<void> {
+  const filters = readPrefs().push;
+  if (filters && (await pushState()) === "on") await subscribe(filters, lang).catch(() => {});
 }

@@ -3,10 +3,16 @@ import * as webpush from "web-push";
 import { z } from "zod";
 import { config } from "./env.ts";
 import { getSetting } from "./db.ts";
+import { createFormat, LANGS, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
 import type { EventItem } from "../shared/types.ts";
 
 const list = z.array(z.string().max(120)).max(50).default([]);
-export const PushFilters = z.object({ categories: list, cities: list, venues: list });
+export const PushFilters = z.object({
+  categories: list,
+  cities: list,
+  venues: list,
+  lang: z.enum(LANGS).default("en"),
+});
 export const Subscription = z.object({
   subscription: z.object({
     // Browsers only hand out https endpoints on their own push services.
@@ -74,25 +80,21 @@ export function matches(event: EventItem, filters: z.infer<typeof PushFilters>):
   );
 }
 
-const shortDate = (e: EventItem) =>
-  new Date(`${e.sessions[0]!.start.slice(0, 10)}T12:00:00Z`).toLocaleDateString("pt-PT", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-
-export function digest(events: EventItem[]): Message {
+export function digest(events: EventItem[], lang: Lang): Message {
+  const text = SERVER_TEXT[lang];
+  const { dayMonth } = createFormat(lang);
+  const shortDate = (e: EventItem) => dayMonth(e.sessions[0]!.start);
   const [first] = events;
   if (events.length === 1 && first) {
     return {
       title: first.title,
       body: `${shortDate(first)}, ${first.venue}`,
-      url: `/?evento=${first.id}`,
+      url: `/?event=${first.id}`,
     };
   }
   const lines = events.slice(0, 4).map((e) => `${shortDate(e)}: ${e.title}`);
-  if (events.length > 4) lines.push(`e mais ${events.length - 4}`);
-  return { title: `${events.length} novos eventos`, body: lines.join("\n"), url: "/?novos=1" };
+  if (events.length > 4) lines.push(text.more(events.length - 4));
+  return { title: text.newEvents(events.length), body: lines.join("\n"), url: "/?new=1" };
 }
 
 /** One digest per subscriber, whatever the number of events. Returns how many were delivered. */
@@ -101,8 +103,9 @@ export async function notifyNew(db: DatabaseSync, events: EventItem[]): Promise<
   const rows = db.prepare("SELECT * FROM push_subscriptions").all() as unknown as Row[];
   const results = await Promise.all(
     rows.map((row) => {
-      const mine = events.filter((e) => matches(e, PushFilters.parse(JSON.parse(row.filters))));
-      return mine.length ? send(db, row, digest(mine)) : false;
+      const filters = PushFilters.parse(JSON.parse(row.filters));
+      const mine = events.filter((e) => matches(e, filters));
+      return mine.length ? send(db, row, digest(mine, filters.lang)) : false;
     }),
   );
   return results.filter(Boolean).length;
@@ -111,13 +114,10 @@ export async function notifyNew(db: DatabaseSync, events: EventItem[]): Promise<
 export async function sendTest(db: DatabaseSync): Promise<{ sent: number; total: number }> {
   const rows = db.prepare("SELECT * FROM push_subscriptions").all() as unknown as Row[];
   const results = await Promise.all(
-    rows.map((r) =>
-      send(db, r, {
-        title: "Notificação de teste",
-        body: "As notificações estão a funcionar.",
-        url: "/",
-      }),
-    ),
+    rows.map((r) => {
+      const text = SERVER_TEXT[PushFilters.parse(JSON.parse(r.filters)).lang];
+      return send(db, r, { title: text.testTitle, body: text.testBody, url: "/" });
+    }),
   );
   return { sent: results.filter(Boolean).length, total: rows.length };
 }

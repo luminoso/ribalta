@@ -24,7 +24,7 @@ import {
   type Filters,
   type Search,
 } from "@/lib/events";
-import { ago, plural } from "@/lib/format";
+import { useI18n, usePageTitle } from "@/lib/i18n";
 import { readPrefs, savePrefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +81,8 @@ function useCurrentDay(ready: unknown): string | null {
 }
 
 function EventsPage() {
+  const { t, f } = useI18n();
+  usePageTitle();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const now = today();
@@ -89,16 +91,16 @@ function EventsPage() {
     queryFn: () => api<EventsResponse>("/events"),
   });
   const [sort, setSort] = useState<Sort>({ key: "day", down: false });
-  const view: View = search.vista === "tabela" ? "tabela" : "cronologia";
+  const view: View = search.view === "table" ? "table" : "timeline";
   const filters = useMemo(() => toFilters(search), [search]);
 
   // A bare address restores the reader's last filters; a link with its own filters wins.
   useEffect(() => {
     const saved = readPrefs().search;
-    const { evento, ...own } = search;
+    const { event, ...own } = search;
     if (saved && Object.keys(own).length === 0) {
       void navigate({
-        search: { ...parseSearch({ ...saved }), ...(evento ? { evento } : {}) },
+        search: { ...parseSearch({ ...saved }), ...(event ? { event } : {}) },
         replace: true,
       });
     }
@@ -108,12 +110,12 @@ function EventsPage() {
   }, []);
 
   const apply = (next: Search) => {
-    const { evento: _, ...kept } = next;
+    const { event: _, ...kept } = next;
     savePrefs({ search: kept });
     void navigate({ search: next, replace: true, resetScroll: false });
   };
-  const withView = (s: Search, v: View): Search => (v === "tabela" ? { ...s, vista: "tabela" } : s);
-  const setFilters = (f: Filters) => apply(withView(fromFilters(f), view));
+  const withView = (s: Search, v: View): Search => (v === "table" ? { ...s, view: "table" } : s);
+  const setFilters = (next: Filters) => apply(withView(fromFilters(next), view));
 
   const all = useMemo(() => entriesOf(data?.events ?? [], now), [data, now]);
   const shown = useMemo(() => filterEntries(all, filters, now), [all, filters, now]);
@@ -139,10 +141,10 @@ function EventsPage() {
   return (
     <div className="[--day-scroll:132px] [--sticky-top:84px] sm:[--day-scroll:152px] sm:[--sticky-top:104px]">
       <a
-        href="#eventos"
+        href="#events"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3"
       >
-        Saltar para os eventos
+        {t.skip}
       </a>
       <SiteHeader>
         {data?.updatedAt && (
@@ -152,14 +154,14 @@ function EventsPage() {
               stale ? "text-warn" : "text-muted-foreground",
             )}
           >
-            Atualizado {ago(data.updatedAt)}
+            {t.updated(f.ago(data.updatedAt))}
           </p>
         )}
         <NotifyButton filters={filters} />
       </SiteHeader>
 
       <main>
-        <h1 className="sr-only">Próximos eventos em Aveiro e arredores</h1>
+        <h1 className="sr-only">{t.heading}</h1>
         <div className="sticky top-0 z-20 bg-background">
           <div className="shell py-1.5">
             <Ribbon all={all} shown={shown} now={now} current={current} onJump={jump} />
@@ -181,34 +183,33 @@ function EventsPage() {
                 stale ? "text-warn" : "text-muted-foreground",
               )}
             >
-              Atualizado {ago(data.updatedAt)}
-              {all.length > 0 &&
-                `. No gráfico, o dia mais cheio tem ${plural(Math.max(...tally(all).values()), "evento", "eventos")}.`}
+              {t.updated(f.ago(data.updatedAt))}
+              {all.length > 0 && `. ${t.busiest(Math.max(...tally(all).values()))}.`}
             </p>
           )}
 
-          <div id="eventos" tabIndex={-1} className="outline-none">
+          <div id="events" tabIndex={-1} className="outline-none">
             {isPending ? (
               <Loading />
             ) : error ? (
-              <Notice title="Não foi possível carregar os eventos">
-                <p>O servidor não respondeu. A página volta a funcionar quando ele responder.</p>
+              <Notice title={t.loadFailed}>
+                <p>{t.loadFailedHelp}</p>
                 <Button variant="outline" className="mt-4" onClick={() => void refetch()}>
-                  Tentar outra vez
+                  {t.retry}
                 </Button>
               </Notice>
             ) : all.length === 0 ? (
-              <Notice title="Ainda não há eventos">
-                <p>A primeira leitura das fontes demora alguns minutos. Volte daqui a pouco.</p>
+              <Notice title={t.empty}>
+                <p>{t.emptyHelp}</p>
               </Notice>
             ) : shown.length === 0 ? (
-              <Notice title="Nenhum evento com estes filtros">
-                <p>Há {countEvents(all)} eventos no total. Retire um filtro para ver mais.</p>
+              <Notice title={t.noMatch}>
+                <p>{t.noMatchHelp(countEvents(all))}</p>
                 <Button variant="outline" className="mt-4" onClick={() => setFilters(NO_FILTERS)}>
-                  Limpar filtros
+                  {t.clearFilters}
                 </Button>
               </Notice>
-            ) : view === "tabela" ? (
+            ) : view === "table" ? (
               <EventsTable entries={shown} now={now} sort={sort} onSort={setSort} />
             ) : (
               <Timeline entries={shown} now={now} />
@@ -218,11 +219,11 @@ function EventsPage() {
       </main>
       <SiteFooter version={data?.version} />
       <EventSheet
-        event={data?.events.find((e) => e.id === search.evento)}
-        open={Boolean(data && search.evento)}
+        event={data?.events.find((e) => e.id === search.event)}
+        open={Boolean(data && search.event)}
         now={now}
         onClose={() =>
-          void navigate({ search: ({ evento: _, ...s }) => s, replace: true, resetScroll: false })
+          void navigate({ search: ({ event: _, ...s }) => s, replace: true, resetScroll: false })
         }
       />
     </div>
@@ -239,9 +240,10 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 }
 
 function Loading() {
+  const { t } = useI18n();
   return (
     <div role="status" className="mt-6 grid gap-3 motion-safe:animate-pulse">
-      <span className="sr-only">A carregar eventos</span>
+      <span className="sr-only">{t.loading}</span>
       {Array.from({ length: 7 }, (_, i) => (
         <div key={i} className="grid grid-cols-[4rem_1fr] gap-4 px-4">
           <div className="h-12 rounded-sm bg-muted" />

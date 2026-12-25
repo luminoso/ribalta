@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import type { AnyNode } from "domhandler";
 import { z } from "zod";
-import type { Category, Session, Status } from "../../shared/types.ts";
+import { CATEGORIES, type Category, type Session, type Status } from "../../shared/types.ts";
 import { mergeSessions, parseDates } from "./dates.ts";
 
 const regex = z.string().refine(
@@ -192,23 +192,26 @@ export function parsePrice(text: string | null): string | null {
 }
 
 const CATEGORY_RULES: [RegExp, Category][] = [
-  [/stand.?up|com[eé]dia|humor/i, "Comédia"],
-  [/workshop|forma[cç][aã]o|masterclass|oficina|curso/i, "Workshops"],
-  [/dan[cç]a|bailado|ballet/i, "Dança"],
-  [/cinema|filme/i, "Cinema"],
-  [/conversa|confer[eê]ncia|palestra|debate|poesia|literatura/i, "Conversas"],
-  [/exposi[cç]|instala[cç]/i, "Exposições"],
-  [/fam[ií]lia|infantil|marionetas|crian[cç]as|circo/i, "Família"],
-  [/teatro\s*&\s*arte\s+(teatro|musical)/i, "Teatro"],
-  [/m[uú]sica|concerto|festival|jazz|fado|[oó]pera/i, "Música"],
-  [/teatro|musical|encenada/i, "Teatro"],
+  [/stand.?up|com[eé]dia|humor/i, "comedy"],
+  [/workshop|forma[cç][aã]o|masterclass|oficina|curso/i, "workshops"],
+  [/dan[cç]a|bailado|ballet/i, "dance"],
+  [/cinema|filme/i, "cinema"],
+  [/conversa|confer[eê]ncia|palestra|debate|poesia|literatura/i, "talks"],
+  [/exposi[cç]|instala[cç]/i, "exhibitions"],
+  [/fam[ií]lia|infantil|marionetas|crian[cç]as|circo/i, "family"],
+  [/teatro\s*&\s*arte\s+(teatro|musical)/i, "theatre"],
+  [/m[uú]sica|concerto|festival|jazz|fado|[oó]pera/i, "music"],
+  [/teatro|musical|encenada/i, "theatre"],
 ];
 /** The source's own category decides; the title only helps when that says nothing. */
 export function categorize(raw: string | null, title: string): Category {
+  // The AI parser answers with one of ours.
+  const own = CATEGORIES.find((c) => c === raw);
+  if (own) return own;
   for (const text of [raw ?? "", title]) {
     for (const [pattern, category] of CATEGORY_RULES) if (pattern.test(text)) return category;
   }
-  return "Outros";
+  return "other";
 }
 
 interface JsonLdEvent {

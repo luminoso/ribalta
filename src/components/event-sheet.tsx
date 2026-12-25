@@ -1,7 +1,7 @@
 import type { EventItem } from "@shared/types";
 import { ExternalLink } from "lucide-react";
 import { isNew } from "@/lib/events";
-import { price, sessionText } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { NewLabel, Poster, SoldOutLabel } from "./event-bits";
 import { buttonVariants } from "./ui/button";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
@@ -17,13 +17,14 @@ export function EventSheet({
   now: string;
   onClose: () => void;
 }) {
+  const { t, f, category } = useI18n();
   const wide = matchMedia("(min-width: 640px)").matches;
-  const cost = e && price(e);
+  const cost = e && f.price(e);
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side={wide ? "right" : "bottom"}
-        closeLabel="Fechar"
+        closeLabel={t.close}
         className="gap-0 text-[15px] max-sm:max-h-[88dvh]! max-sm:rounded-t-lg sm:max-w-md!"
       >
         {e ? (
@@ -45,14 +46,14 @@ export function EventSheet({
                 {e.status === "sold_out" && <SoldOutLabel />}
               </p>
               <dl className="mt-4 grid grid-cols-[5.5rem_1fr] gap-y-2 border-y py-4 [&_dt]:text-muted-foreground">
-                <dt>Quando</dt>
+                <dt>{t.whenLabel}</dt>
                 <dd>
                   <ul>
                     {e.sessions
                       .filter((s) => (s.end ?? s.start).slice(0, 10) >= now)
                       .map((s) => (
                         <li key={s.start}>
-                          {sessionText(s)}
+                          {f.sessionText(s)}
                           {s.room && s.room !== e.venue && (
                             <span className="text-muted-foreground">, {s.room}</span>
                           )}
@@ -60,28 +61,28 @@ export function EventSheet({
                       ))}
                   </ul>
                 </dd>
-                <dt>Onde</dt>
+                <dt>{t.where}</dt>
                 <dd>
                   {e.venue}
                   {e.city && !e.venue.includes(e.city) && `, ${e.city}`}
                 </dd>
-                <dt>Categoria</dt>
-                <dd>{e.category}</dd>
+                <dt>{t.category}</dt>
+                <dd>{category(e.category)}</dd>
                 {cost && (
                   <>
-                    <dt>Preço</dt>
+                    <dt>{t.price}</dt>
                     <dd>{cost}</dd>
                   </>
                 )}
-                <dt>Fonte</dt>
+                <dt>{t.source}</dt>
                 <dd>{e.sources.join(", ")}</dd>
               </dl>
               {e.description ? (
-                <div className="mt-4 max-w-[65ch] whitespace-pre-line">{e.description}</div>
+                <div lang="pt-PT" className="mt-4 max-w-[65ch] whitespace-pre-line">
+                  {e.description}
+                </div>
               ) : (
-                <p className="mt-4 text-muted-foreground">
-                  A fonte não publica uma descrição deste evento.
-                </p>
+                <p className="mt-4 text-muted-foreground">{t.noDescription}</p>
               )}
             </div>
             <div className="border-t p-4">
@@ -91,18 +92,16 @@ export function EventSheet({
                 rel="noreferrer"
                 className={buttonVariants({ className: "h-11 w-full text-base" })}
               >
-                {e.status === "sold_out" ? "Ver página do evento" : "Bilhetes e informações"}
+                {e.status === "sold_out" ? t.eventPage : t.tickets}
                 <ExternalLink aria-hidden />
-                <span className="sr-only">(abre noutro separador)</span>
+                <span className="sr-only">{t.newTab}</span>
               </a>
             </div>
           </>
         ) : (
           <div className="p-5">
-            <SheetTitle className="text-xl font-bold">Este evento já não está na lista</SheetTitle>
-            <p className="mt-2 text-muted-foreground">
-              Pode já ter acontecido ou ter sido retirado pela sala.
-            </p>
+            <SheetTitle className="text-xl font-bold">{t.gone}</SheetTitle>
+            <p className="mt-2 text-muted-foreground">{t.goneHelp}</p>
           </div>
         )}
       </SheetContent>

@@ -1,11 +1,11 @@
 # local-events
 
-One page with every upcoming event around Aveiro, Portugal. Once a day it reads the programme pages of local venues, stores what it finds in SQLite, and shows it as a timeline or a table you can filter.
+One page with every upcoming event around Aveiro, Portugal. Once a day it reads the programme pages of local venues and stores what it finds in SQLite. You get a timeline or a table, with filters.
 
-- `/` is the public page, in Portuguese.
-- `/estado` is a public status page: when each source was last read, whether it worked, and what changed.
-- `/admin` is for you: sources and their parsing rules, activity log, page views, AI settings.
-- `/feed.xml` is an Atom feed of new events. The event list is also in the page's plain HTML, so changedetection.io and similar tools can watch it without a browser.
+- `/` is the events page, in English or Portuguese.
+- `/status` is public too: when each source was last read, whether that worked, and what changed.
+- `/admin` is for you: sources and their rules, an activity log, page views and AI settings.
+- `/feed.xml` is an Atom feed of new events.
 
 ## Run it
 
@@ -14,15 +14,15 @@ cp .env.example .env    # set ADMIN_PASSWORD, and BYPARR_URL if you have Byparr
 docker compose up -d --build
 ```
 
-Open http://localhost:8080. The first reading starts by itself and takes about six minutes, because it opens every event's own page and copies its poster. Later ones open only new events, plus a weekly refresh.
+Open http://localhost:8080. The first reading starts by itself. It takes about six minutes: it opens every event's own page and copies its poster. Later readings take seconds, apart from a weekly refresh.
 
-Everything the app stores (events, posters, settings, notification keys) is in the `data` volume. Back that up.
+Everything lives in the `data` volume: events, posters, settings and notification keys. Back that up.
 
 To update, pull the new code and run the same `docker compose` command again. With podman-compose, add `--force-recreate`, or it keeps the old container running.
 
 ### In a Docker stack
 
-`docker stack deploy` does not build images or read `.env`, so do both first:
+`docker stack deploy` neither builds images nor reads `.env`. Do both first:
 
 ```bash
 docker build -t localhost/local-events:latest .
@@ -34,13 +34,29 @@ With more than one node, push the image to a registry and set `IMAGE`. Keep one 
 
 ### Notifications need HTTPS
 
-Browsers only allow push notifications on `https://` addresses and on `localhost`. Put the app behind your reverse proxy with a certificate, pass the original `Host` header, and set `TRUST_PROXY=true`. Without that setting every visitor looks like one, so ten wrong passwords from anyone lock the admin sign-in for 15 minutes. On iPhone and iPad the reader must first add the page to the home screen.
+Browsers allow push notifications only on `https://` addresses and `localhost`. Put the app behind your reverse proxy with a certificate, and pass the original `Host` header.
 
-If the site is open to the internet, consider limiting `/admin` and `/api/admin` to your own network at the proxy.
+Then set `TRUST_PROXY=true`. Without it every visitor looks like the same one, and ten wrong passwords from anybody lock the admin sign-in for 15 minutes.
+
+On iPhone and iPad, notifications work only after the reader adds the page to the home screen.
+
+If the site is open to the internet, limit `/admin` and `/api/admin` to your own network at the proxy.
+
+## Languages
+
+English is the default. A browser set to Portuguese gets the public pages in Portuguese, and the header has a switch that is remembered. `?lang=pt` or `?lang=en` in the address forces one, which also works for `/feed.xml`. Notifications follow the reader's choice too. The admin area is in English only.
+
+Event titles and descriptions stay as the venue wrote them.
+
+The text is in `src/lib/i18n.tsx` and `shared/i18n.ts`.
+
+## Watching the site
+
+The event list is also in the page's plain HTML, so changedetection.io and similar tools can follow it without a browser. Or point them at `/feed.xml`.
 
 ## Sites that block bots
 
-Each source has a fetch mode: direct, always through Byparr, or automatic. Automatic sends a plain request first and uses [Byparr](https://github.com/ThePhaseless/Byparr) only if the site blocks it or the page comes back empty. All six built-in sources answer plain requests today.
+Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All six built-in sources answered plain requests on 25 December 2026.
 
 `BYPARR_URL` can point at an instance you already run. If you have none, add one:
 
@@ -48,11 +64,11 @@ Each source has a fetch mode: direct, always through Byparr, or automatic. Autom
 docker compose -f compose.yaml -f compose.byparr.yaml up -d
 ```
 
-Known problem: Byparr 3.1.1 times out on bol.pt. It treats a Cloudflare script that BOL puts on every page as a challenge and waits for it to go away. BOL answers plain requests, so leave those sources on automatic.
+Byparr 3.1.1 times out on bol.pt. BOL puts a Cloudflare script on every page, and Byparr takes it for a challenge and waits for it to go away. Leave those sources on automatic.
 
 ## Sources and rules
 
-A source is a page address plus a way to read it. Edit both in `/admin/sources`. **Preview** shows what the settings find, using a saved copy of the page, before anything is stored.
+A source is a page address plus a way to read it. Edit both in `/admin/sources`. Preview shows what your settings find in a saved copy of the page. Nothing is stored until you save.
 
 Rules are JSON:
 
@@ -86,20 +102,22 @@ Dates are understood in ISO and in Portuguese: `16 janeiro`, `13 e 14 fevereiro`
 
 ### AI parser
 
-For pages with no usable structure, set the source to AI. The page's text goes to a model through [OpenRouter](https://openrouter.ai), or another service with the same API, and comes back as a fixed list of fields. Set the key and model in `/admin/ai`. The model is called only when the page's text has changed, and the cost of each call is in the activity log. It can only link to addresses that are on the page.
+Some pages have no structure that rules can follow. Set those sources to AI. The page's text goes to a model through [OpenRouter](https://openrouter.ai), or another service with the same API, and comes back as a fixed list of fields. Set the key and model in `/admin/ai`.
 
-Prefer rules where they work: they are free, and they cannot invent a date.
+The model is called only when the page's text changes, and the activity log shows what each call cost. It can link only to addresses that are on the page.
+
+Use rules where they work. They are free and cannot invent a date.
 
 ### What counts as new, changed or gone
 
 - The first reading of a source is a baseline. Its events are listed but not announced.
-- After that, a new event is marked "Novo" for a week and sent to subscribers, as one notification per reading.
+- After that, a new event is marked "New" for a week. Subscribers get one notification per reading, however many events it found.
 - An event missing from its source for four readings in a row is withdrawn. If it comes back, it is announced again.
 - A reading that fails or finds nothing never removes events.
 
 ## Privacy
 
-There are no third-party scripts. One cookie, `prefs`, remembers filters, view and theme. Visits are counted with a hash of address and browser whose random salt changes daily, so a visitor cannot be followed from one day to the next. Posters are copied once and served from here, so the venues' sites never see your readers.
+There are no third-party scripts. One cookie, `prefs`, remembers what the reader chose: filters, view, theme and language. Visits are counted with a hash of address and browser whose random salt changes daily, so a visitor cannot be followed from one day to the next. Posters are copied once and served from here, so the venues' sites never see your readers.
 
 ## Development
 

@@ -1,5 +1,5 @@
 ---
-name: Eventos em Aveiro
+name: Events in Aveiro
 description: Upcoming events around Aveiro, read as a tide table
 colors:
   background: "oklch(0.975 0.008 200)"
@@ -134,7 +134,7 @@ components:
     backgroundColor: "{colors.sand}"
 ---
 
-# Design System: Eventos em Aveiro
+# Design System: Events in Aveiro
 
 ## Overview
 
@@ -142,9 +142,9 @@ components:
 
 The interface is a tide table for going out. Dates run down the left edge in large condensed numerals, and the months ahead appear above them as a ribbon of rises and falls in activity. The reader finds a date first and an event second.
 
-The palette comes from the Ria de Aveiro: pale lagoon water, slate-blue ink, sand for weekends, deep lagoon blue for actions and salt-pan pink for new events. The dark theme is lagoon slate, not black. Structure comes from ruled lines, columns and ground tints. Posters from ticket sites vary in shape and color, so lists keep them small and muted.
+The palette comes from the Ria de Aveiro: pale lagoon water, slate-blue ink, sand for weekends, deep lagoon blue for actions and salt-pan pink for new events. The dark theme is lagoon slate, not black. Ruled lines and ground tints give it structure. Posters from ticket sites vary in shape and color, so lists keep them small and muted.
 
-The public pages and the admin area share this system. Public copy is European Portuguese and admin copy is English, including labels read only by screen readers. The poster-card grid used by ticket sites is rejected.
+The public pages and the admin area share this system. Copy is written in English first. The public pages also have a full European Portuguese translation, including labels read only by screen readers. The poster-card grid used by ticket sites is rejected.
 
 **Key Characteristics:**
 
@@ -164,7 +164,7 @@ A cool, low-chroma ground with one blue for actions, one pink for new events and
 
 ### Secondary
 
-- **Salt-pan pink** (`new`): the "Novo" label, and the word "Novo" in the list of recent changes.
+- **Salt-pan pink** (`new`): the "New" label, and the word "New" in the list of recent changes.
 
 ### Tertiary
 
@@ -174,23 +174,23 @@ A cool, low-chroma ground with one blue for actions, one pink for new events and
 ### Neutral
 
 - **Pale lagoon** (`background`): the page ground and the ground of sticky headers.
-- **Control surface** (`card`): search, filter buttons, inputs, popovers, sheets and the admin header. The token keeps its library name; it is not a content card.
+- **Control surface** (`card`): fields, filter buttons, popovers, sheets, and the admin header. The token keeps its library name; it is not a content card.
 - **Slate ink** (`foreground`): text, the ribbon marker and the selected view in the view switch.
-- **Muted ink** (`muted-foreground`): secondary text, categories, weekdays and unselected navigation.
+- **Muted ink** (`muted-foreground`): secondary text, which includes categories, weekdays, and unselected navigation.
 - **Shallow water** (`muted`): hover and selected grounds, and loading placeholders.
 - **Rule** (`border`): row and section lines.
 - **Control edge** (`input`): the border of inputs, checkboxes and the view switch.
 - **Ghost** (`ghost`): unfiltered totals behind the ribbon, the baseline of empty days and the scrollbar.
-- **Sold-out slate** (`sold`): the "Esgotado" label.
+- **Sold-out slate** (`sold`): the "Sold out" label.
 - **State colors** (`ok`, `warn`, `destructive`): source health, stale data and errors. In lists of sources and runs, each state has an icon and words as well as color.
 
 ### Named Rules
 
 **The Weekend Sand Rule.** Saturday and Sunday rows are sand in both views. Sand has no other meaning.
 
-**The One Filled Label Rule.** "Novo" is the only filled label. "Esgotado" is an outlined label, and the event title beside it turns muted.
+**The One Filled Label Rule.** "New" is the only filled label. "Sold out" is an outlined label, and the event title beside it turns muted.
 
-**The One Filled Button Rule.** A public page has at most one filled button. On the events page it is "Receber avisos", which becomes outlined once notices are on. An open sheet or popover may have one filled action of its own.
+**The One Filled Button Rule.** A public page has at most one filled button. On the events page it is "Get notified", which becomes outlined once notices are on. An open sheet or popover may have one filled action of its own.
 
 ## Typography
 
@@ -209,7 +209,7 @@ The three widths separate the date, the reading text and the facts about an even
 - **Body** (400, 15px, 1.5): running text. Notices stop at 60 characters and descriptions at 65.
 - **Data** (400, 15px): times, dates, categories, prices and counts. Times in the timeline are weight 500. Ribbon labels are 13px.
 - **Control** (500, 14px): buttons and the view switch. Text fields are 16px below 768px and 14px above.
-- **Label** (600, 12px): "Novo" and "Esgotado" only.
+- **Label** (600, 12px): "New" and "Sold out" only.
 
 ### Named Rules
 
@@ -259,13 +259,13 @@ Compact and plain, with a label that says what happens.
 - **Shape:** 36px tall, 5px corners, 12px side padding. The main action in a sheet is 44px tall and full width.
 - **Filled:** lagoon blue with a near-white label in light and a dark label in dark. Hover lowers the fill to 80%.
 - **Outlined:** a rule-colored border on the control surface. Hover and open states use shallow water. In the dark theme the border is the control edge and the ground is that same color at 30%, or 50% on hover. A filter in use has a lagoon blue border and its count in parentheses.
-- **Ghost:** no border or fill until hover. Used for the theme switch, "Limpar" and "Sign out".
+- **Ghost:** no border or fill until hover. Used for the theme switch, "Clear" and "Sign out".
 - **Destructive:** red text on a 10% red ground, for deleting a source in the admin area.
 - **States:** pressing moves the button down 1px, except for buttons that open a menu. Disabled buttons are at 50% opacity.
 
 ### Labels
 
-"Novo" is filled pink and "Esgotado" is outlined slate. Both have 3px corners and 12px text. Neither is interactive.
+"New" is filled pink and "Sold out" is outlined slate. Both have 3px corners and 12px text. Neither is interactive.
 
 ### Inputs
 
@@ -303,7 +303,7 @@ In the timeline a poster is 48 by 64px, cropped, at 40% saturation, and returns 
 
 ### View switch
 
-Two segments, "Cronologia" and "Tabela", in one bordered control. The selected segment is ink with ground-colored text, so it does not compete with the filled button.
+Two segments, "Timeline" and "Table", in one bordered control. The selected segment is ink with ground-colored text, so it does not compete with the filled button.
 
 ### Detail sheet
 
@@ -326,14 +326,14 @@ Motion reports a change and stays short: 200ms for ribbon heights, the marker, p
 - **Do** keep posters at 48 by 64px and 40% saturation in lists, and show them in full only in the detail sheet.
 - **Do** leave a missing poster, price or time empty.
 - **Do** pair every source state with an icon and words.
-- **Do** write public copy in European Portuguese and admin copy in English.
+- **Do** add every public string in English and in European Portuguese, and check that the longer one fits.
 - **Do** define both the light and the dark value when adding a color.
 
 ### Don't:
 
 - **Don't** use ribbon height for anything except the event count, and don't smooth it.
 - **Don't** put a second filled button on a public page.
-- **Don't** fill any label other than "Novo".
+- **Don't** fill any label other than "New".
 - **Don't** put events, statistics or sections in cards. Use rows and rules.
 - **Don't** add a colored bar to the side of a row, notice or section. The ribbon's marker and month ticks are measuring marks and stay.
 - **Don't** put small introductory labels above headings.

@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { createFormat, SERVER_TEXT } from "../shared/i18n.ts";
+import type { EventItem } from "../shared/types.ts";
+import { openDb } from "../server/db.ts";
+import { atomFeed, renderPage } from "../server/public.ts";
+import { digest } from "../server/push.ts";
+import { addDays } from "../server/scrape/dates.ts";
+import { lisbonNow } from "../server/env.ts";
+
+const event = (over: Partial<EventItem>): EventItem => ({
+  id: 7,
+  title: "Fado",
+  subtitle: null,
+  venue: "Teatro",
+  city: "Aveiro",
+  category: "music",
+  description: null,
+  image: null,
+  url: "https://a.pt",
+  price: "7.5",
+  status: "on_sale",
+  sessions: [{ start: "2027-01-15T21:30" }],
+  newSince: null,
+  sources: [],
+  ...over,
+});
+
+test("dates and prices in both languages", () => {
+  const [en, pt] = [createFormat("en"), createFormat("pt")];
+  assert.equal(en.shortDate("2027-09-15"), "Wed, 15 Sep");
+  assert.equal(pt.shortDate("2027-09-15"), "qua, 15 set");
+  assert.equal(en.price(event({})), "from €7.50");
+  assert.equal(pt.price(event({})), "desde 7,50 €");
+  assert.equal(en.price(event({ price: "0" })), "Free");
+  assert.equal(pt.price(event({ price: "0" })), "Grátis");
+  assert.match(en.sessionText({ start: "2027-01-15T21:30" }), /^Friday.*15 January 2027, 21:30$/);
+  assert.match(pt.sessionText({ start: "2027-01-01", end: "2027-02-02" }), /^1 jan a terça-feira/);
+});
+
+test("notifications use the subscriber's language", () => {
+  const two = [event({}), event({ id: 8 })];
+  assert.deepEqual(digest(two, "en"), {
+    title: "2 new events",
+    body: "15 Jan: Fado\n15 Jan: Fado",
+    url: "/?new=1",
+  });
+  assert.equal(digest(two, "pt").title, "2 novos eventos");
+  assert.equal(digest([event({})], "pt").url, "/?event=7");
+});
+
+test("the page and the feed are rendered in the language asked for", async () => {
+  const db = openDb(":memory:");
+  const day = addDays(lisbonNow().slice(0, 10), 3);
+  db.prepare(
+    `INSERT INTO events (id, key, title, venue, category, url, status, sessions, last_date, listed_dates, first_seen, announced_at)
+     VALUES (1, 'k', '<Fado>', 'Teatro', 'music', 'https://a.pt', 'sold_out', ?, ?, '', ?, ?)`,
+  ).run(JSON.stringify([{ start: day }]), day, day, day);
+  db.exec("INSERT INTO event_sources (event_id, source_id) VALUES (1, 'bol_agueda')");
+  const html = (await import("node:fs")).readFileSync(
+    new URL("../index.html", import.meta.url),
+    "utf8",
+  );
+
+  const en = renderPage(html, db, "en");
+  assert.match(en, /<html lang="en">/);
+  assert.match(en, /Sold out/);
+  assert.ok(en.includes("&#60;Fado&#62;"));
+  const pt = renderPage(html, db, "pt");
+  assert.match(pt, /<html lang="pt-PT">/);
+  assert.match(pt, /<title>Eventos em Aveiro<\/title>/);
+  assert.ok(pt.includes(SERVER_TEXT.pt.description) && !pt.includes(SERVER_TEXT.en.description));
+  assert.match(pt, /Esgotado/);
+
+  assert.match(atomFeed(db, "https://x.pt", "en"), /term="music" label="Music"/);
+  assert.match(atomFeed(db, "https://x.pt", "pt"), /label="Música"/);
+});
+
+test("an existing database keeps its categories, now under English names", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "events-")), "old.db");
+  const db = openDb(path);
+  db.exec(`INSERT INTO events (key, title, venue, category, url, status, sessions, last_date, listed_dates, first_seen)
+           VALUES ('k', 'x', 'v', 'Exposições', 'u', 'unknown', '[]', '2027-01-01', '', '2027-01-01')`);
+  db.exec(
+    `INSERT INTO push_subscriptions VALUES ('e', 'p', 'a', '{"categories":["Música","Dança"]}', '')`,
+  );
+  db.exec("PRAGMA user_version = 2");
+  db.close();
+  openDb(path).close();
+  const after = new DatabaseSync(path);
+  assert.equal(after.prepare("SELECT category FROM events").get()!.category, "exhibitions");
+  assert.equal(
+    after.prepare("SELECT filters FROM push_subscriptions").get()!.filters,
+    '{"categories":["music","dance"]}',
+  );
+});

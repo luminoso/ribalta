@@ -28,7 +28,8 @@ import { fetchPage } from "./scrape/fetch.ts";
 import { parseListing, Recipe } from "./scrape/recipe.ts";
 import { isRunning, startRun, type SourceRecord } from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
-import { atomFeed, publicStatus, withEventList } from "./public.ts";
+import { isLang, type Lang } from "../shared/i18n.ts";
+import { atomFeed, publicStatus, renderPage } from "./public.ts";
 
 const SESSION_COOKIE = "admin_session";
 const BOTS = /bot|crawl|spider|slurp|preview|headless|curl|wget|python|monitor/i;
@@ -122,7 +123,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   app.use("/api/*", csrf({ origin: sameHost }), bodyLimit({ maxSize: 100_000 }));
   app.onError((e, c) => {
     console.error(e);
-    return c.json({ error: "Something went wrong on the server. Its log has the details" }, 500);
+    return c.json({ error: "The server failed. Its log has the details" }, 500);
   });
 
   const body = async <T extends z.ZodType>(c: Context, schema: T) => {
@@ -171,7 +172,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   });
   app.get("/feed.xml", (c) => {
     c.header("Content-Type", "application/atom+xml; charset=utf-8");
-    return c.body(atomFeed(db, origin(c)));
+    return c.body(atomFeed(db, origin(c), c.req.query("lang") === "pt" ? "pt" : "en"));
   });
 
   // Visitors are counted with a hash whose salt is random and changes daily, so nobody can be
@@ -332,7 +333,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     if (data.sourceId && !findSource(data.sourceId))
       return c.json({ error: "No such source" }, 404);
     const run = startRun(db, "manual", data.sourceId);
-    if (!run) return c.json({ error: "A run is already in progress" }, 409);
+    if (!run) return c.json({ error: "A reading is already in progress" }, 409);
     return c.json({ runId: run.runId }, 202);
   });
 
@@ -432,7 +433,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     return c.json(toSource(findSource(id)!));
   });
   admin.delete("/sources/:id", (c) => {
-    if (isRunning()) return c.json({ error: "Wait for the current run to finish" }, 409);
+    if (isRunning()) return c.json({ error: "Wait for the current reading to finish" }, 409);
     db.prepare("DELETE FROM sources WHERE id = ?").run(c.req.param("id"));
     return c.json({ ok: true });
   });
@@ -552,9 +553,22 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     c.header("Cache-Control", "no-cache");
     await next();
   });
+  /** The address wins, then the saved choice, then the browser's first language. */
+  const pageLang = (c: Context): Lang => {
+    const asked = c.req.query("lang");
+    if (isLang(asked)) return asked;
+    try {
+      const saved = JSON.parse(getCookie(c, "prefs") ?? "{}").lang;
+      if (isLang(saved)) return saved;
+    } catch {
+      // An unreadable cookie means no saved choice.
+    }
+    return /^\s*pt\b/i.test(c.req.header("accept-language") ?? "") ? "pt" : "en";
+  };
   const index = (c: Context) => {
     if (!existsSync("./dist/index.html")) return c.text("Run npm run build first", 503);
-    return c.html(withEventList(readFileSync("./dist/index.html", "utf8"), db));
+    c.header("Vary", "Accept-Language, Cookie");
+    return c.html(renderPage(readFileSync("./dist/index.html", "utf8"), db, pageLang(c)));
   };
   app.get("/", index);
   app.use("*", serveStatic({ root: "./dist" }));

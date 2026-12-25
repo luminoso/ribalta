@@ -81,7 +81,7 @@ export function RunItem({ run, open }: { run: Run; open?: boolean }) {
             <ChangeList changes={s.changes} />
           </article>
         ))}
-        {cost > 0 && <p className="text-muted-foreground">AI cost of this run: {usd(cost)}</p>}
+        {cost > 0 && <p className="text-muted-foreground">AI cost of this reading: {usd(cost)}</p>}
       </div>
     </details>
   );

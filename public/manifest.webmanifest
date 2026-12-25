@@ -1,7 +1,7 @@
 {
-  "name": "Eventos em Aveiro",
-  "short_name": "Eventos",
-  "lang": "pt-PT",
+  "name": "Events in Aveiro",
+  "short_name": "Events",
+  "lang": "en",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f3f8f8",

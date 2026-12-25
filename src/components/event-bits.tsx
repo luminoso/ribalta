@@ -1,19 +1,22 @@
 import type { EventItem } from "@shared/types";
 import { useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export function NewLabel() {
+  const { t } = useI18n();
   return (
     <span className="rounded-sm bg-new px-1.5 py-px text-xs font-semibold text-new-foreground">
-      Novo
+      {t.isNew}
     </span>
   );
 }
 
 export function SoldOutLabel() {
+  const { t } = useI18n();
   return (
     <span className="rounded-sm border border-current px-1.5 py-px text-xs font-semibold text-sold">
-      Esgotado
+      {t.soldOut}
     </span>
   );
 }

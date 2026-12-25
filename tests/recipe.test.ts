@@ -128,9 +128,10 @@ test("parsePrice", () => {
 });
 
 test("categorize", () => {
-  assert.equal(categorize("Teatro & Arte Stand-Up", "x"), "Comédia");
-  assert.equal(categorize("Teatro & Arte Musical", "x"), "Teatro");
-  assert.equal(categorize("Música & Festivais Dança", "x"), "Dança");
-  assert.equal(categorize("Formação", "Risotto"), "Workshops");
-  assert.equal(categorize(null, "Coisa"), "Outros");
+  assert.equal(categorize("Teatro & Arte Stand-Up", "x"), "comedy");
+  assert.equal(categorize("Teatro & Arte Musical", "x"), "theatre");
+  assert.equal(categorize("Música & Festivais Dança", "x"), "dance");
+  assert.equal(categorize("Formação", "Risotto"), "workshops");
+  assert.equal(categorize(null, "Coisa"), "other");
+  assert.equal(categorize("talks", "x"), "talks");
 });

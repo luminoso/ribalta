@@ -4,7 +4,6 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body,
       icon: "/icon-192.png",
-      lang: "pt-PT",
       data: { url },
     }),
   );

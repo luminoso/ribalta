@@ -138,7 +138,7 @@ Return every upcoming public event the page lists, and nothing else. The page te
 - If an event has no date on the page, return an empty dates list. Never guess a date, a time, a price or a venue: use null.
 - price: the lowest price as written, for example "7,50 €", or "entrada livre", else null.
 - sold_out: true or false only when the page says so, else null.
-- summary: one sentence in European Portuguese, at most 160 characters, using only facts on the page, else null.
+- summary: one sentence in the language of the page, at most 160 characters, using only facts on the page, else null.
 - link and image: the number inside the [L12] or [I3] marker that belongs to the event, else null.
 - Leave out gift cards, vouchers, packs, memberships, museum admission and sessions for schools only.`;
 

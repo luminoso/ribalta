@@ -19,7 +19,7 @@ const event = (over: Partial<EventItem>): EventItem => ({
   subtitle: null,
   venue: "Teatro Aveirense",
   city: "Aveiro",
-  category: "Música",
+  category: "music",
   description: null,
   image: null,
   url: "https://a.pt",
@@ -73,6 +73,8 @@ test("search ignores accents and matches every word", () => {
   const entries = entriesOf([event({ title: "António Zambujo" }), event({ id: 2 })], NOW);
   assert.equal(filterEntries(entries, { ...NO_FILTERS, q: "antonio aveirense" }, NOW).length, 1);
   assert.equal(filterEntries(entries, { ...NO_FILTERS, q: "antonio porto" }, NOW).length, 0);
+  assert.equal(filterEntries(entries, { ...NO_FILTERS, q: "antonio music" }, NOW).length, 1);
+  assert.equal(filterEntries(entries, { ...NO_FILTERS, q: "antonio musica" }, NOW).length, 1);
 });
 
 test("filters combine", () => {
@@ -88,7 +90,7 @@ test("filters combine", () => {
 });
 
 test("filters survive the trip through the URL, and bad values are dropped", () => {
-  const f = { ...NO_FILTERS, q: "fado", categories: ["Música", "Dança"], when: "weekend" as const };
+  const f = { ...NO_FILTERS, q: "fado", categories: ["music", "dance"], when: "weekend" as const };
   assert.deepEqual(toFilters(fromFilters(f)), f);
-  assert.deepEqual(parseSearch({ quando: "never", evento: "x", vista: "<b>" }), {});
+  assert.deepEqual(parseSearch({ when: "never", event: "x", view: "<b>" }), {});
 });

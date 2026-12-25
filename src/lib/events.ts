@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS } from "../../shared/i18n.ts";
 import type { EventItem, Session } from "@shared/types";
 
 export type When = "all" | "week" | "weekend" | "month";
@@ -95,7 +96,16 @@ export function filterEntries(entries: Entry[], f: Filters, now: string): Entry[
     if (f.onlyNew && !isNew(e, now)) return false;
     if (range && (day > range[1] || (session.end ?? day) < range[0])) return false;
     if (words.length) {
-      const text = fold([e.title, e.subtitle, e.venue, e.city, e.category].join(" "));
+      const text = fold(
+        [
+          e.title,
+          e.subtitle,
+          e.venue,
+          e.city,
+          CATEGORY_LABELS.en[e.category],
+          CATEGORY_LABELS.pt[e.category],
+        ].join(" "),
+      );
       return words.every((w) => text.includes(w));
     }
     return true;
@@ -127,14 +137,14 @@ export const activeCount = (f: Filters) =>
 /** Filters as short URL parameters, leaving out whatever is at its default. */
 export interface Search {
   q?: string;
-  cat?: string;
-  local?: string;
-  sala?: string;
-  quando?: When;
-  disponiveis?: 1;
-  novos?: 1;
-  vista?: "tabela";
-  evento?: number;
+  category?: string;
+  city?: string;
+  venue?: string;
+  when?: When;
+  available?: 1;
+  new?: 1;
+  view?: "table";
+  event?: number;
 }
 
 const list = (s: string | undefined) => (s ? s.split("~") : []);
@@ -147,40 +157,40 @@ export function parseSearch(raw: Record<string, unknown>): Search {
     if (value !== undefined) s[key] = value;
   };
   set("q", str(raw.q));
-  set("cat", str(raw.cat));
-  set("local", str(raw.local));
-  set("sala", str(raw.sala));
+  set("category", str(raw.category));
+  set("city", str(raw.city));
+  set("venue", str(raw.venue));
   set(
-    "quando",
-    WHENS.find((w) => w === raw.quando),
+    "when",
+    WHENS.find((w) => w === raw.when),
   );
-  set("disponiveis", raw.disponiveis ? 1 : undefined);
-  set("novos", raw.novos ? 1 : undefined);
-  set("vista", raw.vista === "tabela" ? "tabela" : undefined);
-  set("evento", Number(raw.evento) || undefined);
+  set("available", raw.available ? 1 : undefined);
+  set("new", raw.new ? 1 : undefined);
+  set("view", raw.view === "table" ? "table" : undefined);
+  set("event", Number(raw.event) || undefined);
   return s;
 }
 
 export function toFilters(s: Search): Filters {
   return {
     q: s.q ?? "",
-    categories: list(s.cat),
-    cities: list(s.local),
-    venues: list(s.sala),
-    when: s.quando ?? "all",
-    hideSoldOut: s.disponiveis === 1,
-    onlyNew: s.novos === 1,
+    categories: list(s.category),
+    cities: list(s.city),
+    venues: list(s.venue),
+    when: s.when ?? "all",
+    hideSoldOut: s.available === 1,
+    onlyNew: s.new === 1,
   };
 }
 
 export function fromFilters(f: Filters): Search {
   return parseSearch({
     q: f.q,
-    cat: f.categories.join("~"),
-    local: f.cities.join("~"),
-    sala: f.venues.join("~"),
-    quando: f.when,
-    disponiveis: f.hideSoldOut,
-    novos: f.onlyNew,
+    category: f.categories.join("~"),
+    city: f.cities.join("~"),
+    venue: f.venues.join("~"),
+    when: f.when,
+    available: f.hideSoldOut,
+    new: f.onlyNew,
   });
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { addDays, isWeekend, type Entry } from "@/lib/events";
-import { monthShort, plural, shortDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /** Narrow screens scroll sideways, so a finger can hit a week. Wide ones show every day at once. */
@@ -31,6 +31,7 @@ export function Ribbon({
   current: string | null;
   onJump: (day: string) => void;
 }) {
+  const { t, f } = useI18n();
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
@@ -73,7 +74,7 @@ export function Ribbon({
 
   const label = (i: number) => {
     const n = counts.get(days[i]!) ?? 0;
-    return `${shortDate(days[i]!)}: ${n === 0 ? "sem eventos" : plural(n, "evento", "eventos")}`;
+    return `${f.shortDate(days[i]!)}: ${n === 0 ? t.noEvents : t.events(n)}`;
   };
   const indexAt = (e: PointerEvent) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -121,7 +122,7 @@ export function Ribbon({
           <div
             role="slider"
             tabIndex={0}
-            aria-label="Eventos por dia. Setas para escolher o dia, Enter para ir para lá"
+            aria-label={t.ribbon}
             aria-valuemin={0}
             aria-valuemax={days.length - 1}
             aria-valuenow={cursor ?? Math.max(0, currentIndex)}
@@ -187,7 +188,7 @@ export function Ribbon({
                 className="data absolute bottom-0 border-l pl-1 text-[13px] leading-4 text-muted-foreground"
                 style={{ left: i * column }}
               >
-                {monthShort(d)}
+                {f.monthShort(d)}
                 {d.slice(5, 7) === "01" && ` ${d.slice(0, 4)}`}
               </span>
             ))}
@@ -201,13 +202,13 @@ export function Ribbon({
               }}
               className="data link absolute right-0 bottom-0 cursor-pointer bg-background pl-2 text-[13px] leading-4"
             >
-              e {plural(later.length, "dia", "dias")} a partir de {monthShort(later[0]!)}
+              {t.later(later.length, f.monthShort(later[0]!))}
             </button>
           )}
         </div>
       </div>
       <p className="data pointer-events-none absolute top-0 right-0 max-sm:hidden bg-background/85 pl-1 text-[13px] leading-4 text-muted-foreground">
-        o dia mais cheio tem {plural(max, "evento", "eventos")}
+        {t.busiest(max)}
       </p>
       {pointed !== null && (
         <span

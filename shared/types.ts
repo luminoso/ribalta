@@ -1,14 +1,14 @@
 export const CATEGORIES = [
-  "Música",
-  "Teatro",
-  "Dança",
-  "Comédia",
-  "Cinema",
-  "Família",
-  "Exposições",
-  "Workshops",
-  "Conversas",
-  "Outros",
+  "music",
+  "theatre",
+  "dance",
+  "comedy",
+  "cinema",
+  "family",
+  "exhibitions",
+  "workshops",
+  "talks",
+  "other",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 

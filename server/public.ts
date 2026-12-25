@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { CATEGORY_LABELS, createFormat, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
 import { CHANGE_KINDS } from "../shared/types.ts";
 import type { ChangeLog, EventItem, PublicStatus } from "../shared/types.ts";
 import { config, lisbonNow } from "./env.ts";
@@ -9,67 +10,61 @@ const escape = (s: string) =>
     .replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
 
-const longDate = (iso: string) =>
-  new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("pt-PT", {
-    weekday: "short",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-
-const when = (e: EventItem) =>
-  e.sessions
-    .map((s) => {
-      const time = s.start.length > 10 ? `, ${s.start.slice(11)}` : "";
-      return s.end ? `${longDate(s.start)} a ${longDate(s.end)}` : `${longDate(s.start)}${time}`;
-    })
-    .join("; ");
-
-const line = (e: EventItem) =>
-  [when(e), e.venue, e.city, e.status === "sold_out" ? "Esgotado" : null]
+const line = (e: EventItem, lang: Lang) =>
+  [
+    e.sessions.map(createFormat(lang).sessionText).join("; "),
+    e.venue,
+    e.city,
+    e.status === "sold_out" ? SERVER_TEXT[lang].soldOut : null,
+  ]
     .filter(Boolean)
     .join(" · ");
 
 /**
  * The page is drawn by JavaScript. This gives everything else (feed readers, search engines,
- * changedetection.io) the same list in plain HTML.
+ * changedetection.io) the same list in plain HTML, and sets the head in the reader's language.
  */
-export function withEventList(html: string, db: DatabaseSync): string {
+export function renderPage(html: string, db: DatabaseSync, lang: Lang): string {
+  const text = SERVER_TEXT[lang];
   const items = upcomingEvents(db)
     .map(
       (e) =>
-        `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e))}</li>`,
+        `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e, lang))}</li>`,
     )
     .join("\n");
-  const list = `<noscript><h1>Eventos em ${escape(config.area)} e arredores</h1><ul>${items}</ul></noscript>`;
-  return html.replace("<!--event-list-->", () => list);
+  const list = `<noscript><h1>${escape(text.list(config.area))}</h1><ul>${items}</ul></noscript>`;
+  return html
+    .replace('<html lang="en">', lang === "pt" ? '<html lang="pt-PT">' : '<html lang="en">')
+    .replace(`<title>${SERVER_TEXT.en.title}</title>`, `<title>${text.title}</title>`)
+    .replace(SERVER_TEXT.en.description, text.description)
+    .replace("<!--event-list-->", () => list);
 }
 
 /** The latest 100 announced events. An event's entry updates when it sells out. */
-export function atomFeed(db: DatabaseSync, origin: string): string {
+export function atomFeed(db: DatabaseSync, origin: string, lang: Lang): string {
+  const self = `${origin}/feed.xml${lang === "en" ? "" : `?lang=${lang}`}`;
   const events = upcomingEvents(db)
     .filter((e) => e.newSince)
     .sort((a, b) => b.newSince!.localeCompare(a.newSince!) || b.id - a.id)
     .slice(0, 100);
   const updated = `${events[0]?.newSince ?? lisbonNow().slice(0, 10)}T00:00:00Z`;
   return `<?xml version="1.0" encoding="utf-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="pt-PT">
-  <title>Novos eventos: ${escape(config.area)}</title>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${lang}">
+  <title>${escape(SERVER_TEXT[lang].feed(config.area))}</title>
   <id>${origin}/</id>
-  <link rel="self" href="${origin}/feed.xml"/>
+  <link rel="self" href="${self}"/>
   <link href="${origin}/"/>
   <updated>${updated}</updated>
   <author><name>local-events</name></author>
 ${events
   .map(
     (e) => `  <entry>
-    <id>${origin}/?evento=${e.id}</id>
+    <id>${origin}/?event=${e.id}</id>
     <title>${escape(e.title)}</title>
     <link href="${escape(e.url)}"/>
     <updated>${e.newSince}T00:00:00Z</updated>
-    <category term="${escape(e.category)}"/>
-    <summary>${escape([line(e), e.description?.slice(0, 400)].filter(Boolean).join("\n\n"))}</summary>
+    <category term="${e.category}" label="${escape(CATEGORY_LABELS[lang][e.category])}"/>
+    <summary>${escape([line(e, lang), e.description?.slice(0, 400)].filter(Boolean).join("\n\n"))}</summary>
   </entry>`,
   )
   .join("\n")}

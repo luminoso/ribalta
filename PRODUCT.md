@@ -13,12 +13,12 @@ delegated: one TypeScript package. Vite, React, TanStack Router and Query, Base 
 ## Users
 
 - Primary: the owner, who lives in Aveiro and wants to know what is on nearby without checking each venue's site.
-- Secondary: anyone in the area who opens the public page. (Inferred: Portuguese speakers, often on a phone, deciding what to do on a given evening or weekend.)
+- Secondary: anyone in the area who opens the public page. (Inferred: Portuguese and English speakers, often on a phone, deciding what to do on an evening or a weekend.)
 - The owner is also the only administrator.
 
 ## Product Purpose
 
-Once a day it reads the programme pages of venues around Aveiro and puts every upcoming event on one page. It replaces a daily agent that sent push notifications, which the owner was not happy with. It works when a glance answers "what is on, when, and where", and when a new event is noticed without searching for it.
+Once a day it reads the programme pages of venues around Aveiro and puts every upcoming event on one page. It replaces a daily agent whose push notifications the owner was not happy with. It works when a glance answers "what is on, when and where", and when nobody has to search for a new event.
 
 ## Positioning
 
@@ -30,19 +30,19 @@ Runs in Docker Compose or a Docker stack in a home lab, next to an existing Bypa
 
 ## Capabilities and Constraints
 
-- Public page: events by date or in a table; filters by category, place, venue, period and text; what each event is, when, where, price if known, and a link to the source.
-- Filters and view are remembered in a cookie.
+- Public page: events by date or in a table; filters by category, city, venue, date and text; what each event is, when, where, price if known, and a link to the source.
+- Filters, view, theme and language are remembered in a cookie.
 - Browser notifications for new events are opt-in and never prompted on page load.
-- Public status page: when each source was last read, its health, counts and recent changes.
+- Public status page: when each source was last read, whether it worked, how many events it lists and what changed.
 - Atom feed and a plain HTML list, so tools such as changedetection.io can follow the site.
 - Admin area behind a password: sources and their parsing rules with a live preview, run history, visit statistics, AI provider settings.
 - Each source is parsed by rules or by an AI model through OpenRouter.
-- Public pages are in European Portuguese, the admin area in English. (Inferred from the old agent: its notes were in English, everything the reader saw was in Portuguese.)
+- English is the default language. The public pages also have a full European Portuguese translation. The admin area, the code and the documentation are in English only. (Decided by the owner.)
 - Prices are "from" prices and may be missing. Some events have no poster or description.
 
 ## Brand Commitments
 
-- No existing name, logo or palette. The product name is open; the interface uses "Eventos em Aveiro" until the owner picks one.
+- No existing name, logo or palette. The product name is open; the interface uses "Events in Aveiro" and "Eventos em Aveiro" until the owner picks one.
 - Binding: it must not borrow the theme of the reference frontend, which belongs to a company. The owner asked for "something more neutral".
 
 ## Evidence on Hand

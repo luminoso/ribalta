@@ -2,13 +2,25 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- English on the public pages, the feed and notifications. English is now the default.
+- A language switch in the header. Browsers set to Portuguese start in Portuguese.
+
+### Changed
+
+- `/estado` is now `/status`, and the filters in the address have English names. Old links with filters open the page without them.
+- Categories are stored under English names. Existing databases are converted on start.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added
 
-- Public page with every upcoming event: a timeline, a table, filters, and a ribbon showing events per day.
-- Filters, view and theme remembered in a cookie.
-- Browser notifications for new events, opt-in and limited to the reader's filters.
+- Public page with every upcoming event, as a timeline or a table, with filters and a ribbon that shows events per day.
+- A cookie that remembers the reader's filters and theme.
+- Opt-in browser notifications for new events that match the reader's filters.
 - Public status page, Atom feed, and the event list in plain HTML for tools without JavaScript.
 - Admin area: overview with page views, sources with editable rules and live preview, activity log, AI parser settings.
 - Six sources around Aveiro, read once a day, with Byparr as a fallback for blocked pages.

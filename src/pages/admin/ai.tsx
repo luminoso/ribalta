@@ -22,9 +22,8 @@ function AiPage() {
     <>
       <PageTitle>AI parser</PageTitle>
       <p className="-mt-3 mb-6 max-w-[70ch] text-muted-foreground">
-        For venues whose pages have no structure that rules can follow. The page's text goes to the
-        model, which answers with a fixed list of fields. It is called only when that text changes,
-        and only for sources set to AI.
+        For pages that rules cannot follow. The page's text goes to a model, which fills in a fixed
+        list of fields. It is called only for sources set to AI, and only when that text changes.
       </p>
       <LoadError error={error} />
       {data && <Settings settings={data} />}

@@ -1,43 +1,57 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "./theme-toggle";
+import { Button } from "./ui/button";
 
 const navLink =
   "rounded-md px-2.5 py-1.5 text-muted-foreground hover:text-foreground data-[status=active]:font-semibold data-[status=active]:text-foreground";
 
 export function SiteHeader({ children }: { children?: ReactNode }) {
+  const { t, lang, setLang } = useI18n();
+  const other = lang === "en" ? "pt" : "en";
   return (
     <header className="shell flex h-14 items-center gap-1 sm:gap-3">
       <Link
         to="/"
         className="mr-auto text-lg font-bold tracking-tight whitespace-nowrap sm:text-xl"
       >
-        Eventos em Aveiro
+        {t.site}
       </Link>
       {children}
-      <nav aria-label="Páginas">
-        <Link to="/estado" className={cn(navLink)}>
-          Estado
+      <nav aria-label={t.pages}>
+        <Link to="/status" className={cn(navLink)}>
+          {t.status}
         </Link>
       </nav>
-      <ThemeToggle toDark="Usar tema escuro" toLight="Usar tema claro" />
+      <div className="flex">
+        <Button
+          variant="ghost"
+          size="icon"
+          lang={other}
+          aria-label={t.otherLang}
+          title={t.otherLang}
+          onClick={() => setLang(other)}
+        >
+          {other.toUpperCase()}
+        </Button>
+        <ThemeToggle toDark={t.toDark} toLight={t.toLight} />
+      </div>
     </header>
   );
 }
 
 export function SiteFooter({ version }: { version?: string | undefined }) {
+  const { t, lang } = useI18n();
   return (
     <footer className="shell mt-16 flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t py-6 text-sm text-muted-foreground">
-      <p className="max-w-[60ch]">
-        Informação recolhida uma vez por dia nos sites das salas. Confirme sempre na página oficial
-        antes de sair de casa.
-      </p>
-      <a href="/feed.xml" className="link sm:ml-auto">
-        Feed Atom
+      <p className="max-w-[60ch]">{t.footer}</p>
+      <a href={lang === "en" ? "/feed.xml" : `/feed.xml?lang=${lang}`} className="link sm:ml-auto">
+        {t.feed}
       </a>
-      <Link to="/estado" className="link">
-        Estado das fontes
+      <Link to="/status" className="link">
+        {t.sourceStatus}
       </Link>
       {version && <span className="data">v{version}</span>}
     </footer>
