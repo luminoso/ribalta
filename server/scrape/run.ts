@@ -170,6 +170,11 @@ async function runSource(
 
     const find = db.prepare("SELECT * FROM events WHERE key = ?");
     const present = new Set<number>();
+    // After a change of parser or key rule the same events come back under new keys. This reading
+    // swaps them in quietly and drops the old copies at once.
+    const replacing =
+      !source.baselined &&
+      db.prepare("SELECT 1 FROM event_sources WHERE source_id = ?").get(source.id) !== undefined;
     for (const item of items) {
       if (item.excludedBy || item.problem) continue;
       const known = find.get(item.key) as EventRecord | undefined;
@@ -264,8 +269,9 @@ async function runSource(
               id,
             );
           }
-          if (returned) changes.returned.push(item.title);
-          else if (known.status !== item.status && known.status !== "unknown") {
+          if (returned) {
+            if (!replacing) changes.returned.push(item.title);
+          } else if (known.status !== item.status && known.status !== "unknown") {
             changes[item.status === "sold_out" ? "soldOut" : "onSale"].push(item.title);
           } else if (rewrite && daysOf(sessions) !== daysOf(JSON.parse(known.sessions))) {
             changes.moved.push(item.title);
@@ -275,7 +281,7 @@ async function runSource(
           }
         }
         if (!known) {
-          changes.new.push(item.title);
+          if (!replacing) changes.new.push(item.title);
           if (source.baselined) {
             fresh.push(toEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(id)!));
           }
@@ -300,15 +306,23 @@ async function runSource(
       .all(source.id, today, MAX_MISSES) as { id: number; title: string; misses: number }[];
     for (const t of tracked) {
       if (present.has(t.id)) continue;
-      db.prepare(
-        "UPDATE event_sources SET misses = misses + 1 WHERE event_id = ? AND source_id = ?",
-      ).run(t.id, source.id);
+      db.prepare("UPDATE event_sources SET misses = ? WHERE event_id = ? AND source_id = ?").run(
+        replacing ? MAX_MISSES : t.misses + 1,
+        t.id,
+        source.id,
+      );
+      if (replacing) continue;
       const { n } = db
         .prepare("SELECT count(*) AS n FROM event_sources WHERE event_id = ? AND misses < ?")
         .get(t.id, MAX_MISSES) as { n: number };
       if (n === 0) changes.gone.push(t.title);
     }
-    db.prepare("UPDATE sources SET baselined = 1 WHERE id = ?").run(source.id);
+    // Not if the parser or rules were changed while this reading was under way.
+    db.prepare("UPDATE sources SET baselined = 1 WHERE id = ? AND parser = ? AND recipe = ?").run(
+      source.id,
+      source.parser,
+      source.recipe,
+    );
     result.ok = true;
     result.warnings.push(...(await fetchPosters(db, source.id, today, PAUSE_MS * 2)));
   } catch (e) {

@@ -313,3 +313,86 @@ test("posters are copied once, checked, and retried when the site refuses", asyn
   await run();
   assert.equal(posterCalls, before + 1, "only the missing one is asked for again");
 });
+
+const { createApp } = await import("../server/app.ts");
+const { createSession } = await import("../server/auth.ts");
+const { config } = await import("../server/env.ts");
+
+/** Saves source s the way the admin page does. */
+async function save(change: { parser?: string; recipe?: string; name?: string }) {
+  config.adminPassword = "secret";
+  const s = db.prepare("SELECT * FROM sources WHERE id = 's'").get()!;
+  const res = await createApp(db, () => null).request("/api/admin/sources/s", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: `admin_session=${createSession(db).value}`,
+    },
+    body: JSON.stringify({
+      name: s.name,
+      url: s.url,
+      enabled: true,
+      fetchMode: s.fetch_mode,
+      parser: s.parser,
+      recipe: s.recipe,
+      aiHint: "",
+      ...change,
+    }),
+  });
+  assert.equal(res.status, 200);
+}
+
+test("switching parser replaces the events once, without announcing them", async () => {
+  setSetting(db, "ai", JSON.stringify({ baseUrl: `${base}/ai`, model: "test/model" }));
+  const event = (title: string, link: number, start: string) => ({
+    title,
+    subtitle: null,
+    venue: null,
+    city: null,
+    category: "music",
+    dates: [{ start, end: null }],
+    price: null,
+    sold_out: null,
+    summary: null,
+    link,
+    image: null,
+  });
+  const alfa = event("Alfa", 1, day(5));
+  const beta = event("Beta", 2, day(9));
+  aiAnswer = { events: [alfa, beta] };
+  await run();
+  await save({ parser: "ai" });
+
+  // A failed first try must not lose the old events or use up the quiet reading.
+  status = 404;
+  assert.equal((await run()).ok, false);
+  assert.deepEqual(titles(), ["Alfa", "Beta"]);
+  status = 200;
+
+  const { changes } = await run();
+  assert.deepEqual(Object.values(changes).flat(), []);
+  assert.deepEqual(titles(), ["Alfa", "Beta"], "each event is listed once");
+  assert.ok(upcomingEvents(db).every((e) => e.newSince === null));
+
+  shows.push({ id: 3, title: "Gama", date: day(2) });
+  aiAnswer = { events: [alfa, beta, event("Gama", 3, day(2))] };
+  assert.deepEqual((await run()).changes.new, ["Gama"], "later events are announced as usual");
+
+  await save({ parser: "rules" });
+  assert.deepEqual(Object.values((await run()).changes).flat(), []);
+  assert.deepEqual(titles(), ["Gama", "Alfa", "Beta"]);
+});
+
+test("changing the key rule counts as a switch, other edits do not", async () => {
+  await run();
+  await save({ name: "Sala nova" });
+  shows.push({ id: 3, title: "Gama", date: day(2) });
+  assert.deepEqual((await run()).changes.new, ["Gama"]);
+
+  const { recipe } = db.prepare("SELECT recipe FROM sources").get()! as { recipe: string };
+  await save({
+    recipe: JSON.stringify({ ...JSON.parse(recipe), key: { prefix: "x", regex: "/e/(\\d+)" } }),
+  });
+  assert.deepEqual(Object.values((await run()).changes).flat(), []);
+  assert.deepEqual(titles(), ["Gama", "Alfa", "Beta"]);
+});

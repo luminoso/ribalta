@@ -114,6 +114,7 @@ Use rules where they work. They are free and cannot invent a date.
 - After that, a new event is marked "New" for a week. Subscribers get one notification per reading, however many events it found.
 - An event missing from its source for four readings in a row is withdrawn. If it comes back, it is announced again.
 - A reading that fails or finds nothing never removes events.
+- Switching a source between rules and AI, or changing its `key`, starts a new baseline. The next reading replaces that source's events and announces none of them.
 
 ## Privacy
 

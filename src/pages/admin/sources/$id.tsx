@@ -192,7 +192,15 @@ function Editor({ source }: { source: SourceRow | null }) {
                 <option value="byparr">Always through Byparr</option>
               </select>
             </Labelled>
-            <Labelled label="Read events with">
+            <Labelled
+              label="Read events with"
+              help={
+                source &&
+                source.tracked > 0 &&
+                parser !== source.parser &&
+                "The next reading will replace this source's events. Nobody is notified about them."
+              }
+            >
               <select
                 value={parser}
                 onChange={(e) => setParser(e.target.value as Parser)}

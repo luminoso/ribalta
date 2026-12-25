@@ -414,11 +414,17 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   });
   admin.put("/sources/:id", async (c) => {
     const id = c.req.param("id");
-    if (!findSource(id)) return c.json({ error: "No such source" }, 404);
+    const before = findSource(id);
+    if (!before) return c.json({ error: "No such source" }, 404);
     const { data, error } = await body(c, SourceInput);
     if (!data) return c.json({ error }, 400);
+    // Either change gives every event a new key, so the next reading starts from a new baseline.
+    const keyRule = (recipe: string) => JSON.stringify(Recipe.parse(JSON.parse(recipe)).key);
+    const newKeys =
+      data.parser !== before.parser || keyRule(data.recipe) !== keyRule(before.recipe);
     db.prepare(
-      `UPDATE sources SET name = ?, url = ?, enabled = ?, fetch_mode = ?, parser = ?, recipe = ?, ai_hint = ?
+      `UPDATE sources SET name = ?, url = ?, enabled = ?, fetch_mode = ?, parser = ?, recipe = ?, ai_hint = ?,
+         baselined = CASE WHEN ? THEN 0 ELSE baselined END
        WHERE id = ?`,
     ).run(
       data.name,
@@ -428,6 +434,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       data.parser,
       data.recipe,
       data.aiHint,
+      newKeys ? 1 : 0,
       id,
     );
     return c.json(toSource(findSource(id)!));
