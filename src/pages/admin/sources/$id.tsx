@@ -54,7 +54,7 @@ function Labelled({
   children: ReactNode;
 }) {
   return (
-    <label className="grid gap-1">
+    <label className="grid content-start gap-1">
       <span className="font-medium">{label}</span>
       {children}
       {help && <span className="text-sm text-muted-foreground">{help}</span>}
