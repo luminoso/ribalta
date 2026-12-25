@@ -24,6 +24,8 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
 function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
   return (
     <DialogPrimitive.Backdrop
+      // Also when opened from inside another panel, so there is an outside to click.
+      forceRender
       data-slot="dialog-overlay"
       className={cn("fixed inset-0 isolate z-50 bg-black/40 duration-100  ", className)}
       {...props}

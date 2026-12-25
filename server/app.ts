@@ -153,7 +153,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
 
   const clientIp = (c: Context) =>
     (config.trustProxy && c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim()) ||
-    getConnInfo(c).remote.address ||
+    getConnInfo(c).remote.address?.replace(/^::ffff:/, "") ||
     "unknown";
 
   const origin = (c: Context) => {

@@ -114,8 +114,8 @@ function Activity() {
             key={label}
             to="/admin/runs"
             search={{ log: to }}
-            aria-current={log === to ? "page" : undefined}
-            className="-mb-px border-b-2 border-transparent pb-2 text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+            activeOptions={{ exact: true, includeSearch: true }}
+            className="-mb-px border-b-2 border-transparent pb-2 text-muted-foreground hover:text-foreground data-[status=active]:border-primary data-[status=active]:font-semibold data-[status=active]:text-foreground"
           >
             {label}
           </Link>

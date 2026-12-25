@@ -1,6 +1,6 @@
 import type { PublicStatus } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { CircleCheck, CirclePause, CircleX, Clock } from "lucide-react";
 import { useEffect } from "react";
 import { BarList, HistoryStrip } from "@/components/charts";
@@ -151,6 +151,11 @@ function StatusPage() {
 
             <section className="mt-12">
               <h2 className="text-xl font-bold">{t.recentChanges}</h2>
+              <p className="mt-1">
+                <Link to="/added" className="link">
+                  {t.recentlyAdded}
+                </Link>
+              </p>
               {data.changes.length === 0 ? (
                 <p className="mt-2 max-w-[60ch] text-muted-foreground">{t.noChanges}</p>
               ) : (

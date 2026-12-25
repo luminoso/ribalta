@@ -8,12 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - A sentence or two under each event about what it is. The text is the venue's own, or written by the AI in both languages when a model is set.
 - How well known an event's people are, from Wikipedia, and a "Well known only" filter.
+- A page of recently added events, `/added`.
+- Posters open in full size. Those from BOL are now 740 pixels wide instead of 185.
+- Rules for a source can be written by AI, checked on the real page before you see them.
+- AI providers: OpenRouter, or any service with OpenAI's API, such as Ollama.
+- A log of sign-ins and changes in the admin area, under Activity.
+- Daily backups to `/backups`, with a command to restore one.
 - Sign-in through Authelia or another OpenID Connect provider. `PASSWORD_LOGIN=false` turns the password off.
 
 ### Changed
 
+- The daily reading starts at a random moment in a window you set in `/admin/settings`, with random pauses between sources. This replaces `SCHEDULE`, which is now ignored.
+- A browser that lists several languages gets the first one the site has.
 - Five wrong passwords lock an address, down from ten, and each further lock lasts twice as long. An IPv6 network counts as one address.
 - Everyone has to sign in to the admin area again after this update.
+
+### Fixed
+
+- AI models that do not accept a temperature setting were refused by OpenRouter.
 
 ## [0.2.1] - 2026-12-25
 

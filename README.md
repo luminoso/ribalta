@@ -3,8 +3,9 @@
 One page with every upcoming event around Aveiro, Portugal. Once a day it reads the programme pages of local venues and stores what it finds in SQLite. You get a timeline or a table, with filters. Each event says in a sentence or two what it is about, and whether Wikipedia knows the people in it.
 
 - `/` is the events page, in English or Portuguese.
+- `/added` lists the same events by the day they were found, newest first.
 - `/status` is public too: when each source was last read, whether that worked, and what changed.
-- `/admin` is for you: sources and their rules, an activity log, page views and AI settings.
+- `/admin` is for you: sources and their rules, page views, timers and backups, AI settings, and a log of every reading, sign-in and change.
 - `/feed.xml` is an Atom feed of new events.
 
 ## Run it
@@ -16,9 +17,37 @@ docker compose up -d --build
 
 Open http://localhost:8080. The first reading starts by itself. It takes about six minutes: it opens every event's own page and copies its poster. Later readings take seconds, apart from a weekly refresh.
 
-Everything lives in the `data` volume: events, posters, settings and notification keys. Back that up.
+Everything lives in the `data` volume: events, posters, settings and notification keys.
 
 To update, pull the new code and run the same `docker compose` command again. With podman-compose, add `--force-recreate`, or it keeps the old container running.
+
+### Timers
+
+`/admin/settings` sets when the daily reading starts. It begins at a random moment in the minutes after that time, and waits a random while between two sources, so that it neither hits every site at once nor comes at the same moment each day. The default is between 09:00 and 09:45, with pauses of up to two minutes. Times are Lisbon time.
+
+If the server was off at that time, it reads the sources when it starts again.
+
+### Backups
+
+A backup is made every night between 04:00 and 04:30, and the newest 14 are kept. Change that, or make one now, in `/admin/settings`. Each backup is two files:
+
+- `local-events-<date>.db` is the whole database: events, posters, sources, rules, settings and logs.
+- `local-events-<date>.db.env` holds the settings the container got from `.env`.
+
+Both contain passwords and keys, so keep them private.
+
+They go to a Docker volume called `backups`. That does not help when the disk fails, so set `BACKUP_PATH` in `.env` to a folder on another disk or a network share. The container writes as user 1000, which needs write access to it. With rootless Podman, run `podman unshare chown 1000:1000 <folder>` first.
+
+To restore one:
+
+```bash
+docker compose stop app
+docker compose run --rm app ls /backups
+docker compose run --rm app node server/cli.ts restore /backups/<file>.db
+docker compose up -d
+```
+
+The database that was there is kept as `events.db.before-restore` in the data volume. A damaged backup is refused before anything is replaced.
 
 ### In a Docker stack
 
@@ -94,7 +123,7 @@ A session opened through Authelia lasts one day, and one opened with the passwor
 
 ## Languages
 
-English is the default. A browser set to Portuguese gets the public pages in Portuguese, and the header has a switch that is remembered. `?lang=pt` or `?lang=en` in the address forces one, which also works for `/feed.xml`. Notifications follow the reader's choice too. The admin area is in English only.
+English is the default. The public pages use the first language on the browser's list that is English or Portuguese. The header has a switch, and the choice is remembered for a year, like the filters. `?lang=pt` or `?lang=en` in the address forces one, which also works for `/feed.xml`. Notifications follow the reader's choice too. The admin area is in English only.
 
 Event titles and descriptions stay as the venue wrote them.
 
@@ -144,19 +173,39 @@ Rules are JSON:
 | `key`     | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key. |
 | `fields`  | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                     |
 | `exclude` | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                         |
-| `detail`  | `date`, `description` and `price` from the event's own page.                                                                                                 |
+| `detail`  | `date`, `description`, `price` and `image` from the event's own page.                                                                                        |
 
 A field is a CSS selector, or an object with `sel` and any of: `attr` (read an attribute), `regex` (keep the first group), `const` (a fixed value), `own` (ignore child elements), `until` (read what follows, up to the next match).
 
 Dates are understood in ISO and in Portuguese: `16 janeiro`, `13 e 14 fevereiro`, `23 - 26 de março`, `até 15 dezembro`, `sáb, 21 nov 21h30`. A date with no year gets the one that makes it upcoming.
 
+### Let AI write the rules
+
+With a model chosen in `/admin/ai`, a source's page has a "Write rules" button. It works like this:
+
+1. The page is fetched and shortened. Repeated cards are cut to a few, and one that looks different, such as a sold-out one, is kept.
+2. The model gets that, the rule format, two sets of rules that work, and your note, such as "Leave out cinema".
+3. Its rules are run on the full page. If they match nothing, miss titles or links, or give dates that cannot be read, the model is told what went wrong and tries again, up to three times.
+4. The same happens with an event's own page, checked against two events.
+
+You then see the preview, what the event pages gave, and anything still wrong. Nothing is saved until you press Save. After that the rules run without AI.
+
 ### AI parser
 
-Some pages have no structure that rules can follow. Set those sources to AI. The page's text goes to a model through [OpenRouter](https://openrouter.ai), or another service with the same API, and comes back as structured output: the request carries a strict JSON schema, OpenRouter may use only providers that support one, and the answer is checked against the schema again before anything is stored. Set the key and model in `/admin/ai`.
+Some pages have no structure that rules can follow. Set those sources to AI. The page's text goes to a model and comes back as structured output: the request carries a strict JSON schema, and the answer is checked against it again before anything is stored.
 
 The model is called only when the page's text changes, and the activity log shows what each call cost. It can link only to addresses that are on the page.
 
 Use rules where they work. They are free and cannot invent a date.
+
+### AI providers
+
+Choose one in `/admin/ai`. Each keeps its own key and model.
+
+- [OpenRouter](https://openrouter.ai). The model list comes from OpenRouter and shows only models with structured output. Requests go only to hosts that support it.
+- Any service with OpenAI's API, such as OpenAI itself or Ollama (`http://<host>:11434/v1`). These do not say which models support structured output. If an answer has the wrong shape, it is refused and the reading fails with an error.
+
+To add another kind, write an entry in `server/providers.ts`.
 
 ### What each event is about
 
