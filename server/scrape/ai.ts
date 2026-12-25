@@ -123,8 +123,9 @@ const Output = z.object({
       price: z.string().nullable(),
       sold_out: z.boolean().nullable(),
       summary: z.string().nullable(),
-      link: z.number().int().nullable(),
-      image: z.number().int().nullable(),
+      // No .int(): its bounds are keywords that strict structured output may refuse.
+      link: z.number().nullable(),
+      image: z.number().nullable(),
     }),
   ),
 });

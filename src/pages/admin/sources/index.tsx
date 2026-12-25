@@ -113,10 +113,8 @@ function Sources() {
                 <td className="data whitespace-nowrap max-md:hidden">
                   {s.lastChange ? when(s.lastChange) : ""}
                 </td>
-                <td className="data text-right tabular-nums">{s.upcoming}</td>
-                <td className="data text-right text-muted-foreground tabular-nums max-md:hidden">
-                  {s.tracked}
-                </td>
+                <td className="data text-right">{s.upcoming}</td>
+                <td className="data text-right text-muted-foreground max-md:hidden">{s.tracked}</td>
                 <td className="max-md:hidden">
                   <HistoryStrip
                     history={s.history}

@@ -215,7 +215,7 @@ The three widths separate the date, the reading text and the facts about an even
 
 **The Three Widths Rule.** Extra condensed is for day numerals, condensed is for data, and regular width is for everything that is read as a sentence or a title.
 
-**The Figures Rule.** Day numerals, times and prices use proportional figures. Columns of counts in tables use tabular figures so the digits line up.
+**The Figures Rule.** Numbers use proportional figures everywhere, because the tabular ones of Sofia Sans Condensed look letterspaced. The admin preview and page-view tables are the exception: their digits must line up.
 
 **The Plain Heading Rule.** A heading stands alone in sentence case. Nothing small sits above it to introduce it.
 

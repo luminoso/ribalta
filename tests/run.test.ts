@@ -150,6 +150,19 @@ test("a moved date is reported and saved", async () => {
   assert.equal(upcomingEvents(db)[1]!.sessions[0]!.start, day(20));
 });
 
+test("Byparr failing does not hide that the page had no events", async () => {
+  const { config } = await import("../server/env.ts");
+  shows = [];
+  config.byparrUrl = "http://127.0.0.1:1";
+  const { error } = await run();
+  config.byparrUrl = "";
+  assert.match(error!, /no events were found/);
+  assert.match(
+    db.prepare("SELECT warnings FROM run_sources").get()!.warnings as string,
+    /Byparr did not help/,
+  );
+});
+
 test("only one run at a time", async () => {
   const first = startRun(db, "cli")!;
   assert.equal(startRun(db, "cli"), null);

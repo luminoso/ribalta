@@ -207,7 +207,7 @@ export function Ribbon({
         </div>
       </div>
       <p className="data pointer-events-none absolute top-0 right-0 max-sm:hidden bg-background/85 pl-1 text-[13px] leading-4 text-muted-foreground">
-        máximo {plural(max, "evento", "eventos")} por dia
+        o dia mais cheio tem {plural(max, "evento", "eventos")}
       </p>
       {pointed !== null && (
         <span

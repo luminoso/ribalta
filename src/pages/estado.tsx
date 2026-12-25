@@ -123,7 +123,12 @@ function StatusPage() {
                               Mudou {ago(s.lastChange)}
                             </span>
                           )}
-                          {strip(s)}
+                          <div>
+                            <span className="data text-sm text-muted-foreground">
+                              Leituras recentes
+                            </span>
+                            {strip(s)}
+                          </div>
                         </div>
                       </td>
                       <td className="max-md:hidden">
@@ -135,7 +140,7 @@ function StatusPage() {
                       <td className="data text-[15px] max-md:hidden">
                         {s.lastChange ? ago(s.lastChange) : "nenhuma"}
                       </td>
-                      <td className="data text-right text-[15px] tabular-nums">{s.upcoming}</td>
+                      <td className="data text-right text-[15px]">{s.upcoming}</td>
                       <td className="max-md:hidden">{strip(s)}</td>
                     </tr>
                   ))}

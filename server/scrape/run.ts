@@ -84,7 +84,11 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
       );
       return r;
     }
-    return { items: parseListing(html, recipe, source.url, today), cost: 0, warnings: [] };
+    return {
+      items: parseListing(html, recipe, source.url, today),
+      cost: 0,
+      warnings: [] as string[],
+    };
   };
 
   let page = await fetchPage(source.url, source.fetch_mode);
@@ -96,9 +100,15 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
     page.via === "direct" &&
     config.byparrUrl
   ) {
-    page = await fetchPage(source.url, "byparr");
-    const again = await parse(page.html);
-    parsed = { ...again, cost: again.cost + parsed.cost };
+    try {
+      const rendered = await fetchPage(source.url, "byparr");
+      const again = await parse(rendered.html);
+      parsed = { ...again, cost: again.cost + parsed.cost };
+      page = rendered;
+    } catch (e) {
+      // The page itself did load, so "no events found" stays the headline.
+      parsed.warnings.push(`Byparr did not help: ${(e as Error).message}`);
+    }
   }
   db.prepare("UPDATE sources SET snapshot = ?, snapshot_at = ?, snapshot_via = ? WHERE id = ?").run(
     page.html,
