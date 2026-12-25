@@ -106,6 +106,14 @@ const MIGRATIONS = [
    ALTER TABLE events ADD COLUMN about_hash TEXT;
    ALTER TABLE runs ADD COLUMN about_cost REAL NOT NULL DEFAULT 0;
    CREATE TABLE known_names (key TEXT PRIMARY KEY, data TEXT NOT NULL, checked_at TEXT NOT NULL);`,
+  `CREATE TABLE admin_log (
+     id INTEGER PRIMARY KEY,
+     at TEXT NOT NULL,
+     who TEXT,
+     ip TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     what TEXT NOT NULL
+   );`,
 ];
 
 export function openDb(path: string): DatabaseSync {

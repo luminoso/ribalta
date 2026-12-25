@@ -2,82 +2,111 @@ import * as cheerio from "cheerio";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { CATEGORIES, type AiModel, type AiSettings } from "../../shared/types.ts";
+import { CATEGORIES, type AiModel, type AiProvider, type AiSettings } from "../../shared/types.ts";
 import { getSetting, setSetting } from "../db.ts";
+import { authorization, PROVIDERS } from "../providers.ts";
 import { calmTitle, parsePrice, type Parsed } from "./recipe.ts";
 import { mergeSessions, parseDates } from "./dates.ts";
 
-const DEFAULT_BASE = "https://openrouter.ai/api/v1";
 const MAX_TEXT = 200_000;
 
-interface AiConfig {
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-  describe: boolean;
+interface Saved {
+  provider?: AiProvider;
+  describe?: boolean;
+  providers?: Partial<Record<AiProvider, { baseUrl?: string; model?: string; apiKey?: string }>>;
 }
 
-export function aiConfig(db: DatabaseSync): AiConfig {
-  const saved = JSON.parse(getSetting(db, "ai", () => "{}")) as Partial<AiConfig>;
+function savedAi(db: DatabaseSync): Saved {
+  const saved = JSON.parse(getSetting(db, "ai", () => "{}")) as Saved & {
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+  };
+  if (saved.providers || !saved.baseUrl) return saved;
+  // Until 0.3 there was one provider, known only by its address.
+  const { baseUrl, model, apiKey, describe } = saved;
+  const provider = baseUrl === PROVIDERS.openrouter.baseUrl ? "openrouter" : "compatible";
   return {
-    baseUrl: saved.baseUrl || DEFAULT_BASE,
-    model: saved.model ?? "",
+    provider,
+    ...(describe === undefined ? {} : { describe }),
+    providers: { [provider]: { baseUrl, model, apiKey } },
+  };
+}
+
+/** The settings of one provider, by default the one in use. */
+export function aiConfig(db: DatabaseSync, id?: AiProvider) {
+  const saved = savedAi(db);
+  const provider = id ?? saved.provider ?? "openrouter";
+  const { baseUrl, keyEnv, needsKey, extra } = PROVIDERS[provider];
+  const own = saved.providers?.[provider];
+  const apiKey = (keyEnv && process.env[keyEnv]) || own?.apiKey || "";
+  const address = baseUrl ?? own?.baseUrl ?? "";
+  const model = own?.model ?? "";
+  return {
+    provider,
+    baseUrl: address,
+    model,
+    apiKey,
+    extra,
     describe: saved.describe ?? true,
-    apiKey: process.env.OPENROUTER_API_KEY || saved.apiKey || "",
+    ready: Boolean(address && model && (apiKey || !needsKey)),
   };
 }
 
 export function publicAiSettings(db: DatabaseSync): AiSettings {
-  const { baseUrl, model, apiKey, describe } = aiConfig(db);
+  const { provider, describe, ready } = aiConfig(db);
   return {
-    baseUrl,
-    model,
+    provider,
     describe,
-    keyHint: apiKey ? `…${apiKey.slice(-4)}` : null,
-    keyFromEnv: Boolean(process.env.OPENROUTER_API_KEY),
+    ready,
+    providers: (Object.keys(PROVIDERS) as AiProvider[]).map((id) => {
+      const { baseUrl, model, apiKey } = aiConfig(db, id);
+      const { name, keyEnv, baseUrl: fixed } = PROVIDERS[id];
+      return {
+        id,
+        name,
+        baseUrl,
+        ownAddress: fixed === null,
+        model,
+        keyHint: apiKey ? `…${apiKey.slice(-4)}` : null,
+        keyFromEnv: keyEnv && process.env[keyEnv] ? keyEnv : null,
+      };
+    }),
   };
 }
 
 export function saveAiSettings(
   db: DatabaseSync,
-  next: { baseUrl: string; model: string; describe: boolean; apiKey?: string | undefined },
+  next: {
+    provider: AiProvider;
+    baseUrl: string;
+    model: string;
+    describe: boolean;
+    apiKey?: string | undefined;
+  },
 ): void {
-  const saved = JSON.parse(getSetting(db, "ai", () => "{}")) as Partial<AiConfig>;
-  const baseUrl = next.baseUrl.replace(/\/+$/, "");
-  // A saved key goes only to the host it was entered for.
-  const sameHost = baseUrl === (saved.baseUrl || DEFAULT_BASE);
-  const apiKey = next.apiKey ?? (sameHost ? (saved.apiKey ?? "") : "");
+  const saved = savedAi(db);
+  const before = saved.providers?.[next.provider];
+  const baseUrl = PROVIDERS[next.provider].baseUrl ?? next.baseUrl.replace(/\/+$/, "");
+  // A saved key goes only to the address it was entered for.
+  const kept = baseUrl === (before?.baseUrl ?? baseUrl) ? before?.apiKey : "";
   setSetting(
     db,
     "ai",
-    JSON.stringify({ baseUrl, model: next.model, describe: next.describe, apiKey }),
+    JSON.stringify({
+      provider: next.provider,
+      describe: next.describe,
+      providers: {
+        ...saved.providers,
+        [next.provider]: { baseUrl, model: next.model, apiKey: next.apiKey ?? kept ?? "" },
+      },
+    } satisfies Saved),
   );
 }
 
-export async function listModels(db: DatabaseSync): Promise<AiModel[]> {
-  const { baseUrl } = aiConfig(db);
-  const res = await fetch(`${baseUrl}/models?supported_parameters=structured_outputs`, {
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`The provider answered HTTP ${res.status}`);
-  const { data } = (await res.json()) as {
-    data: {
-      id: string;
-      name?: string;
-      context_length?: number;
-      pricing?: { prompt?: string; completion?: string };
-    }[];
-  };
-  return data
-    .map((m) => ({
-      id: m.id,
-      name: m.name ?? m.id,
-      context: m.context_length ?? 0,
-      promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6,
-      completionPrice: Number(m.pricing?.completion ?? 0) * 1e6,
-    }))
-    .filter((m) => m.promptPrice >= 0 && !m.id.endsWith(":batch"))
-    .sort((a, b) => a.name.localeCompare(b.name));
+export async function listModels(db: DatabaseSync, id: AiProvider): Promise<AiModel[]> {
+  const { baseUrl, apiKey } = aiConfig(db, id);
+  return baseUrl ? PROVIDERS[id].models(baseUrl, apiKey) : [];
 }
 
 /** The page as text. Links and images become [L1] and [I1], so the model can only cite real ones. */
@@ -164,32 +193,34 @@ export interface AiResult {
   warnings: string[];
 }
 
+export interface Turn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 /**
- * One question with structured output: the provider must answer in the JSON schema, and only
- * providers that enforce it are used. The answer is still checked here before anything uses it.
+ * One question with structured output: the model must answer in the JSON schema. The answer is
+ * still checked here before anything uses it, because not every service enforces it.
  */
 export async function askModel<T extends z.ZodType>(
   db: DatabaseSync,
-  { name, schema, system, user }: { name: string; schema: T; system: string; user: string },
+  { name, schema, system, turns }: { name: string; schema: T; system: string; turns: Turn[] },
 ): Promise<{ data: z.infer<T>; cost: number }> {
   const ai = aiConfig(db);
+  if (!ai.ready) throw new Error("No AI model is set up. Choose one in AI settings");
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
   const res = await fetch(`${ai.baseUrl}/chat/completions`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
+    headers: { ...authorization(ai.apiKey), "Content-Type": "application/json" },
     signal: AbortSignal.timeout(180_000),
     body: JSON.stringify({
       model: ai.model,
-      temperature: 0,
-      provider: { require_parameters: true },
+      ...ai.extra,
       response_format: {
         type: "json_schema",
         json_schema: { name, strict: true, schema: jsonSchema },
       },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
+      messages: [{ role: "system", content: system }, ...turns],
     }),
   });
   const body = (await res.json().catch(() => null)) as {
@@ -228,9 +259,6 @@ export async function parseWithAi(
   previous?: { hash: string | null; result: string | null },
 ): Promise<AiResult> {
   const ai = aiConfig(db);
-  if (!ai.apiKey || !ai.model) {
-    throw new Error("The AI parser needs an API key and a model. Set them in AI settings");
-  }
   const { text, links, images } = pageToText(html, base);
   const warnings = text.length > MAX_TEXT ? ["The page is long, so its end was not read"] : [];
   const hash = createHash("sha256")
@@ -245,7 +273,12 @@ export async function parseWithAi(
     name: "events",
     schema: Output,
     system: hint ? `${PROMPT}\n\nFor this page: ${hint}` : PROMPT,
-    user: `Today is ${today}.\nPage: ${base}\n\n<page>\n${text.slice(0, MAX_TEXT)}\n</page>`,
+    turns: [
+      {
+        role: "user",
+        content: `Today is ${today}.\nPage: ${base}\n\n<page>\n${text.slice(0, MAX_TEXT)}\n</page>`,
+      },
+    ],
   });
 
   const seen = new Set<string>();

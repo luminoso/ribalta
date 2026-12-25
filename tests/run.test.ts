@@ -8,6 +8,7 @@ process.env.OPENROUTER_API_KEY = "test-key";
 process.env.SCRAPE_PAUSE_MS = "0";
 process.env.DESCRIBE_EVENTS = "false";
 const { openDb, setSetting } = await import("../server/db.ts");
+const { PROVIDERS } = await import("../server/providers.ts");
 const { upcomingEvents } = await import("../server/events.ts");
 const { startRun } = await import("../server/scrape/run.ts");
 const { addDays } = await import("../server/scrape/dates.ts");
@@ -59,6 +60,14 @@ const server = createServer((req, res) => {
 });
 
 let db: DatabaseSync;
+const useTestModel = () => {
+  PROVIDERS.openrouter.baseUrl = `${base}/ai`;
+  setSetting(
+    db,
+    "ai",
+    JSON.stringify({ provider: "openrouter", providers: { openrouter: { model: "test/model" } } }),
+  );
+};
 let base = "";
 before(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -171,7 +180,7 @@ test("only one run at a time", async () => {
 });
 
 test("AI parser: cites real links, and is not called again for an unchanged page", async () => {
-  setSetting(db, "ai", JSON.stringify({ baseUrl: `${base}/ai`, model: "test/model" }));
+  useTestModel();
   db.exec("UPDATE sources SET parser = 'ai'");
   const event = (title: string, link: number | null, start: string | null) => ({
     title,
@@ -272,7 +281,7 @@ test("an event is only gone when no source lists it", async () => {
 });
 
 test("AI parser: events that share a link keep their identity, and an empty answer is retried", async () => {
-  setSetting(db, "ai", JSON.stringify({ baseUrl: `${base}/ai`, model: "test/model" }));
+  useTestModel();
   db.exec("UPDATE sources SET parser = 'ai'");
   const event = (title: string) => ({
     title,
@@ -322,11 +331,13 @@ const { config } = await import("../server/env.ts");
 /** Saves source s the way the admin page does. */
 async function save(change: { parser?: string; recipe?: string; name?: string }) {
   config.adminPassword = "secret";
+  config.trustProxy = true;
   const s = db.prepare("SELECT * FROM sources WHERE id = 's'").get()!;
   const res = await createApp(db, () => null).request("/api/admin/sources/s", {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
+      "X-Forwarded-For": "10.0.0.9",
       Cookie: `admin_session=${createSession(db, "password", "admin").value}`,
     },
     body: JSON.stringify({
@@ -344,7 +355,7 @@ async function save(change: { parser?: string; recipe?: string; name?: string })
 }
 
 test("switching parser replaces the events once, without announcing them", async () => {
-  setSetting(db, "ai", JSON.stringify({ baseUrl: `${base}/ai`, model: "test/model" }));
+  useTestModel();
   const event = (title: string, link: number, start: string) => ({
     title,
     subtitle: null,

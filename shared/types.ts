@@ -66,23 +66,67 @@ export type FetchMode = "auto" | "direct" | "byparr";
 
 export type Parser = "rules" | "ai";
 
-/** What the admin sees. The key itself never leaves the server. */
+export type AiProvider = "openrouter" | "compatible";
+
+/** What the admin sees. The keys themselves never leave the server. */
 export interface AiSettings {
-  baseUrl: string;
-  model: string;
+  /** The one in use. */
+  provider: AiProvider;
   /** Also write a short description of every event. */
   describe: boolean;
-  keyHint: string | null;
-  keyFromEnv: boolean;
+  /** Each keeps its own settings, so switching back needs no typing. */
+  providers: {
+    id: AiProvider;
+    name: string;
+    baseUrl: string;
+    /** The address can be changed. */
+    ownAddress: boolean;
+    model: string;
+    keyHint: string | null;
+    /** Name of the environment variable that sets the key, if one does. */
+    keyFromEnv: string | null;
+  }[];
+  /** A model can be asked now. */
+  ready: boolean;
 }
 
 export interface AiModel {
   id: string;
   name: string;
-  context: number;
-  /** US dollars per million tokens. */
-  promptPrice: number;
-  completionPrice: number;
+  /** US dollars per million tokens. null when the service does not say. */
+  promptPrice: number | null;
+  completionPrice: number | null;
+}
+
+/** Rules written by the model, not saved yet. */
+export interface GeneratedRules {
+  recipe: string;
+  problems: string[];
+  tries: number;
+  cost: number;
+  /** What the rules read from the pages of a few events. */
+  samples: {
+    title: string;
+    url: string;
+    sessions: Session[];
+    description: string | null;
+    price: string | null;
+  }[];
+}
+
+export type RulesJob =
+  | { state: "working"; step: string }
+  | { state: "done"; result: GeneratedRules }
+  | { state: "failed"; error: string };
+
+export interface AdminAction {
+  id: number;
+  at: string;
+  /** null when nobody was signed in, as with a wrong password. */
+  who: string | null;
+  ip: string;
+  kind: "sign-in" | "refused" | "change";
+  what: string;
 }
 
 export interface SourceRow {

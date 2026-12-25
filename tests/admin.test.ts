@@ -1,0 +1,287 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, test } from "node:test";
+import type { AdminAction, AiSettings, RulesJob, SourceRow } from "../shared/types.ts";
+
+delete process.env.OPENROUTER_API_KEY;
+const { config } = await import("../server/env.ts");
+const { openDb } = await import("../server/db.ts");
+const { browserLang, createApp } = await import("../server/app.ts");
+const { createSession } = await import("../server/auth.ts");
+const { aiConfig } = await import("../server/scrape/ai.ts");
+const { skeleton } = await import("../server/scrape/generate.ts");
+const { logAdmin, adminLog } = await import("../server/audit.ts");
+
+const card = (n: number, badge = "") =>
+  `<li class="show"><a href="/e/${n}"><h3>Show ${n}</h3></a><span class="when">${(n % 28) + 1} janeiro 2099</span>${badge}</li>`;
+const listing = `<html><head><style>.x{}</style></head><body><nav><a href="/">Home</a></nav><ul>${Array.from(
+  { length: 30 },
+  (_, i) => card(i + 1, i === 20 ? '<b class="full">Esgotado</b>' : ""),
+).join("")}</ul><script>track()</script></body></html>`;
+
+let answers: unknown[] = [];
+let asked: {
+  headers: Record<string, unknown>;
+  body: { messages: { content: string }[] } & Record<string, unknown>;
+}[] = [];
+const server = createServer(async (req, res) => {
+  if (req.url === "/v1/models") {
+    res.setHeader("Content-Type", "application/json");
+    return res.end(JSON.stringify({ data: [{ id: "small" }, { id: "big" }] }));
+  }
+  if (req.url === "/v1/chat/completions") {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    asked.push({ headers: req.headers, body: JSON.parse(body) });
+    res.setHeader("Content-Type", "application/json");
+    return res.end(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify(answers.shift()) } }],
+        usage: { cost: 0.01 },
+      }),
+    );
+  }
+  res.setHeader("Content-Type", "text/html");
+  res.end(
+    req.url === "/"
+      ? listing
+      : `<p class="about">Um concerto de jazz com músicos da cidade e convidados.</p><i class="d">12 janeiro 2099 21h30</i>`,
+  );
+});
+
+let base = "";
+let db = openDb(":memory:");
+let app = createApp(db, () => null);
+let cookie = "";
+before(async () => {
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(() => server.close());
+beforeEach(() => {
+  Object.assign(config, {
+    adminPassword: "correct horse",
+    trustProxy: true,
+    signInPauseMs: 0,
+    describe: false,
+  });
+  db = openDb(":memory:");
+  app = createApp(db, () => null);
+  cookie = `admin_session=${createSession(db, "password", "admin").value}`;
+  answers = [];
+  asked = [];
+});
+
+async function call<T>(path: string, method = "GET", body?: unknown, signedIn = true) {
+  const res = await app.request(`/api/admin${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Forwarded-For": "10.0.0.9",
+      ...(signedIn ? { Cookie: cookie } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, data: (await res.json()) as T };
+}
+const useService = (change: object = {}) =>
+  call<AiSettings>("/ai", "PUT", {
+    provider: "compatible",
+    baseUrl: `${base}/v1`,
+    model: "small",
+    describe: false,
+    ...change,
+  });
+const log = async () => (await call<AdminAction[]>("/log")).data;
+
+// ---- Providers ----
+
+test("a service with no key works, and gets no OpenRouter fields", async () => {
+  const { data } = await useService();
+  assert.equal(data.ready, true);
+  assert.deepEqual(
+    (await call<{ id: string }[]>("/ai/models?provider=compatible")).data.map((m) => m.id),
+    ["big", "small"],
+  );
+  answers = [{ events: [] }];
+  await call("/preview", "POST", {
+    url: `${base}/`,
+    fetchMode: "direct",
+    parser: "ai",
+    recipe: "{}",
+    aiHint: "",
+    refetch: true,
+  });
+  assert.equal(asked[0]!.headers.authorization, undefined);
+  assert.equal(asked[0]!.body.provider, undefined);
+});
+
+test("a key stays with the address it was entered for, and each provider keeps its own", async () => {
+  await useService({ apiKey: "sk-first" });
+  await call("/ai", "PUT", {
+    provider: "openrouter",
+    baseUrl: "",
+    model: "m",
+    describe: false,
+    apiKey: "sk-or",
+  });
+  assert.equal(aiConfig(db).baseUrl, "https://openrouter.ai/api/v1");
+  assert.equal(aiConfig(db).apiKey, "sk-or");
+  await useService();
+  assert.equal(aiConfig(db).apiKey, "sk-first");
+  await useService({ baseUrl: "http://elsewhere.test/v1" });
+  assert.equal(aiConfig(db).apiKey, "");
+  assert.equal(JSON.stringify(await log()).includes("sk-"), false, "keys are never logged");
+});
+
+// ---- Admin log ----
+
+test("sign-ins, wrong passwords and changes are logged with who and what", async () => {
+  await call("/login", "POST", { password: "guess" }, false);
+  await call("/login", "POST", { password: "correct horse" }, false);
+  const source = (await call<SourceRow[]>("/sources")).data[0]!;
+  const edit = { ...source, enabled: false };
+  await call(`/sources/${source.id}`, "PUT", edit);
+  await call(`/sources/${source.id}`, "PUT", edit);
+  await call(`/sources/${source.id}`, "PUT", {
+    ...edit,
+    enabled: true,
+    name: "Outro",
+    recipe: "{}",
+  });
+  await call(`/sources/${source.id}`, "DELETE");
+  assert.deepEqual((await log()).map((a) => [a.who, a.ip, a.kind, a.what]).reverse(), [
+    [null, "10.0.0.9", "refused", "Wrong password"],
+    ["admin", "10.0.0.9", "sign-in", "Signed in with the password"],
+    ["admin", "10.0.0.9", "change", `Turned off ${source.name}`],
+    [
+      "admin",
+      "10.0.0.9",
+      "change",
+      `Turned on ${source.name}. Edited ${source.name}: name to Outro, rules`,
+    ],
+    ["admin", "10.0.0.9", "change", `Deleted the source Outro (${source.url})`],
+  ]);
+  assert.equal((await call("/log", "GET", undefined, false)).status, 401);
+});
+
+test("password guessing cannot push real changes out of the log", () => {
+  logAdmin(db, { who: "admin", ip: "1", kind: "change", what: "Edited" });
+  for (let i = 0; i < 510; i++)
+    logAdmin(db, { who: null, ip: "2", kind: "refused", what: "Wrong password" });
+  const all = adminLog(db, 9999);
+  assert.equal(all.length, 501);
+  assert.equal(all.at(-1)!.what, "Edited");
+});
+
+// ---- Rules written by the model ----
+
+test("the shortened page keeps the odd card and drops the bulk", () => {
+  const s = skeleton(listing);
+  assert.match(s, /Show 1</);
+  assert.match(s, /class="full"/);
+  assert.match(s, /\[26 more like these\]/);
+  assert.doesNotMatch(s, /track\(\)|Show 9<|\.x\{/);
+  const real = readFileSync(new URL("fixtures/ta-listing.html", import.meta.url), "utf8");
+  assert.ok(skeleton(real).length < real.length / 3);
+});
+
+const F = { sel: null, attr: null, regex: null, const: null, own: null, until: null };
+const none = {
+  title: null,
+  subtitle: null,
+  url: null,
+  venue: null,
+  city: null,
+  category: null,
+  date: null,
+  image: null,
+  summary: null,
+  price: null,
+  soldOut: null,
+};
+const rules = (item: string) => ({
+  item,
+  jsonld: null,
+  key: null,
+  fields: {
+    ...none,
+    title: { ...F, sel: "h3" },
+    url: { ...F, sel: "a", attr: "href" },
+    date: { ...F, sel: ".when" },
+  },
+  exclude: [],
+});
+async function write() {
+  const start = await call<{ id: string }>("/rules", "POST", {
+    url: `${base}/`,
+    fetchMode: "direct",
+    notes: "Leave out cinema",
+  });
+  assert.equal(start.status, 202);
+  for (;;) {
+    const { data } = await call<RulesJob>(`/rules/${start.data.id}`);
+    if (data.state !== "working") return data;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+test("rules are tried on the page, and mistakes go back to the model", async () => {
+  await useService();
+  answers = [
+    rules(".nothing"),
+    rules("li.show"),
+    { date: { ...F, sel: ".d" }, description: { ...F, sel: ".about" }, price: null },
+  ];
+  const job = await write();
+  assert.ok(job.state === "done");
+  assert.deepEqual(JSON.parse(job.result.recipe), {
+    item: "li.show",
+    fields: { title: "h3", url: { sel: "a", attr: "href" }, date: ".when" },
+    exclude: [],
+    detail: { date: ".d", description: ".about" },
+  });
+  assert.deepEqual(job.result.problems, []);
+  assert.equal(job.result.tries, 3);
+  assert.equal(job.result.samples[0]!.sessions[0]!.start, "2099-01-12T21:30");
+  assert.match(asked[0]!.body.messages[1]!.content, /Leave out cinema/);
+  assert.match(asked[1]!.body.messages.at(-1)!.content, /"\.nothing" matches nothing/);
+  assert.match((await log())[0]!.what, /3 questions, \$0\.030/);
+});
+
+test("a broken selector is a mistake to fix, and three failures end it", async () => {
+  await useService();
+  answers = [rules("li["), rules("li["), rules(".nothing")];
+  const job = await write();
+  assert.ok(job.state === "failed");
+  assert.match(job.error, /found no events in 3 tries/);
+  assert.equal(asked.length, 3);
+});
+
+test("rules cannot be written without a model", async () => {
+  const res = await call<{ error: string }>("/rules", "POST", {
+    url: `${base}/`,
+    fetchMode: "direct",
+    notes: "",
+  });
+  assert.equal(res.status, 409);
+});
+
+test("rules that work are kept when the model fails later", async () => {
+  await useService();
+  answers = [rules("li.show"), { nonsense: true }];
+  const job = await write();
+  assert.ok(job.state === "done");
+  assert.equal(JSON.parse(job.result.recipe).item, "li.show");
+  assert.match(job.result.problems.join(" "), /did not match/);
+});
+
+test("the browser's list of languages is followed in order", () => {
+  assert.equal(browserLang("pt-PT,pt;q=0.9,en;q=0.8"), "pt");
+  assert.equal(browserLang("fr-FR,pt;q=0.8,en;q=0.5"), "pt");
+  assert.equal(browserLang("en-GB,pt;q=0.8"), "en");
+  assert.equal(browserLang("fr"), "en");
+  assert.equal(browserLang(undefined), "en");
+});

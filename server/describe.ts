@@ -80,7 +80,7 @@ async function describe(db: DatabaseSync, e: Row, useAi: boolean) {
       name: "event",
       schema: Answer,
       system: PROMPT,
-      user: `Category: ${e.category}\n\n<event>\n${text}\n</event>`,
+      turns: [{ role: "user", content: `Category: ${e.category}\n\n<event>\n${text}\n</event>` }],
     });
     cost = answer.cost;
     about = { en: answer.data.about_en, pt: answer.data.about_pt };
@@ -115,7 +115,7 @@ export async function describeEvents(db: DatabaseSync, only?: number[]): Promise
 
 async function work(db: DatabaseSync, only: number[] | undefined): Promise<number> {
   const ai = aiConfig(db);
-  const useAi = ai.describe && Boolean(ai.apiKey && ai.model);
+  const useAi = ai.describe && ai.ready;
   const rows = (
     db
       .prepare(

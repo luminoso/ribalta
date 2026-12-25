@@ -95,7 +95,11 @@ async function signInWithProvider(change: { state?: string; nonce?: string } = {
 
 test("five wrong passwords lock an address, even for the right one", async () => {
   for (let i = 1; i <= 4; i++) {
-    assert.deepEqual(await tryPassword("10.0.0.1", "guess"), { ok: false, retryAfter: null });
+    assert.deepEqual(await tryPassword("10.0.0.1", "guess"), {
+      ok: false,
+      tried: true,
+      retryAfter: null,
+    });
   }
   const fifth = await tryPassword("10.0.0.1", "guess");
   assert.ok(!fifth.ok && fifth.retryAfter! > 890);

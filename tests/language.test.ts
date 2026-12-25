@@ -96,7 +96,7 @@ test("an existing database keeps its categories, now under English names", () =>
   );
   db.exec("ALTER TABLE events DROP COLUMN summary; ALTER TABLE events DROP COLUMN about");
   db.exec("ALTER TABLE events DROP COLUMN about_hash; ALTER TABLE runs DROP COLUMN about_cost");
-  db.exec("DROP TABLE known_names; PRAGMA user_version = 2");
+  db.exec("DROP TABLE known_names; DROP TABLE admin_log; PRAGMA user_version = 2");
   db.close();
   openDb(path).close();
   const after = new DatabaseSync(path);

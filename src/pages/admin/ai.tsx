@@ -1,4 +1,4 @@
-import type { AiModel, AiSettings } from "@shared/types";
+import type { AiModel, AiProvider, AiSettings } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -23,9 +23,9 @@ function AiPage() {
     <>
       <PageTitle>AI</PageTitle>
       <p className="-mt-3 mb-6 max-w-[70ch] text-muted-foreground">
-        The model has two jobs: reading events from pages that rules cannot follow, and describing
-        each event in a sentence. Both use structured output, and both ask again only when the text
-        changes.
+        The model has three jobs: reading events from pages that rules cannot follow, describing
+        each event in a sentence, and writing rules for a source when you ask. All three use
+        structured output.
       </p>
       <LoadError error={error} />
       {data && <Settings settings={data} />}
@@ -35,19 +35,31 @@ function AiPage() {
 
 function Settings({ settings }: { settings: AiSettings }) {
   const client = useQueryClient();
-  const [baseUrl, setBaseUrl] = useState(settings.baseUrl);
+  const [provider, setProvider] = useState(settings.provider);
+  const current = settings.providers.find((p) => p.id === provider)!;
+  const [baseUrl, setBaseUrl] = useState(current.baseUrl);
   const [apiKey, setApiKey] = useState("");
-  const [model, setModel] = useState(settings.model);
+  const [model, setModel] = useState(current.model);
   const [describe, setDescribe] = useState(settings.describe);
   const [query, setQuery] = useState("");
+  const pick = (id: AiProvider) => {
+    const next = settings.providers.find((p) => p.id === id)!;
+    setProvider(id);
+    setBaseUrl(next.baseUrl);
+    setModel(next.model);
+    setApiKey("");
+  };
   const models = useQuery({
-    queryKey: ["admin", "ai-models", settings.baseUrl],
-    queryFn: () => api<AiModel[]>("/admin/ai/models"),
+    // The list comes from the saved address, so saving another one has to load it again.
+    queryKey: ["admin", "ai-models", provider, current.baseUrl, current.keyHint],
+    queryFn: () => api<AiModel[]>(`/admin/ai/models?provider=${provider}`),
+    enabled: current.baseUrl !== "",
     staleTime: 3_600_000,
   });
   const save = useMutation({
     mutationFn: () =>
       api<AiSettings>("/admin/ai", "PUT", {
+        provider,
         baseUrl,
         model,
         describe,
@@ -59,6 +71,7 @@ function Settings({ settings }: { settings: AiSettings }) {
       toast.success("Saved");
     },
   });
+  const priced = models.data?.some((m) => m.promptPrice !== null);
   const found = useMemo(() => {
     const words = fold(query).split(/\s+/).filter(Boolean);
     return (models.data ?? []).filter((m) =>
@@ -76,33 +89,53 @@ function Settings({ settings }: { settings: AiSettings }) {
     >
       <div className="grid content-start gap-4">
         <label className="grid gap-1">
-          <span className="font-medium">API key</span>
+          <span className="font-medium">Provider</span>
+          <select
+            value={provider}
+            onChange={(e) => pick(e.target.value as AiProvider)}
+            className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-2 focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {settings.providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {current.ownAddress && (
+          <label className="grid gap-1">
+            <span className="font-medium">Address</span>
+            <Input
+              type="url"
+              required
+              placeholder="http://ollama:11434/v1"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              className="bg-card"
+            />
+            <span className="text-sm text-muted-foreground">
+              Any service with OpenAI's API: OpenAI itself, or Ollama on your own network. Changing
+              the address forgets the saved key.
+            </span>
+          </label>
+        )}
+        <label className="grid gap-1">
+          <span className="font-medium">API key{current.ownAddress && " (if it needs one)"}</span>
           <Input
             type="password"
             autoComplete="off"
-            disabled={settings.keyFromEnv}
-            placeholder={settings.keyHint ? `Saved, ends in ${settings.keyHint}` : "sk-or-"}
+            disabled={current.keyFromEnv !== null}
+            placeholder={current.keyHint ? `Saved, ends in ${current.keyHint}` : ""}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             className="bg-card"
           />
           <span className="text-sm text-muted-foreground">
-            {settings.keyFromEnv
-              ? "Set by OPENROUTER_API_KEY on the server."
-              : "Create one at openrouter.ai/keys. It stays on the server and is not shown again."}
-          </span>
-        </label>
-        <label className="grid gap-1">
-          <span className="font-medium">Provider address</span>
-          <Input
-            type="url"
-            required
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-            className="bg-card"
-          />
-          <span className="text-sm text-muted-foreground">
-            OpenRouter, or another service with the same API. Changing it forgets the saved key.
+            {current.keyFromEnv
+              ? `Set by ${current.keyFromEnv} on the server.`
+              : provider === "openrouter"
+                ? "Create one at openrouter.ai/keys. It stays on the server and is not shown again."
+                : "It stays on the server and is not shown again."}
           </span>
         </label>
         <label className="grid gap-1">
@@ -137,7 +170,16 @@ function Settings({ settings }: { settings: AiSettings }) {
       </div>
 
       <section className="min-w-0">
-        <h2 className="text-lg font-bold">Models that support structured output</h2>
+        <h2 className="text-lg font-bold">
+          {provider === "openrouter" ? "OpenRouter models with structured output" : "Models"}
+        </h2>
+        <p className="mt-1 max-w-[60ch] text-muted-foreground">
+          {provider === "openrouter"
+            ? "Loaded from OpenRouter, which reports what each model supports."
+            : current.baseUrl
+              ? `Loaded from ${current.baseUrl}. It does not say which models support structured output. An answer in the wrong shape is refused and nothing is stored.`
+              : "Save the address to load its models."}
+        </p>
         <Input
           type="search"
           aria-label="Search models"
@@ -147,19 +189,23 @@ function Settings({ settings }: { settings: AiSettings }) {
           className="mt-2 max-w-xs bg-card"
         />
         <LoadError error={models.error} />
-        {models.isPending && <p className="mt-3 text-muted-foreground">Loading the list</p>}
+        {models.isLoading && <p className="mt-3 text-muted-foreground">Loading the list</p>}
         {models.data && (
           <div className="mt-3 max-h-[32rem] overflow-y-auto border-y">
             <table className="w-full text-left [&_td]:border-t [&_td]:py-1.5 [&_td]:pr-3">
               <thead className="sticky top-0 bg-background">
                 <tr className="[&_th]:py-2 [&_th]:pr-3 [&_th]:font-semibold">
                   <th scope="col">Model</th>
-                  <th scope="col" className="text-right">
-                    Input, $ per 1M tokens
-                  </th>
-                  <th scope="col" className="text-right">
-                    Output
-                  </th>
+                  {priced && (
+                    <>
+                      <th scope="col" className="text-right">
+                        Input, $ per 1M tokens
+                      </th>
+                      <th scope="col" className="text-right">
+                        Output
+                      </th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -175,8 +221,16 @@ function Settings({ settings }: { settings: AiSettings }) {
                         {m.name}
                       </button>
                     </td>
-                    <td className="data text-right tabular-nums">{m.promptPrice.toFixed(2)}</td>
-                    <td className="data text-right tabular-nums">{m.completionPrice.toFixed(2)}</td>
+                    {priced && (
+                      <>
+                        <td className="data text-right tabular-nums">
+                          {m.promptPrice?.toFixed(2)}
+                        </td>
+                        <td className="data text-right tabular-nums">
+                          {m.completionPrice?.toFixed(2)}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>

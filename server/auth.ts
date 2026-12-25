@@ -90,7 +90,8 @@ export function network(ip: string): string {
 let line: Promise<unknown> = Promise.resolve();
 let waiting = 0;
 
-export type Attempt = { ok: true } | { ok: false; retryAfter: number | null };
+/** `tried` is false when the address was locked already and the password was not looked at. */
+export type Attempt = { ok: true } | { ok: false; tried: boolean; retryAfter: number | null };
 
 /**
  * Checks a password. Five wrong ones lock the address for 15 minutes, and each further lock lasts
@@ -104,13 +105,13 @@ export async function tryPassword(ip: string, password: string): Promise<Attempt
     return left > 0 ? Math.ceil(left / 1000) : null;
   };
   const before = locked();
-  if (before) return { ok: false, retryAfter: before };
-  if (waiting >= MAX_WAITING) return { ok: false, retryAfter: 60 };
+  if (before) return { ok: false, tried: false, retryAfter: before };
+  if (waiting >= MAX_WAITING) return { ok: false, tried: false, retryAfter: 60 };
 
   waiting++;
   const turn = line.then(async (): Promise<Attempt> => {
     const left = locked();
-    if (left) return { ok: false, retryAfter: left };
+    if (left) return { ok: false, tried: false, retryAfter: left };
     if (methods().password && same(password, config.adminPassword)) {
       records.delete(key);
       return { ok: true };
@@ -130,7 +131,7 @@ export async function tryPassword(ip: string, password: string): Promise<Attempt
     // Kept in this form so fail2ban or CrowdSec can read it.
     console.warn(`failed sign-in from ${ip}${r.lockedUntil > now ? ", address locked" : ""}`);
     await new Promise((done) => setTimeout(done, config.signInPauseMs));
-    return { ok: false, retryAfter: locked() };
+    return { ok: false, tried: true, retryAfter: locked() };
   });
   line = turn.catch(() => {});
   try {

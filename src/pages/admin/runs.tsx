@@ -1,4 +1,4 @@
-import type { Run } from "@shared/types";
+import type { AdminAction, Run } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
@@ -13,8 +13,14 @@ import {
   StateLabel,
 } from "@/components/admin-bits";
 import { runsQuery, seconds, stamp, usd } from "@/lib/admin";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/admin/runs")({ component: Activity });
+export const Route = createFileRoute("/admin/runs")({
+  component: Activity,
+  validateSearch: (raw): { log?: "admin" | undefined } =>
+    raw.log === "admin" ? { log: "admin" } : {},
+});
 
 const TRIGGERS: Record<Run["trigger"], string> = {
   schedule: "Scheduled",
@@ -88,7 +94,8 @@ export function RunItem({ run, open }: { run: Run; open?: boolean }) {
 }
 
 function Activity() {
-  const { data, error } = useQuery(runsQuery());
+  const { log } = Route.useSearch();
+  const { data } = useQuery(runsQuery());
   return (
     <>
       <PageTitle
@@ -96,6 +103,74 @@ function Activity() {
       >
         Activity
       </PageTitle>
+      <nav aria-label="Activity" className="mb-5 flex gap-5 border-b">
+        {(
+          [
+            [undefined, "Readings"],
+            ["admin", "Admin"],
+          ] as const
+        ).map(([to, label]) => (
+          <Link
+            key={label}
+            to="/admin/runs"
+            search={{ log: to }}
+            aria-current={log === to ? "page" : undefined}
+            className="-mb-px border-b-2 border-transparent pb-2 text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {log === "admin" ? <AdminActions /> : <Readings />}
+    </>
+  );
+}
+
+function AdminActions() {
+  const { data, error } = useQuery({
+    queryKey: ["admin", "log"],
+    queryFn: () => api<AdminAction[]>("/admin/log"),
+    refetchInterval: 30_000,
+  });
+  return (
+    <>
+      <LoadError error={error} />
+      {data?.length === 0 && (
+        <p className="text-muted-foreground">
+          Nothing yet. Sign-ins and changes to sources and settings show up here.
+        </p>
+      )}
+      <ol className="border-b">
+        {data?.map((a) => (
+          <li
+            key={a.id}
+            className="grid gap-x-5 gap-y-0.5 border-t py-2.5 sm:grid-cols-[11rem_1fr_auto]"
+          >
+            <time dateTime={a.at} className="data">
+              {stamp(a.at)}
+            </time>
+            <span
+              className={cn("[overflow-wrap:anywhere]", a.kind === "refused" && "text-destructive")}
+            >
+              {a.what}
+            </span>
+            <span className="data text-sm text-muted-foreground sm:text-right">
+              {a.who ?? "Not signed in"}, {a.ip}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {data?.length === 200 && (
+        <p className="mt-3 text-muted-foreground">Showing the latest 200.</p>
+      )}
+    </>
+  );
+}
+
+function Readings() {
+  const { data, error } = useQuery(runsQuery());
+  return (
+    <>
       <LoadError error={error} />
       {data?.length === 0 && (
         <p className="text-muted-foreground">

@@ -1,4 +1,12 @@
-import type { FetchMode, Parser, PreviewResult, SourceRow } from "@shared/types";
+import type {
+  AiSettings,
+  FetchMode,
+  GeneratedRules,
+  Parser,
+  PreviewResult,
+  RulesJob,
+  SourceRow,
+} from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
@@ -74,12 +82,36 @@ function Editor({ source }: { source: SourceRow | null }) {
   const draft = { url, fetchMode, parser, recipe, aiHint };
 
   const preview = useMutation({
-    mutationFn: (refetch: boolean) =>
+    mutationFn: ({ refetch = false, ...change }: { refetch?: boolean; recipe?: string }) =>
       api<PreviewResult>("/admin/preview", "POST", {
         ...draft,
+        ...change,
         refetch,
         ...(source ? { sourceId: source.id } : {}),
       }),
+  });
+  const [step, setStep] = useState("");
+  const write = useMutation({
+    mutationFn: async () => {
+      setStep("Reading the page");
+      const { id } = await api<{ id: string }>("/admin/rules", "POST", {
+        url,
+        fetchMode,
+        notes: aiHint,
+        ...(source ? { sourceId: source.id } : {}),
+      });
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const job = await api<RulesJob>(`/admin/rules/${id}`);
+        if (job.state === "failed") throw new Error(job.error);
+        if (job.state === "done") return job.result;
+        setStep(job.step);
+      }
+    },
+    onSuccess: (result) => {
+      setRecipe(result.recipe);
+      preview.mutate({ recipe: result.recipe });
+    },
   });
   const save = useMutation({
     mutationFn: () => {
@@ -211,6 +243,17 @@ function Editor({ source }: { source: SourceRow | null }) {
               </select>
             </Labelled>
           </div>
+          {parser === "rules" && (
+            <WriteRules
+              notes={aiHint}
+              setNotes={setAiHint}
+              step={write.isPending ? step : null}
+              error={write.error}
+              result={write.data}
+              disabled={!url}
+              onStart={() => write.mutate()}
+            />
+          )}
           {parser === "rules" ? (
             <Labelled
               label="Rules"
@@ -224,6 +267,7 @@ function Editor({ source }: { source: SourceRow | null }) {
             >
               <Textarea
                 spellCheck={false}
+                readOnly={write.isPending}
                 value={recipe}
                 onChange={(e) => setRecipe(e.target.value)}
                 className="h-[28rem] resize-y bg-card font-mono text-[13px] leading-relaxed [field-sizing:fixed]"
@@ -260,7 +304,7 @@ function Editor({ source }: { source: SourceRow | null }) {
             <Button
               variant="outline"
               disabled={!url || preview.isPending}
-              onClick={() => preview.mutate(false)}
+              onClick={() => preview.mutate({})}
             >
               Preview
             </Button>
@@ -275,11 +319,117 @@ function Editor({ source }: { source: SourceRow | null }) {
           result={preview.data}
           error={preview.error}
           pending={preview.isPending}
-          onRefetch={() => preview.mutate(true)}
+          onRefetch={() => preview.mutate({ refetch: true })}
         />
       </div>
       {source && <History id={source.id} />}
     </>
+  );
+}
+
+function WriteRules({
+  notes,
+  setNotes,
+  step,
+  error,
+  result,
+  disabled,
+  onStart,
+}: {
+  notes: string;
+  setNotes: (notes: string) => void;
+  /** What is happening now, or null when nothing is. */
+  step: string | null;
+  error: Error | null;
+  result: GeneratedRules | undefined;
+  disabled: boolean;
+  onStart: () => void;
+}) {
+  const { data: ai } = useQuery({
+    queryKey: ["admin", "ai"],
+    queryFn: () => api<AiSettings>("/admin/ai"),
+    refetchOnWindowFocus: false,
+  });
+  if (!ai) return null;
+  const model = ai.providers.find((p) => p.id === ai.provider)?.model;
+  return (
+    <section aria-label="Write the rules with AI" className="grid gap-2 border-y py-4">
+      <h2 className="font-medium">Write the rules with AI</h2>
+      {!ai.ready ? (
+        <p className="text-muted-foreground">
+          <Link to="/admin/ai" className="link">
+            Choose a model
+          </Link>{" "}
+          first. It then reads the page and writes the rules for you.
+        </p>
+      ) : (
+        <>
+          <label className="grid gap-1">
+            <span className="text-sm text-muted-foreground">
+              Anything it should know? For example: "Leave out cinema".
+            </span>
+            <Input
+              value={notes}
+              maxLength={2000}
+              onChange={(e) => setNotes(e.target.value)}
+              className="bg-card"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button variant="outline" disabled={disabled || step !== null} onClick={onStart}>
+              Write rules
+            </Button>
+            <span role="status" className="text-sm text-muted-foreground">
+              {step !== null
+                ? `${step}. This can take a few minutes.`
+                : disabled
+                  ? "Enter the page address first."
+                  : `Uses ${model}. Replaces the rules below, and saves nothing until you do.`}
+            </span>
+          </div>
+        </>
+      )}
+      <p role="alert" className="text-destructive empty:hidden">
+        {error?.message}
+      </p>
+      {result && step === null && (
+        <div className="grid gap-2 text-sm">
+          <p>
+            Written in {result.tries} {result.tries === 1 ? "question" : "questions"}
+            {result.cost > 0 && `, cost ${usd(result.cost)}`}. Check the preview, then save.
+          </p>
+          {result.problems.length > 0 && (
+            <div>
+              <p className="font-medium">Still to check:</p>
+              <ul className="list-disc pl-5">
+                {result.problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {result.samples.map((s) => (
+            <p key={s.url} className="[overflow-wrap:anywhere]">
+              From the page of{" "}
+              <a href={s.url} target="_blank" rel="noreferrer" className="link">
+                {s.title}
+              </a>
+              :{" "}
+              {s.sessions.length
+                ? s.sessions
+                    .slice(0, 3)
+                    .map((d) => d.start.replace("T", " "))
+                    .join(", ")
+                : "no date"}
+              {s.price && `, ${s.price} €`}.{" "}
+              <span className="text-muted-foreground">
+                {s.description ? s.description.slice(0, 160) : "No description."}
+              </span>
+            </p>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

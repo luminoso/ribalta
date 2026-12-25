@@ -7,6 +7,7 @@ import { after, before, beforeEach, test } from "node:test";
 process.env.OPENROUTER_API_KEY = "test-key";
 const { config } = await import("../server/env.ts");
 const { openDb, setSetting } = await import("../server/db.ts");
+const { PROVIDERS } = await import("../server/providers.ts");
 const { upcomingEvents } = await import("../server/events.ts");
 const { describeEvents, namesIn } = await import("../server/describe.ts");
 const { addDays } = await import("../server/scrape/dates.ts");
@@ -89,6 +90,14 @@ const server = createServer(async (req, res) => {
 });
 
 let db: DatabaseSync;
+const useTestModel = () => {
+  PROVIDERS.openrouter.baseUrl = `${base}/ai`;
+  setSetting(
+    db,
+    "ai",
+    JSON.stringify({ provider: "openrouter", providers: { openrouter: { model: "test/model" } } }),
+  );
+};
 let base = "";
 before(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -216,7 +225,7 @@ test("when Wikipedia throttles, the event is left for next time", async () => {
 });
 
 test("AI: structured output, both languages, and only names the venue mentions", async () => {
-  setSetting(db, "ai", JSON.stringify({ baseUrl: `${base}/ai`, model: "test/model" }));
+  useTestModel();
   add("Noite de jazz", "music", {
     description:
       "O saxofonista Andy Sheppard toca o novo disco, com quarteto e convidados da cidade.",
@@ -247,7 +256,7 @@ test("AI: structured output, both languages, and only names the venue mentions",
 });
 
 test("AI: a bad answer keeps the venue's words and is asked again next time", async () => {
-  setSetting(db, "ai", JSON.stringify({ baseUrl: `${base}/ai`, model: "test/model" }));
+  useTestModel();
   add("Noite de jazz", "music", {
     summary: "Uma noite de jazz com músicos da cidade e muitos convidados.",
   });

@@ -11,20 +11,33 @@ import { csrf } from "hono/csrf";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import type {
+  AdminAction,
   AdminStats,
+  AiProvider,
   EventsResponse,
   PreviewResult,
+  RulesJob,
   Run,
   RunSource,
   SourceRow,
 } from "../shared/types.ts";
+import { adminLog, logAdmin } from "./audit.ts";
 import { createSession, methods, readSession, tryPassword } from "./auth.ts";
 import { describeEvents } from "./describe.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
 import { finishSignIn, NotAllowed, startSignIn, type Flow } from "./oidc.ts";
 import { isPushService, sendTest, Subscription, vapid } from "./push.ts";
-import { listModels, parseWithAi, publicAiSettings, saveAiSettings, slug } from "./scrape/ai.ts";
+import {
+  aiConfig,
+  listModels,
+  parseWithAi,
+  publicAiSettings,
+  saveAiSettings,
+  slug,
+} from "./scrape/ai.ts";
+import { generateRules } from "./scrape/generate.ts";
+import { PROVIDERS } from "./providers.ts";
 import { addDays } from "./scrape/dates.ts";
 import { fetchPage } from "./scrape/fetch.ts";
 import { parseListing, Recipe } from "./scrape/recipe.ts";
@@ -69,6 +82,35 @@ const SourceInput = z.object({
   recipe: recipeText,
   aiHint: z.string().max(2000),
 });
+
+const AiProviderName = z.enum(Object.keys(PROVIDERS) as [AiProvider, ...AiProvider[]]);
+
+/** The first language on the browser's list that the site has. Browsers send them in order. */
+export function browserLang(header: string | undefined): Lang {
+  const listed = (header ?? "").split(",").map((l) => l.trim().slice(0, 2).toLowerCase());
+  return listed.find(isLang) ?? "en";
+}
+
+/** "Turned off Ticketline. Edited it: name, rules", or null when nothing changed. */
+function describeEdits(before: SourceRecord, after: z.infer<typeof SourceInput>): string | null {
+  const edits = [
+    after.name !== before.name && `name to ${after.name}`,
+    after.url !== before.url && `address to ${after.url}`,
+    after.fetchMode !== before.fetch_mode && `fetch to ${after.fetchMode}`,
+    after.parser !== before.parser && `reads with ${after.parser === "ai" ? "AI" : "rules"}`,
+    after.recipe !== before.recipe && "rules",
+    after.aiHint !== before.ai_hint && "notes for the AI",
+  ].filter(Boolean);
+  const turned = after.enabled !== Boolean(before.enabled) && (after.enabled ? "on" : "off");
+  return (
+    [
+      turned && `Turned ${turned} ${before.name}`,
+      edits.length && `Edited ${before.name}: ${edits.join(", ")}`,
+    ]
+      .filter(Boolean)
+      .join(". ") || null
+  );
+}
 
 const FlowCookie = z.object({ state: z.string(), nonce: z.string(), verifier: z.string() });
 function parseFlow(cookie: string | undefined): Flow | null {
@@ -246,7 +288,14 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     });
     // Quoted, so a strange user name cannot fake a log line.
     console.log(`signed in: ${JSON.stringify(who)} by ${method} from ${clientIp(c)}`);
+    const way = method === "password" ? "the password" : config.oidc!.name;
+    log(c, who, "sign-in", `Signed in with ${way}`);
   };
+
+  const log = (c: Context, who: string | null, kind: AdminAction["kind"], what: string) =>
+    logAdmin(db, { who, ip: clientIp(c), kind, what });
+  const changed = (c: Context<{ Variables: { who: string } }>, what: string) =>
+    log(c, c.get("who"), "change", what);
 
   app.get("/api/admin/session", (c) => {
     c.header("Cache-Control", "no-store");
@@ -265,6 +314,9 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     if (attempt.ok) {
       signIn(c, "password", "admin");
       return c.json({ ok: true });
+    }
+    if (attempt.tried) {
+      log(c, null, "refused", `Wrong password${attempt.retryAfter ? ", address locked" : ""}`);
     }
     if (attempt.retryAfter === null) return c.json({ error: "Wrong password" }, 401);
     c.header("Retry-After", String(attempt.retryAfter));
@@ -305,6 +357,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     } catch (e) {
       if (e instanceof NotAllowed) {
         console.warn(`refused sign-in: ${JSON.stringify(e.message)} from ${clientIp(c)}`);
+        log(c, e.message, "refused", `Not on the list of admins (${config.oidc.name})`);
         return c.redirect("/admin?signin=refused");
       }
       console.error(`sign-in through ${config.oidc.name} failed: ${describeError(e)}`);
@@ -312,15 +365,17 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     }
   });
   app.post("/api/admin/logout", (c) => {
+    const who = readSession(db, getCookie(c, SESSION_COOKIE));
+    if (who !== null) log(c, who, "sign-in", "Signed out");
     deleteCookie(c, SESSION_COOKIE, { path: "/api/admin" });
     return c.json({ ok: true });
   });
 
-  const admin = new Hono();
+  const admin = new Hono<{ Variables: { who: string } }>();
   admin.use(async (c, next) => {
-    if (readSession(db, getCookie(c, SESSION_COOKIE)) === null) {
-      return c.json({ error: "Sign in to continue" }, 401);
-    }
+    const who = readSession(db, getCookie(c, SESSION_COOKIE));
+    if (who === null) return c.json({ error: "Sign in to continue" }, 401);
+    c.set("who", who);
     c.header("Cache-Control", "no-store");
     await next();
   });
@@ -404,8 +459,11 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       return c.json({ error: "No such source" }, 404);
     const run = startRun(db, "manual", data.sourceId);
     if (!run) return c.json({ error: "A reading is already in progress" }, 409);
+    const source = data.sourceId && findSource(data.sourceId);
+    changed(c, `Started a reading of ${source ? source.name : "every source"}`);
     return c.json({ runId: run.runId }, 202);
   });
+  admin.get("/log", (c) => c.json(adminLog(db, 200)));
 
   const toSource = (s: SourceRecord): SourceRow => {
     const today = lisbonNow().slice(0, 10);
@@ -480,6 +538,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       data.recipe,
       data.aiHint,
     );
+    changed(c, `Added the source ${data.name} (${data.url})`);
     return c.json(toSource(findSource(id)!), 201);
   });
   admin.put("/sources/:id", async (c) => {
@@ -507,20 +566,50 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       newKeys ? 1 : 0,
       id,
     );
+    const edits = describeEdits(before, data);
+    if (edits) changed(c, edits);
     return c.json(toSource(findSource(id)!));
   });
   admin.delete("/sources/:id", (c) => {
     if (isRunning()) return c.json({ error: "Wait for the current reading to finish" }, 409);
-    db.prepare("DELETE FROM sources WHERE id = ?").run(c.req.param("id"));
+    const source = findSource(c.req.param("id"));
+    if (!source) return c.json({ error: "No such source" }, 404);
+    db.prepare("DELETE FROM sources WHERE id = ?").run(source.id);
+    changed(c, `Deleted the source ${source.name} (${source.url})`);
     return c.json({ ok: true });
   });
 
   // Trying out rules must not hit the site on every keystroke, so pages are kept for a while.
   const pages = new Map<string, { html: string; via: string; at: string }>();
-  const PreviewInput = z.object({
+  const PageInput = z.object({
     sourceId: z.string().optional(),
     url: httpUrl,
     fetchMode: z.enum(["auto", "direct", "byparr"]),
+  });
+  const loadPage = async (from: z.infer<typeof PageInput>, refetch: boolean) => {
+    let page = refetch ? undefined : pages.get(from.url);
+    let cached = Boolean(page);
+    if (!page && !refetch && from.sourceId) {
+      const s = db
+        .prepare(
+          "SELECT snapshot, snapshot_at, snapshot_via FROM sources WHERE id = ? AND url = ? AND snapshot IS NOT NULL",
+        )
+        .get(from.sourceId, from.url) as Record<string, string> | undefined;
+      if (s) {
+        page = { html: s.snapshot!, via: s.snapshot_via!, at: s.snapshot_at! };
+        cached = true;
+      }
+    }
+    if (!page) {
+      const fetched = await fetchPage(from.url, from.fetchMode);
+      page = { ...fetched, at: new Date().toISOString() };
+    }
+    pages.delete(from.url);
+    pages.set(from.url, page);
+    if (pages.size > 10) pages.delete(pages.keys().next().value!);
+    return { ...page, cached };
+  };
+  const PreviewInput = PageInput.extend({
     parser: z.enum(["rules", "ai"]),
     recipe: recipeText,
     aiHint: z.string().max(2000),
@@ -530,27 +619,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     const { data, error } = await body(c, PreviewInput);
     if (!data) return c.json({ error }, 400);
     try {
-      let page = data.refetch ? undefined : pages.get(data.url);
-      let cached = Boolean(page);
-      if (!page && !data.refetch && data.sourceId) {
-        const s = db
-          .prepare(
-            "SELECT snapshot, snapshot_at, snapshot_via FROM sources WHERE id = ? AND url = ? AND snapshot IS NOT NULL",
-          )
-          .get(data.sourceId, data.url) as Record<string, string> | undefined;
-        if (s) {
-          page = { html: s.snapshot!, via: s.snapshot_via!, at: s.snapshot_at! };
-          cached = true;
-        }
-      }
-      if (!page) {
-        const fetched = await fetchPage(data.url, data.fetchMode);
-        page = { ...fetched, at: new Date().toISOString() };
-      }
-      pages.delete(data.url);
-      pages.set(data.url, page);
-      if (pages.size > 10) pages.delete(pages.keys().next().value!);
-
+      const page = await loadPage(data, data.refetch);
       const today = lisbonNow().slice(0, 10);
       const parsed =
         data.parser === "ai"
@@ -567,7 +636,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       return c.json({
         via: page.via,
         fetchedAt: page.at,
-        cached,
+        cached: page.cached,
         matched: parsed.items.length,
         cost: parsed.cost,
         items: parsed.items.map(
@@ -589,32 +658,84 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     }
   });
 
+  // Writing rules takes a minute or more, longer than some proxies wait for an answer. So it runs
+  // on its own and the page asks how it is going.
+  const jobs = new Map<string, RulesJob>();
+  admin.post("/rules", async (c) => {
+    const { data, error } = await body(c, PageInput.extend({ notes: z.string().max(2000) }));
+    if (!data) return c.json({ error }, 400);
+    if (!aiConfig(db).ready) {
+      return c.json({ error: "No AI model is set up. Choose one in AI settings" }, 409);
+    }
+    if ([...jobs.values()].some((j) => j.state === "working")) {
+      return c.json({ error: "Rules are being written already. Wait for them to finish" }, 409);
+    }
+    const id = randomBytes(8).toString("hex");
+    const report = (step: string) => jobs.set(id, { state: "working", step });
+    report("Reading the page");
+    if (jobs.size > 10) jobs.delete(jobs.keys().next().value!);
+    void (async () => {
+      try {
+        const page = await loadPage(data, false);
+        const today = lisbonNow().slice(0, 10);
+        const result = await generateRules(db, data, page.html, today, report);
+        jobs.set(id, { state: "done", result });
+        const cost = result.cost > 0 ? `, $${result.cost.toFixed(3)}` : "";
+        changed(c, `Had AI write rules for ${data.url} (${result.tries} questions${cost})`);
+      } catch (e) {
+        jobs.set(id, { state: "failed", error: (e as Error).message });
+        changed(c, `Had AI write rules for ${data.url}, which failed`);
+      }
+    })();
+    return c.json({ id }, 202);
+  });
+  admin.get("/rules/:id", (c) => {
+    const job = jobs.get(c.req.param("id"));
+    return job ? c.json(job) : c.json({ error: "That job is gone. Start again" }, 404);
+  });
+
   admin.get("/ai", (c) => c.json(publicAiSettings(db)));
   admin.put("/ai", async (c) => {
     const { data, error } = await body(
       c,
       z.object({
-        baseUrl: httpUrl,
+        provider: AiProviderName,
+        baseUrl: z.union([httpUrl, z.literal("")]),
         model: z.string().trim().max(200),
         describe: z.boolean(),
         apiKey: z.string().trim().max(500).optional(),
       }),
     );
     if (!data) return c.json({ error }, 400);
+    const before = aiConfig(db);
     saveAiSettings(db, data);
+    const after = aiConfig(db);
+    const edits = [
+      after.provider !== before.provider && `provider to ${PROVIDERS[after.provider].name}`,
+      after.baseUrl !== before.baseUrl && `address to ${after.baseUrl || "none"}`,
+      after.model !== before.model && `model to ${after.model || "none"}`,
+      after.describe !== before.describe && `descriptions ${after.describe ? "on" : "off"}`,
+      data.apiKey !== undefined && "API key",
+    ].filter(Boolean);
+    if (edits.length) changed(c, `Changed the AI settings: ${edits.join(", ")}`);
     // Not awaited: with a new model every event is described again, which takes minutes.
     void describeEvents(db);
     return c.json(publicAiSettings(db));
   });
   admin.get("/ai/models", async (c) => {
+    const provider = AiProviderName.safeParse(c.req.query("provider"));
+    if (!provider.success) return c.json({ error: "No such provider" }, 400);
     try {
-      return c.json(await listModels(db));
+      return c.json(await listModels(db, provider.data));
     } catch (e) {
       return c.json({ error: `Could not load the model list. ${(e as Error).message}` }, 502);
     }
   });
 
-  admin.post("/push/test", async (c) => c.json(await sendTest(db)));
+  admin.post("/push/test", async (c) => {
+    changed(c, "Sent a test notification");
+    return c.json(await sendTest(db));
+  });
 
   app.route("/api/admin", admin);
   app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
@@ -633,7 +754,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     c.header("Cache-Control", "no-cache");
     await next();
   });
-  /** The address wins, then the saved choice, then the browser's first language. */
+  /** The address wins, then the saved choice, then the browser. */
   const pageLang = (c: Context): Lang => {
     const asked = c.req.query("lang");
     if (isLang(asked)) return asked;
@@ -643,7 +764,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     } catch {
       // An unreadable cookie means no saved choice.
     }
-    return /^\s*pt\b/i.test(c.req.header("accept-language") ?? "") ? "pt" : "en";
+    return browserLang(c.req.header("accept-language"));
   };
   const index = (c: Context) => {
     if (!existsSync("./dist/index.html")) return c.text("Run npm run build first", 503);
