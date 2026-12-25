@@ -7,7 +7,8 @@ import { after, before, beforeEach, test } from "node:test";
 const { config } = await import("../server/env.ts");
 const { openDb } = await import("../server/db.ts");
 const { createApp } = await import("../server/app.ts");
-const { createSession, network, readSession, tryPassword } = await import("../server/auth.ts");
+const { createSession, methods, network, newPassword, readSession, tryPassword } =
+  await import("../server/auth.ts");
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -95,20 +96,22 @@ async function signInWithProvider(change: { state?: string; nonce?: string } = {
 
 test("five wrong passwords lock an address, even for the right one", async () => {
   for (let i = 1; i <= 4; i++) {
-    assert.deepEqual(await tryPassword("10.0.0.1", "guess"), {
+    assert.deepEqual(await tryPassword(db, "10.0.0.1", "guess"), {
       ok: false,
       tried: true,
       retryAfter: null,
     });
   }
-  const fifth = await tryPassword("10.0.0.1", "guess");
+  const fifth = await tryPassword(db, "10.0.0.1", "guess");
   assert.ok(!fifth.ok && fifth.retryAfter! > 890);
-  assert.equal((await tryPassword("10.0.0.1", "correct horse")).ok, false);
-  assert.equal((await tryPassword("10.0.0.2", "correct horse")).ok, true);
+  assert.equal((await tryPassword(db, "10.0.0.1", "correct horse")).ok, false);
+  assert.equal((await tryPassword(db, "10.0.0.2", "correct horse")).ok, true);
 });
 
 test("guesses sent at the same moment are counted one by one", async () => {
-  const all = await Promise.all(Array.from({ length: 30 }, () => tryPassword("10.0.0.3", "guess")));
+  const all = await Promise.all(
+    Array.from({ length: 30 }, () => tryPassword(db, "10.0.0.3", "guess")),
+  );
   assert.equal(all.filter((a) => !a.ok && a.retryAfter === null).length, 4);
 });
 
@@ -185,4 +188,24 @@ test("provider: changing who may sign in ends the sessions", async () => {
   assert.equal(await status(), 200);
   config.oidc!.users = ["rui"];
   assert.equal(await status(), 401);
+});
+
+test("a generated password works, is stored only as a hash, and can be replaced", async () => {
+  config.adminPassword = "";
+  assert.equal(methods(db).password, false);
+  assert.equal((await tryPassword(db, "10.0.1.1", "")).ok, false);
+  const first = newPassword(db);
+  assert.match(first, /^([a-z2-9]{5}-){3}[a-z2-9]{5}$/);
+  assert.equal(JSON.stringify(db.prepare("SELECT * FROM settings").all()).includes(first), false);
+  assert.equal((await tryPassword(db, "10.0.1.1", first)).ok, true);
+  const { value } = createSession(db, "password", "admin");
+  assert.equal(readSession(db, value), "admin");
+
+  const second = newPassword(db);
+  assert.equal(readSession(db, value), null, "the old password's sessions end");
+  assert.equal((await tryPassword(db, "10.0.1.1", first)).ok, false);
+  assert.equal((await tryPassword(db, "10.0.1.1", second)).ok, true);
+  config.adminPassword = "from the environment";
+  assert.equal((await tryPassword(db, "10.0.1.1", second)).ok, false);
+  assert.equal((await tryPassword(db, "10.0.1.1", "from the environment")).ok, true);
 });

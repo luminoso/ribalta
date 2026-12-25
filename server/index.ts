@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { logAdmin } from "./audit.ts";
-import { methods } from "./auth.ts";
+import { methods, newPassword } from "./auth.ts";
 import { backUp, backupsPossible, listBackups } from "./backup.ts";
 import { openDataDb } from "./db.ts";
 import { describeEvents } from "./describe.ts";
@@ -12,6 +12,16 @@ import { daily, timerSettings } from "./timers.ts";
 
 const db = openDataDb();
 closeInterruptedRuns(db);
+if (config.passwordLogin && !config.adminPassword && !methods(db).password) {
+  console.log(`
+  ***********************************************************
+    Admin password: ${newPassword(db)}
+
+    Sign in at /admin. This is shown only once.
+    For a new one: docker exec local-events reset-password
+  ***********************************************************
+`);
+}
 
 const RETRY_MS = 3_600_000;
 async function scheduledReading(trigger: "schedule" | "startup"): Promise<void> {
@@ -79,11 +89,11 @@ const server = serve({ fetch: app.fetch, port: config.port }, () => {
       ? `next backup ${backups.next.toISOString()} to ${config.backupDir}`
       : `no backups: they are turned off, or ${config.backupDir} does not exist`,
   );
-  const { password, oidc } = methods();
+  const { password, oidc } = methods(db);
   if (config.oidcProblem) console.error(`sign-in through a provider is off. ${config.oidcProblem}`);
   if (oidc) console.log(`sign-in through ${config.oidc!.name}, redirect URI ${redirectUri()}`);
   if (!password && !oidc) console.warn("no way to sign in is set up, so the admin area is off");
-  if (password && config.adminPassword.length < 12) {
+  if (password && config.adminPassword && config.adminPassword.length < 12) {
     console.warn("ADMIN_PASSWORD is short. Use 12 characters or more");
   }
 });

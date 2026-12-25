@@ -139,8 +139,8 @@ function Settings({ page }: { page: SettingsPage }) {
             </Row>
           </div>
           <p className="max-w-[60ch] text-muted-foreground">
-            Starts {windowText(readings.time, readings.spread)}, Lisbon time. It is a different
-            moment each day.{" "}
+            Starts {windowText(readings.time, readings.spread)}, {page.timeZone} time. It is a
+            different moment each day.{" "}
             {readings.gap > 0
               ? `Between two sources it waits a random time of up to ${readings.gap} seconds.`
               : "Sources are read one straight after the other."}{" "}
@@ -180,8 +180,8 @@ function Settings({ page }: { page: SettingsPage }) {
                 </Row>
               </div>
               <p className="max-w-[60ch] text-muted-foreground">
-                Starts {windowText(backups.time, backups.spread)}, Lisbon time. Older backups than
-                the newest {backups.keep} are deleted.
+                Starts {windowText(backups.time, backups.spread)}, {page.timeZone} time. Older
+                backups than the newest {backups.keep} are deleted.
               </p>
             </>
           )}

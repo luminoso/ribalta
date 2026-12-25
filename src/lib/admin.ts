@@ -26,6 +26,12 @@ export function when(iso: string): string {
   return stamp(iso);
 }
 
+let timeZone = "Europe/Lisbon";
+/** The admin area shows the server's time, which TZ sets. */
+export const setTimeZone = (zone: string) => {
+  timeZone = zone;
+};
+
 export const stamp = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
     weekday: "short",
@@ -33,7 +39,7 @@ export const stamp = (iso: string) =>
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "Europe/Lisbon",
+    timeZone,
   });
 
 export const seconds = (ms: number) =>

@@ -1,36 +1,41 @@
 # Works with `docker compose up -d --build` and with `docker stack deploy`. See the README.
 services:
-  app:
+  local-events:
     image: ${IMAGE:-localhost/local-events:latest}
     build: .
-    init: true
+    container_name: local-events
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
-      PUBLIC_URL: ${PUBLIC_URL:-}
-      OIDC_ISSUER: ${OIDC_ISSUER:-}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      OIDC_ADMIN_USERS: ${OIDC_ADMIN_USERS:-}
-      OIDC_ADMIN_GROUPS: ${OIDC_ADMIN_GROUPS:-}
-      OIDC_NAME: ${OIDC_NAME:-Authelia}
-      DESCRIBE_EVENTS: ${DESCRIBE_EVENTS:-true}
-      WIKI_CONTACT: ${WIKI_CONTACT:-}
-      BYPARR_URL: ${BYPARR_URL:-}
-      TRUST_PROXY: ${TRUST_PROXY:-false}
-      VAPID_SUBJECT: ${VAPID_SUBJECT:-https://github.com}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - UMASK=${UMASK:-022}
+      - TZ=${TZ:-Europe/Lisbon}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - PASSWORD_LOGIN=${PASSWORD_LOGIN:-true}
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      - OIDC_ISSUER=${OIDC_ISSUER:-}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-}
+      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_ADMIN_USERS=${OIDC_ADMIN_USERS:-}
+      - OIDC_ADMIN_GROUPS=${OIDC_ADMIN_GROUPS:-}
+      - OIDC_NAME=${OIDC_NAME:-Authelia}
+      - DESCRIBE_EVENTS=${DESCRIBE_EVENTS:-true}
+      - WIKI_CONTACT=${WIKI_CONTACT:-}
+      - BYPARR_URL=${BYPARR_URL:-}
+      - TRUST_PROXY=${TRUST_PROXY:-false}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-https://github.com}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+    volumes:
+      - ${CONFIG_PATH:-config}:/config
+      # Backups on another disk:
+      # - /path/to/backups:/config/backups
     ports:
       - "${HTTP_PORT:-8080}:8080"
-    volumes:
-      - data:/data
-      - ${BACKUP_PATH:-backups}:/backups
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
-      start_period: 15s
+      start_period: 30s
       retries: 3
     # Read by `docker stack deploy`. SQLite allows one writer, so never run two copies.
     deploy:
@@ -41,5 +46,4 @@ services:
         condition: any
 
 volumes:
-  data:
-  backups:
+  config:

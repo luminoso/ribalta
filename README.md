@@ -11,19 +11,65 @@ One page with every upcoming event around Aveiro, Portugal. Once a day it reads 
 ## Run it
 
 ```bash
-cp .env.example .env    # set ADMIN_PASSWORD, and BYPARR_URL if you have Byparr
+cp .env.example .env    # optional: every setting has a default
 docker compose up -d --build
+docker logs local-events
 ```
 
-Open http://localhost:8080. The first reading starts by itself. It takes about six minutes: it opens every event's own page and copies its poster. Later readings take seconds, apart from a weekly refresh.
+The last command shows the admin password. Open http://localhost:8080, and sign in at http://localhost:8080/admin.
 
-Everything lives in the `data` volume: events, posters, settings and notification keys.
+The first reading starts by itself. It takes about six minutes: it opens every event's own page and copies its poster. Later readings are short, apart from a weekly refresh.
 
-To update, pull the new code and run the same `docker compose` command again. With podman-compose, add `--force-recreate`, or it keeps the old container running.
+To update, pull the new code and run `docker compose up -d --build` again. With podman-compose, add `--force-recreate`, or it keeps the old container running.
+
+### The admin password
+
+If you do not set `ADMIN_PASSWORD`, the first start makes a random password and prints it in the log:
+
+```
+Admin password: xxxxx-xxxxx-xxxxx-xxxxx
+```
+
+It is shown once, and only a hash of it is stored. To find it later in the log:
+
+```bash
+docker logs local-events 2>&1 | grep "Admin password"
+```
+
+The log is gone when the container is recreated. Then make a new password. This works while the site runs, and signs out everyone who used the old one:
+
+```bash
+docker exec local-events reset-password
+```
+
+To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. It then replaces the generated one.
+
+### Container settings
+
+The image is built on [LinuxServer.io](https://www.linuxserver.io)'s Alpine image and follows its conventions. It is not made or supported by them.
+
+| Setting                       | What it does                                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p 8080:8080`                | The site. In `compose.yaml`, `HTTP_PORT` sets the port on the host.                                                                         |
+| `-v <folder>:/config`         | Everything that has to survive: the database, and backups in `/config/backups`. A Docker volume by default, or a folder with `CONFIG_PATH`. |
+| `PUID=1000`, `PGID=1000`      | The user and group that own the files in `/config`. `id <user>` shows yours.                                                                |
+| `TZ=Europe/Lisbon`            | The clock for timers, backup names and the admin area. Event times are always in Lisbon time.                                               |
+| `UMASK=022`                   | Permissions of new files.                                                                                                                   |
+| `FILE__<NAME>=/run/secrets/x` | Reads the setting `<NAME>` from a file, for Docker secrets. For example `FILE__ADMIN_PASSWORD`.                                             |
+
+The other settings are explained in `.env.example`.
+
+The base image also gives you scripts in `/custom-cont-init.d`, services in `/custom-services.d` and `DOCKER_MODS`. [LinuxServer.io's documentation](https://docs.linuxserver.io/general/container-customization/) covers them.
+
+It also runs as another user with `user: 1000:1000`, and with `read_only: true`. Both need a `tmpfs` on `/run`, and read-only needs one on `/tmp` too. `PUID` and `PGID` do nothing then, so `/config` must belong to the right user already. See their pages on [non-root](https://docs.linuxserver.io/misc/non-root/) and [read-only](https://docs.linuxserver.io/misc/read-only/) containers.
+
+With rootless Podman, a folder of your own mounted on `/config` needs `PUID=0` and `PGID=0`: root inside the container is you outside it. A volume needs nothing.
+
+For a shell in the container, run `docker exec -it local-events bash`.
 
 ### Timers
 
-`/admin/settings` sets when the daily reading starts. It begins at a random moment in the minutes after that time, and waits a random while between two sources, so that it neither hits every site at once nor comes at the same moment each day. The default is between 09:00 and 09:45, with pauses of up to two minutes. Times are Lisbon time.
+`/admin/settings` sets when the daily reading starts. It begins at a random moment in the minutes after that time, and waits a random while between two sources, so that it neither hits every site at once nor comes at the same moment each day. The default is between 09:00 and 09:45, with pauses of up to two minutes. Times are in the zone that `TZ` sets.
 
 If the server was off at that time, it reads the sources when it starts again.
 
@@ -37,7 +83,7 @@ A backup is made every night between 04:00 and 04:30, and the newest 5 are kept.
 
 It contains passwords and keys, so keep it private.
 
-Backups go to a Docker volume called `backups`. That does not help when the disk fails, so set `BACKUP_PATH` in `.env` to a folder on another disk or a network share. The container writes as user 1000, which needs write access to it. With rootless Podman, run `podman unshare chown 1000:1000 <folder>` first.
+Backups are in `/config/backups`. That does not help when the disk fails, so mount a folder from another disk or a network share there. `compose.yaml` has a line for it.
 
 To restore, open `/admin/settings` and press Restore next to a backup, or import a file you downloaded. What was there is backed up first. A damaged backup, or one from a newer version, changes nothing.
 
@@ -45,17 +91,15 @@ To move to another server:
 
 1. Download a backup from the old one.
 2. Copy `settings.env` out of the archive and use it as `.env` on the new one. Change `PUBLIC_URL` if the address is different.
-3. Start the new one, sign in, and import the archive.
+3. Start the new one, sign in, and import the archive. The admin password of the new server stays as it is.
 
 If your proxy limits uploads, raise the limit above the size of the archive. For nginx that is `client_max_body_size`.
 
-If the site does not start at all, restore from the command line. The database that was there is kept as `events.db.before-restore` in the data volume.
+If the site does not start at all, restore from the command line. This stops the site, restores, and starts it again. The database that was there is kept as `/config/events.db.before-restore`.
 
 ```bash
-docker compose stop app
-docker compose run --rm app ls /backups
-docker compose run --rm app node server/cli.ts restore /backups/<file>.tar.gz
-docker compose up -d
+docker exec local-events ls /config/backups
+docker exec local-events restore-backup /config/backups/<file>.tar.gz
 ```
 
 ### In a Docker stack
@@ -82,7 +126,7 @@ If the site is open to the internet, limit `/admin` and `/api/admin` to your own
 
 ## Signing in to the admin area
 
-There are two ways in: the password in `ADMIN_PASSWORD`, and an OpenID Connect provider such as Authelia. Use either or both.
+There are two ways in: the password, and an OpenID Connect provider such as Authelia. Use either or both.
 
 Five wrong passwords lock an address for 15 minutes. Each further lock lasts twice as long, up to a day. Passwords are checked one at a time with a second's pause after a wrong one, so guessing from many addresses is no faster. Restarting the server clears the locks. The log has a line for each failure, which fail2ban can read:
 

@@ -143,6 +143,8 @@ export interface SettingsPage {
   nextReading: string | null;
   nextBackup: string | null;
   backupDir: string;
+  /** The zone that all timer settings are in. */
+  timeZone: string;
   /** The backup folder exists. */
   backupsPossible: boolean;
   backups: BackupFile[];

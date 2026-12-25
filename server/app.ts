@@ -24,10 +24,18 @@ import type {
   SourceRow,
 } from "../shared/types.ts";
 import { adminLog, logAdmin } from "./audit.ts";
+import { readSetting, setSetting } from "./db.ts";
 import { backUp, backupsPossible, importBackup, listBackups, readBackup } from "./backup.ts";
-import { createSession, methods, readSession, renewSession, tryPassword } from "./auth.ts";
+import {
+  createSession,
+  methods,
+  PASSWORD_KEY,
+  readSession,
+  renewSession,
+  tryPassword,
+} from "./auth.ts";
 import { describeEvents } from "./describe.ts";
-import { config, lisbonNow } from "./env.ts";
+import { config, lisbonNow, SERVER_TZ } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
 import { finishSignIn, NotAllowed, startSignIn, type Flow } from "./oidc.ts";
 import { isPushService, sendTest, Subscription, vapid } from "./push.ts";
@@ -321,14 +329,15 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     return c.json({
       signedIn: who !== null,
       who,
-      password: methods().password,
+      password: methods(db).password,
       provider: config.oidc?.name ?? null,
+      timeZone: SERVER_TZ,
     });
   });
   app.post("/api/admin/login", async (c) => {
-    if (!methods().password) return c.json({ error: "Signing in with a password is off" }, 403);
+    if (!methods(db).password) return c.json({ error: "Signing in with a password is off" }, 403);
     const { data } = await body(c, z.object({ password: z.string().max(500) }));
-    const attempt = await tryPassword(clientIp(c), data?.password ?? "");
+    const attempt = await tryPassword(db, clientIp(c), data?.password ?? "");
     if (attempt.ok) {
       signIn(c, "password", "admin");
       return c.json({ ok: true });
@@ -717,6 +726,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     nextReading: timers.nextReading()?.toISOString() ?? null,
     nextBackup: timers.nextBackup()?.toISOString() ?? null,
     backupDir: config.backupDir,
+    timeZone: SERVER_TZ,
     backupsPossible: backupsPossible(),
     backups: listBackups(),
   });
@@ -757,9 +767,12 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   const importFrom = (c: AdminContext, archive: Uint8Array, name: string) => {
     if (isRunning()) return c.json({ error: "Wait for the current reading to finish" }, 409);
     try {
+      // The way into this server stays as it is, whatever the backup came from.
+      const password = readSetting(db, PASSWORD_KEY);
       const envDiffers = importBackup(db, archive, () => {
         if (backupsPossible()) backUp(db, timerSettings(db).backups.keep);
       });
+      if (password !== null) setSetting(db, PASSWORD_KEY, password);
       closeInterruptedRuns(db);
       timers.replan();
       void describeEvents(db);

@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { TimerSettings } from "../shared/types.ts";
 import { getSetting, setSetting } from "./db.ts";
-import { TZ } from "./env.ts";
+import { SERVER_TZ } from "./env.ts";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Times look like 09:00");
 const minutes = z.number().int().min(0).max(720);
@@ -27,18 +27,19 @@ export const timerSettings = (db: DatabaseSync): TimerSettings =>
 export const saveTimerSettings = (db: DatabaseSync, next: TimerSettings) =>
   setSetting(db, "timers", JSON.stringify(next));
 
-/** The latest moment at or before `now` when a Lisbon clock showed this time. */
+/** The latest moment at or before `now` when a clock here showed this time. */
 export function latest(time: string, now: Date): Date {
   const [h, m] = time.split(":");
-  const cron = new Cron(`0 ${Number(m)} ${Number(h)} * * *`, { timezone: TZ, paused: true });
+  const cron = new Cron(`0 ${Number(m)} ${Number(h)} * * *`, { timezone: SERVER_TZ, paused: true });
   // One second later, so that the exact moment counts as reached.
   return cron.previousRuns(1, new Date(now.getTime() + 1000))[0]!;
 }
 function following(time: string, now: Date): Date {
   const [h, m] = time.split(":");
-  return new Cron(`0 ${Number(m)} ${Number(h)} * * *`, { timezone: TZ, paused: true }).nextRun(
-    now,
-  )!;
+  return new Cron(`0 ${Number(m)} ${Number(h)} * * *`, {
+    timezone: SERVER_TZ,
+    paused: true,
+  }).nextRun(now)!;
 }
 
 /**

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupFile } from "../shared/types.ts";
 import { openDb, SCHEMA_VERSION } from "./db.ts";
-import { config, ENV_NAMES, lisbonNow, TZ } from "./env.ts";
+import { config, ENV_NAMES, SERVER_TZ } from "./env.ts";
 import { pack, unpack } from "./tar.ts";
 
 /** Only files with exactly this name are ever read by name or deleted. */
@@ -98,8 +98,11 @@ export function backUp(db: DatabaseSync, keep: number): BackupFile {
   if (!backupsPossible()) throw new Error(`There is no folder ${config.backupDir}`);
   const now = new Date();
   // Down to the millisecond, so that two backups never share a name.
-  const time = now.toLocaleTimeString("sv-SE", { timeZone: TZ }).replaceAll(":", "");
-  const stamp = `${lisbonNow(now).slice(0, 10)}-${time}${String(now.getMilliseconds()).padStart(3, "0")}`;
+  const [day, time] = now.toLocaleString("sv-SE", { timeZone: SERVER_TZ }).split(" ") as [
+    string,
+    string,
+  ];
+  const stamp = `${day}-${time.replaceAll(":", "")}${String(now.getMilliseconds()).padStart(3, "0")}`;
   const name = `local-events-${stamp}.tar.gz`;
   const path = join(config.backupDir, name);
   const copy = `${path}.db`;

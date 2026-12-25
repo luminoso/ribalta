@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const env = process.env;
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -61,7 +62,7 @@ export const config = {
   oidc,
   oidcProblem,
   byparrUrl: (env.BYPARR_URL ?? "").replace(/\/+$/, ""),
-  backupDir: env.BACKUP_DIR ?? "./backups",
+  backupDir: env.BACKUP_DIR ?? join(env.DATA_DIR ?? "./data", "backups"),
   scrapeOnStart: env.SCRAPE_ON_START !== "false",
   /** Set to true only behind a reverse proxy that sets X-Forwarded-For itself. */
   trustProxy: env.TRUST_PROXY === "true",
@@ -96,7 +97,18 @@ export const ENV_NAMES = [
   "OPENROUTER_API_KEY",
 ];
 
+/** Where the venues are. Event times and "today" are always in this zone. */
 export const TZ = "Europe/Lisbon";
+
+/** The clock of whoever runs the server: timers, backups and times in the admin area. */
+export const SERVER_TZ = (() => {
+  try {
+    return new Intl.DateTimeFormat("en", { timeZone: env.TZ || TZ }).resolvedOptions().timeZone;
+  } catch {
+    console.error(`TZ "${env.TZ}" is not a time zone, so ${TZ} is used`);
+    return TZ;
+  }
+})();
 
 /** Current Lisbon wall time as "YYYY-MM-DDTHH:mm". */
 export function lisbonNow(at = new Date()): string {

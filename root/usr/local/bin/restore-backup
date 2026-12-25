@@ -1,0 +1,17 @@
+#!/usr/bin/with-contenv bash
+# Restores a backup while the site is stopped, for when it does not start by itself.
+if [[ ! -f ${1:-} ]]; then
+    echo "usage: restore-backup /config/backups/<file>.tar.gz"
+    ls /config/backups
+    exit 1
+fi
+cd /app || exit 1
+s6-svc -wD -d /run/service/svc-local-events
+if [[ -z ${LSIO_NON_ROOT_USER} ]]; then
+    s6-setuidgid abc node server/cli.ts restore "$1"
+else
+    node server/cli.ts restore "$1"
+fi
+result=$?
+s6-svc -u /run/service/svc-local-events
+exit "${result}"

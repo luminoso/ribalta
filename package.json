@@ -1,6 +1,6 @@
 {
   "name": "local-events",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Daily aggregator of local events, with a public page and an admin area.",
   "private": true,
   "type": "module",

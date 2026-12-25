@@ -168,6 +168,7 @@ export function openDb(path: string): DatabaseSync {
 
 export function openDataDb(): DatabaseSync {
   mkdirSync(config.dataDir, { recursive: true });
+  mkdirSync(config.backupDir, { recursive: true });
   return openDb(join(config.dataDir, "events.db"));
 }
 
@@ -175,10 +176,15 @@ export function setSetting(db: DatabaseSync, key: string, value: string): void {
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value);
 }
 
-export function getSetting(db: DatabaseSync, key: string, create: () => string): string {
+export function readSetting(db: DatabaseSync, key: string): string | null {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as
     { value: string } | undefined;
-  if (row) return row.value;
+  return row?.value ?? null;
+}
+
+export function getSetting(db: DatabaseSync, key: string, create: () => string): string {
+  const saved = readSetting(db, key);
+  if (saved !== null) return saved;
   const value = create();
   db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(key, value);
   return value;

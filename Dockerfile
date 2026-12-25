@@ -5,16 +5,21 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
 RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
-FROM docker.io/library/node:26-alpine
-WORKDIR /app
-ENV NODE_ENV=production DATA_DIR=/data BACKUP_DIR=/backups NODE_COMPILE_CACHE=/tmp/node-cache
-COPY --from=build /app/package.json ./
-COPY --from=build /app/node_modules node_modules
-COPY --from=build /app/server server
-COPY --from=build /app/shared shared
-COPY --from=build /app/dist dist
-RUN mkdir /data /backups && chown node:node /data /backups
-USER node
-VOLUME ["/data", "/backups"]
+# Brings PUID, PGID, UMASK, TZ, FILE__ secrets, custom scripts and Docker mods.
+FROM ghcr.io/linuxserver/baseimage-alpine:3.25
+LABEL org.opencontainers.image.title="local-events" \
+      org.opencontainers.image.description="Upcoming events around Aveiro on one page" \
+      org.opencontainers.image.licenses="MIT"
+# Without icu-data-full, Node knows English only and every date is written wrong. The check makes
+# that, or a Node that cannot run TypeScript, fail here and not at start.
+RUN apk add --no-cache icu-data-full nodejs && \
+    node -e 'process.exit(process.features.typescript && new Date(0).toLocaleDateString("sv-SE") === "1970-01-01" ? 0 : 1)'
+ENV NODE_ENV=production NODE_NO_WARNINGS=1 NODE_COMPILE_CACHE=/tmp/node-cache DATA_DIR=/config
+COPY --from=build /app/package.json /app/
+COPY --from=build /app/node_modules /app/node_modules
+COPY --from=build /app/server /app/server
+COPY --from=build /app/shared /app/shared
+COPY --from=build /app/dist /app/dist
+COPY root/ /
 EXPOSE 8080
-CMD ["node", "server/index.ts"]
+VOLUME /config

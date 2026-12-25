@@ -1,7 +1,14 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { config } from "./env.ts";
-import { getSetting } from "./db.ts";
+import { getSetting, readSetting, setSetting } from "./db.ts";
 
 type Method = "password" | "oidc";
 
@@ -11,8 +18,33 @@ const SESSION_MS: Record<Method, number> = { password: 30 * 86_400_000, oidc: 86
 const sha = (s: string) => createHash("sha256").update(s).digest();
 const same = (a: string, b: string) => timingSafeEqual(sha(a), sha(b));
 
-export const methods = () => ({
-  password: config.passwordLogin && config.adminPassword !== "",
+// ---- The password ----
+
+/** Where the generated password is kept, as a salted hash. ADMIN_PASSWORD wins over it. */
+export const PASSWORD_KEY = "admin_password";
+const scrypt = (password: string, salt: string) => scryptSync(password, salt, 32).toString("hex");
+
+/** No characters that look alike, because people type this from a terminal. */
+const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+
+/** Makes a new password, keeps only its hash, and returns it so it can be shown once. */
+export function newPassword(db: DatabaseSync): string {
+  const group = () => Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
+  const password = Array.from({ length: 4 }, group).join("-");
+  const salt = randomBytes(16).toString("hex");
+  setSetting(db, PASSWORD_KEY, `${salt}.${scrypt(password, salt)}`);
+  return password;
+}
+
+function isPassword(db: DatabaseSync, password: string): boolean {
+  if (config.adminPassword) return same(password, config.adminPassword);
+  const [salt, hash] = readSetting(db, PASSWORD_KEY)?.split(".") ?? [];
+  return salt !== undefined && hash !== undefined && same(scrypt(password, salt), hash);
+}
+
+export const methods = (db: DatabaseSync) => ({
+  password:
+    config.passwordLogin && (config.adminPassword !== "" || readSetting(db, PASSWORD_KEY) !== null),
   oidc: config.oidc !== null,
 });
 
@@ -24,7 +56,7 @@ function sign(db: DatabaseSync, method: Method, payload: string): string {
   const secret = getSetting(db, "session_secret", () => randomBytes(32).toString("hex"));
   const depends =
     method === "password"
-      ? config.adminPassword
+      ? config.adminPassword || readSetting(db, PASSWORD_KEY)
       : JSON.stringify([
           config.oidc?.issuer,
           config.oidc?.clientId,
@@ -59,7 +91,7 @@ export function readSession(db: DatabaseSync, value: string | undefined): string
   }
   const { method, who, until } = session;
   if (method !== "password" && method !== "oidc") return null;
-  if (!methods()[method] || !same(mac, sign(db, method, payload))) return null;
+  if (!methods(db)[method] || !same(mac, sign(db, method, payload))) return null;
   return typeof until === "number" && until > Date.now() ? String(who) : null;
 }
 
@@ -104,7 +136,11 @@ export type Attempt = { ok: true } | { ok: false; tried: boolean; retryAfter: nu
  * twice as long, up to a day. Attempts are taken one at a time with a pause after a wrong one, so
  * many addresses together are no faster than one.
  */
-export async function tryPassword(ip: string, password: string): Promise<Attempt> {
+export async function tryPassword(
+  db: DatabaseSync,
+  ip: string,
+  password: string,
+): Promise<Attempt> {
   const key = network(ip);
   const locked = () => {
     const left = (records.get(key)?.lockedUntil ?? 0) - Date.now();
@@ -118,7 +154,7 @@ export async function tryPassword(ip: string, password: string): Promise<Attempt
   const turn = line.then(async (): Promise<Attempt> => {
     const left = locked();
     if (left) return { ok: false, tried: false, retryAfter: left };
-    if (methods().password && same(password, config.adminPassword)) {
+    if (methods(db).password && isPassword(db, password)) {
       records.delete(key);
       return { ok: true };
     }

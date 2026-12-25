@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { setTimeZone } from "@/lib/admin";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,7 @@ interface Session {
   signedIn: boolean;
   who: string | null;
   password: boolean;
+  timeZone: string;
   /** Name of the sign-in provider, such as Authelia. */
   provider: string | null;
 }
@@ -45,6 +47,7 @@ function AdminLayout() {
   }, []);
 
   if (session.isPending) return null;
+  if (session.data) setTimeZone(session.data.timeZone);
   if (!session.data?.signedIn) return <SignIn session={session.data} />;
   return (
     <>
@@ -149,8 +152,8 @@ function SignIn({ session }: { session: Session | undefined }) {
       )}
       {session && !session.password && !provider && (
         <p className="mt-2 text-muted-foreground">
-          The admin area is off. Set <code>ADMIN_PASSWORD</code>, or the <code>OIDC</code> settings,
-          in the server's environment and restart it.
+          The admin area is off: <code>PASSWORD_LOGIN</code> is <code>false</code> and no other way
+          to sign in is set up. The README explains both.
         </p>
       )}
       {!session && (

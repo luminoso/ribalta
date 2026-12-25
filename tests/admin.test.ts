@@ -17,7 +17,7 @@ delete process.env.OPENROUTER_API_KEY;
 const { config } = await import("../server/env.ts");
 const { openDb } = await import("../server/db.ts");
 const { browserLang, createApp } = await import("../server/app.ts");
-const { createSession } = await import("../server/auth.ts");
+const { createSession, newPassword } = await import("../server/auth.ts");
 const { aiConfig } = await import("../server/scrape/ai.ts");
 const { skeleton } = await import("../server/scrape/generate.ts");
 const { logAdmin, adminLog } = await import("../server/audit.ts");
@@ -330,4 +330,11 @@ test("backups can be downloaded and imported, by the admin only", async () => {
     "still signed in, and the sources are back",
   );
   assert.match((await log())[0]!.what, /Imported the backup/);
+
+  // The other server used ADMIN_PASSWORD, this one a generated password, which must still work.
+  config.adminPassword = "";
+  const own = newPassword(db);
+  cookie = `admin_session=${createSession(db, "password", "admin").value}`;
+  assert.equal((await upload(cookie)).status, 200);
+  assert.equal((await call("/login", "POST", { password: own }, false)).status, 200);
 });

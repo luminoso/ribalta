@@ -2,6 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- The image follows LinuxServer.io's conventions: `PUID`, `PGID`, `TZ`, `UMASK`, `FILE__` secrets, custom scripts and Docker mods.
+- Without `ADMIN_PASSWORD`, the first start makes a password and prints it in the log. `reset-password` makes a new one.
+- `restore-backup`, a command for when the site does not start.
+
+### Changed
+
+- All data is in `/config`, with backups in `/config/backups`. It was `/data` and `/backups`. To keep your data, copy the old `data` volume to the new `config` volume before the first start.
+- The container and its service are called `local-events`.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
