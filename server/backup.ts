@@ -11,10 +11,10 @@ import {
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupFile } from "../shared/types.ts";
-import { config, ENV_NAMES, lisbonNow } from "./env.ts";
+import { config, ENV_NAMES, lisbonNow, TZ } from "./env.ts";
 
 /** Only files with exactly this name are ever deleted. */
-const NAME = /^local-events-\d{4}-\d{2}-\d{2}-\d{6}\.db$/;
+const NAME = /^local-events-\d{4}-\d{2}-\d{2}-\d{6}(\d{3})?\.db$/;
 
 export const backupsPossible = () => existsSync(config.backupDir);
 
@@ -56,7 +56,10 @@ const envFile = () =>
  */
 export function backUp(db: DatabaseSync, keep: number): BackupFile {
   if (!backupsPossible()) throw new Error(`There is no folder ${config.backupDir}`);
-  const stamp = `${lisbonNow().slice(0, 10)}-${new Date().toLocaleTimeString("sv-SE", { timeZone: "Europe/Lisbon" }).replaceAll(":", "")}`;
+  const now = new Date();
+  // Down to the millisecond, so that two backups never share a name.
+  const time = now.toLocaleTimeString("sv-SE", { timeZone: TZ }).replaceAll(":", "");
+  const stamp = `${lisbonNow(now).slice(0, 10)}-${time}${String(now.getMilliseconds()).padStart(3, "0")}`;
   const path = join(config.backupDir, `local-events-${stamp}.db`);
   const part = `${path}.part`;
   try {
@@ -84,10 +87,16 @@ export function restore(file: string, dataDir: string): string | null {
   const live = join(dataDir, "events.db");
   let kept: string | null = null;
   if (existsSync(live)) {
-    // Folds the write-ahead log into the file, so that the file alone is complete.
     const db = new DatabaseSync(live);
-    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    db.close();
+    try {
+      // Folds the write-ahead log into the file, so that the file alone is complete. SQLite
+      // refuses this while another program has the database open.
+      db.exec("PRAGMA journal_mode = DELETE");
+    } catch {
+      throw new Error("The database is in use. Stop the server first");
+    } finally {
+      db.close();
+    }
     kept = `${live}.before-restore`;
     renameSync(live, kept);
   }

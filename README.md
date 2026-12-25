@@ -31,7 +31,7 @@ If the server was off at that time, it reads the sources when it starts again.
 
 A backup is made every night between 04:00 and 04:30, and the newest 14 are kept. Change that, or make one now, in `/admin/settings`. Each backup is two files:
 
-- `local-events-<date>.db` is the whole database: events, posters, sources, rules, settings and logs.
+- `local-events-<date>.db` is the whole database, with posters, settings and logs.
 - `local-events-<date>.db.env` holds the settings the container got from `.env`.
 
 Both contain passwords and keys, so keep them private.

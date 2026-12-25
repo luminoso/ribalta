@@ -23,10 +23,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Five wrong passwords lock an address, down from ten, and each further lock lasts twice as long. An IPv6 network counts as one address.
 - Everyone has to sign in to the admin area again after this update.
 
-### Fixed
-
-- AI models that do not accept a temperature setting were refused by OpenRouter.
-
 ## [0.2.1] - 2026-12-25
 
 ### Fixed

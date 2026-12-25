@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { backUp, listBackups, restore } from "../server/backup.ts";
 import { openDb } from "../server/db.ts";
 import { config } from "../server/env.ts";
-import { latest, plan, TimerInput } from "../server/timers.ts";
+import { daily, latest, plan, TimerInput } from "../server/timers.ts";
 
 const at = (s: string) => new Date(s);
 const setting = { time: "09:00", spread: 60 };
@@ -103,10 +103,13 @@ test("a backup can be restored, is private, and old ones go", async () => {
   assert.equal(name(kept!), "After", "the replaced database is complete");
 
   const again = openDb(join(data, "events.db"));
+  assert.throws(() => restore(path, data), /in use/);
+  const names = new Set<string>();
   for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 1050));
-    backUp(again, 2);
+    await new Promise((r) => setTimeout(r, 5));
+    names.add(backUp(again, 2).name);
   }
+  assert.equal(names.size, 3, "backups in the same second do not replace each other");
   assert.equal(listBackups().length, 2);
   assert.equal(existsSync(path) || existsSync(`${path}.env`), false);
   assert.ok(existsSync(join(config.backupDir, "holiday.db")), "other files are left alone");
@@ -117,4 +120,20 @@ test("a backup can be restored, is private, and old ones go", async () => {
   chmodSync(config.backupDir, 0o500);
   assert.throws(() => backUp(again, 2));
   chmodSync(config.backupDir, 0o700);
+});
+
+test("saving other settings does not move a run that is still due today", () => {
+  let settings = { time: "09:00", spread: 60 };
+  const timer = daily(
+    () => settings,
+    () => true,
+    () => {},
+  );
+  const due = timer.next;
+  timer.replan();
+  assert.equal(timer.next, due);
+  settings = { time: "10:00", spread: 0 };
+  timer.replan();
+  assert.notEqual(timer.next, due);
+  timer.stop();
 });

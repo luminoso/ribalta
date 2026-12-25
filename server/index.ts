@@ -35,7 +35,10 @@ const readSince = (since: Date) =>
     .get(since.toISOString()) !== undefined;
 const isNew = db.prepare("SELECT 1 FROM runs").get() === undefined;
 const readings = daily(
-  () => timerSettings(db).readings,
+  () => {
+    const { time, spread } = timerSettings(db).readings;
+    return { time, spread };
+  },
   (since) => isNew || !config.scrapeOnStart || readSince(since),
   () => void scheduledReading("schedule"),
 );
@@ -43,7 +46,7 @@ const readings = daily(
 const backups = daily(
   () => {
     const { backups: b } = timerSettings(db);
-    return b.enabled && backupsPossible() ? b : null;
+    return b.enabled && backupsPossible() ? { time: b.time, spread: b.spread } : null;
   },
   (since) => listBackups().some((b) => new Date(b.at) >= since),
   () => {

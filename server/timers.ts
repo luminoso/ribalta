@@ -69,27 +69,37 @@ export interface Timer {
   stop: () => void;
 }
 
+interface Window {
+  time: string;
+  spread: number;
+}
+
 /** Looks at the clock instead of sleeping until then, so a computer that was suspended catches up. */
 export function daily(
-  when: () => { time: string; spread: number } | null,
+  when: () => Window | null,
   doneSince: (since: Date) => boolean,
   run: () => void,
 ): Timer {
+  let used = JSON.stringify(when());
   const planned = (done: (since: Date) => boolean) => {
     const settings = when();
     return settings && plan(settings, new Date(), done);
   };
   const timer: Timer = {
     next: planned(doneSince),
-    // A new time counts from the next day it comes round. Saving a setting should start nothing.
+    // A new time counts from the next day it comes round. Saving a setting should start nothing,
+    // and one that leaves this timer's time alone must not move today's run.
     replan: () => {
+      const settings = JSON.stringify(when());
+      if (settings === used) return;
+      used = settings;
       timer.next = planned(() => true);
     },
     stop: () => clearInterval(tick),
   };
   const tick = setInterval(() => {
     if (!timer.next || timer.next > new Date()) return;
-    timer.replan();
+    timer.next = planned(() => true);
     run();
   }, 5_000);
   return timer;
