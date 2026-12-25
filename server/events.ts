@@ -26,6 +26,7 @@ export function toEvent(row: Record<string, unknown>): EventItem {
     status: row.status as EventItem["status"],
     sessions: JSON.parse(row.sessions as string),
     newSince: row.announced_at as string | null,
+    firstSeen: row.first_seen as string,
     sources: row.sources ? (row.sources as string).split(",") : [],
   };
 }

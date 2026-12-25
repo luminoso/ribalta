@@ -24,7 +24,11 @@ const bol = (city: string): RecipeInput => ({
     { field: "category", regex: "cinema|desporto" },
     { field: "title", regex: NOT_EVENTS },
   ],
-  detail: { description: { sel: '.info-restante h3:contains("Sinopse")', until: "h3" } },
+  detail: {
+    description: { sel: '.info-restante h3:contains("Sinopse")', until: "h3" },
+    // The listing's poster is 185 pixels wide, this one 740.
+    image: { sel: 'meta[property="og:image"]', attr: "content" },
+  },
 });
 
 export const DEFAULT_SOURCES: { id: string; name: string; url: string; recipe: RecipeInput }[] = [

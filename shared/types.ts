@@ -52,6 +52,8 @@ export interface EventItem {
   sessions: Session[];
   /** The day it was announced as new. Null for events that were there when tracking began. */
   newSince: string | null;
+  /** The day it was first found. */
+  firstSeen: string;
   sources: string[];
 }
 
@@ -118,6 +120,33 @@ export type RulesJob =
   | { state: "working"; step: string }
   | { state: "done"; result: GeneratedRules }
   | { state: "failed"; error: string };
+
+export interface TimerSettings {
+  /** Starts at a random moment in the `spread` minutes after `time`, Lisbon time. */
+  readings: {
+    time: string;
+    spread: number;
+    /** Longest pause between two sources, in seconds. */
+    gap: number;
+  };
+  backups: { enabled: boolean; time: string; spread: number; keep: number };
+}
+
+export interface BackupFile {
+  name: string;
+  size: number;
+  at: string;
+}
+
+export interface SettingsPage {
+  timers: TimerSettings;
+  nextReading: string | null;
+  nextBackup: string | null;
+  backupDir: string;
+  /** The backup folder exists. */
+  backupsPossible: boolean;
+  backups: BackupFile[];
+}
 
 export interface AdminAction {
   id: number;

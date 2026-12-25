@@ -26,6 +26,7 @@ const PEOPLE: Record<string, [id: string, what: string, wikis: number][]> = {
     ["Q8", "1996 film directed by Alan Parker", 30],
     ["Q9", "1978 stage musical", 15],
   ],
+  "Clube dos Poetas Mortos": [["Q10", "1989 film directed by Peter Weir", 60]],
   Picas: [["Q6", "family name", 3]],
   "Banda Obscura": [["Q7", "Portuguese band", 0]],
 };
@@ -151,6 +152,8 @@ test("names come from the title, the subtitle and the film's director", () => {
     namesIn({ title, subtitle, summary });
   assert.ok(of("O Céu Pode Esperar | Luana do Bem").includes("Luana do Bem"));
   assert.ok(of("Filarmonia com Carlão").includes("Carlão"));
+  assert.ok(of("Nilton a solo").includes("Nilton"));
+  assert.ok(of("Capitão Fausto Têm Os Dias Contados: 10 Anos").includes("Capitão Fausto"));
   assert.deepEqual(of("Andy Sheppard Trio", "Quartas em Contratempo"), [
     "Andy Sheppard Trio",
     "Andy Sheppard",
@@ -192,6 +195,12 @@ test("on stage, the musical is preferred to its film", async () => {
   add("Evita", "theatre");
   await describeEvents(db);
   assert.equal(only().known[0]!.what.en, "1978 stage musical");
+});
+
+test("a play counts as famous when it is known only as a film", async () => {
+  add("Clube dos Poetas Mortos", "theatre");
+  await describeEvents(db);
+  assert.equal(only().known[0]!.level, 3);
 });
 
 test("family names and people without a Wikipedia page are not famous", async () => {

@@ -11,3 +11,4 @@ examples/
 !.impeccable/design.json
 !.impeccable/config.json
 test-results/
+backups/

@@ -2,7 +2,7 @@ import type { EventItem } from "@shared/types";
 import { ExternalLink } from "lucide-react";
 import { isNew } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
-import { NewLabel, Poster, SoldOutLabel } from "./event-bits";
+import { NewLabel, SoldOutLabel, ZoomPoster } from "./event-bits";
 import { buttonVariants } from "./ui/button";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
 
@@ -30,13 +30,7 @@ export function EventSheet({
         {e ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-6">
-              {e.image && (
-                <Poster
-                  key={e.id}
-                  event={e}
-                  className="mb-4 h-auto max-h-72 w-auto max-w-[80%] rounded-sm object-contain"
-                />
-              )}
+              {e.image && <ZoomPoster key={e.id} event={e} />}
               <SheetTitle className="text-2xl leading-tight font-bold text-balance">
                 {e.title}
               </SheetTitle>

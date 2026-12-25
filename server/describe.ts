@@ -7,6 +7,8 @@ import { aiConfig, askModel } from "./scrape/ai.ts";
 import { fold, lookUp, Throttled } from "./wiki.ts";
 
 const MAX_NAMES = 4;
+/** Raise this when namesIn finds more, so that every event is looked at again. */
+const NAMES_VERSION = 2;
 
 export interface About {
   /** Written by the AI. Null means the venue's own words are used. */
@@ -39,6 +41,7 @@ const PROMPT = `You help people decide whether an event is worth going to. You g
 /** Starts of titles that never lead to a person, so Wikipedia is not asked about them. */
 const NOT_A_NAME =
   /^(concerto|festival|workshop|masterclass|curso|tour|noite|ciclo|bienal|novas|quartas|quintas|tubo|os filmes|uma?|\d)/;
+const ALONE = /\s+(a solo|ao vivo|em concerto|solo|live)$/i;
 const ENSEMBLE = /\s+(trio|duo|quarteto|quinteto|sexteto|quartet|quintet|ensemble|band)$/i;
 
 /** Without AI, the names are the parts of the title and subtitle, plus "com X" and "Um filme de X". */
@@ -52,11 +55,15 @@ export function namesIn(e: Pick<Row, "title" | "subtitle" | "summary">): string[
     return all.flatMap((n) => [
       n,
       ...(ENSEMBLE.test(n) ? [n.replace(ENSEMBLE, "")] : []),
+      ...(ALONE.test(n) ? [n.replace(ALONE, "")] : []),
       ...(/\se\s/.test(n) ? n.split(/\s+e\s+/) : []),
     ]);
   });
   const director = /^(?:\[.*?\]\s*)?Um filme de\s+(.+?)\.?$/i.exec(e.summary ?? "")?.[1];
   if (director) names.unshift(director);
+  // "Capitão Fausto Têm Os Dias Contados": a long title often starts with who it is.
+  const start = /^(\p{Lu}[\p{L}'’-]+ \p{Lu}[\p{L}'’-]+) \S+ \S+/u.exec(e.title)?.[1];
+  if (start) names.push(start);
   const seen = new Set<string>();
   return names
     .map((n) => n.replace(/^(coreografia|composição|companhia|grupo)\s+(?=\p{Lu})/iu, "").trim())
@@ -130,6 +137,7 @@ async function work(db: DatabaseSync, only: number[] | undefined): Promise<numbe
     const hash = createHash("sha256")
       .update(
         JSON.stringify([
+          NAMES_VERSION,
           row.title,
           row.subtitle,
           row.category,

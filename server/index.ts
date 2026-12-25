@@ -1,31 +1,81 @@
 import { serve } from "@hono/node-server";
-import { Cron } from "croner";
 import { createApp } from "./app.ts";
+import { logAdmin } from "./audit.ts";
 import { methods } from "./auth.ts";
+import { backUp, backupsPossible, listBackups } from "./backup.ts";
 import { openDataDb } from "./db.ts";
 import { describeEvents } from "./describe.ts";
-import { config, TZ } from "./env.ts";
+import { config } from "./env.ts";
 import { redirectUri } from "./oidc.ts";
 import { closeInterruptedRuns, startRun } from "./scrape/run.ts";
+import { daily, timerSettings } from "./timers.ts";
 
 const db = openDataDb();
 closeInterruptedRuns(db);
 
 const RETRY_MS = 3_600_000;
-const job = new Cron(config.schedule, { timezone: TZ }, async () => {
-  const run = startRun(db, "schedule");
-  if (!run) return console.warn("scheduled run skipped: another run is in progress");
+async function scheduledReading(trigger: "schedule" | "startup"): Promise<void> {
+  const run = startRun(db, trigger);
+  if (!run) return console.warn("reading skipped: another one is in progress");
   await run.done;
   const { status } = db.prepare("SELECT status FROM runs WHERE id = ?").get(run.runId) as {
     status: string;
   };
   // Every source failing at once usually means our own connection was down.
-  if (status === "failed") setTimeout(() => startRun(db, "schedule"), RETRY_MS);
-});
+  if (status === "failed" && trigger === "schedule") {
+    setTimeout(() => startRun(db, "schedule"), RETRY_MS);
+  }
+}
 
-const server = serve({ fetch: createApp(db, () => job.nextRun()).fetch, port: config.port }, () => {
+const readSince = (since: Date) =>
+  db
+    .prepare(
+      `SELECT 1 FROM runs WHERE only_source IS NULL AND status IN ('ok', 'partial') AND started_at >= ?`,
+    )
+    .get(since.toISOString()) !== undefined;
+const isNew = db.prepare("SELECT 1 FROM runs").get() === undefined;
+const readings = daily(
+  () => timerSettings(db).readings,
+  (since) => isNew || !config.scrapeOnStart || readSince(since),
+  () => void scheduledReading("schedule"),
+);
+
+const backups = daily(
+  () => {
+    const { backups: b } = timerSettings(db);
+    return b.enabled && backupsPossible() ? b : null;
+  },
+  (since) => listBackups().some((b) => new Date(b.at) >= since),
+  () => {
+    try {
+      const { name } = backUp(db, timerSettings(db).backups.keep);
+      console.log(`backup written: ${name}`);
+    } catch (e) {
+      const why = (e as Error).message;
+      console.error(`backup failed: ${why}`);
+      logAdmin(db, { who: "Timer", ip: "local", kind: "refused", what: `Backup failed: ${why}` });
+    }
+  },
+);
+
+const app = createApp(db, {
+  nextReading: () => readings.next,
+  nextBackup: () => backups.next,
+  replan: () => {
+    readings.replan();
+    backups.replan();
+  },
+});
+const server = serve({ fetch: app.fetch, port: config.port }, () => {
   console.log(`local-events ${config.version} on port ${config.port}`);
-  console.log(`next run ${job.nextRun()?.toISOString()}, Byparr ${config.byparrUrl || "not set"}`);
+  console.log(
+    `next reading ${readings.next?.toISOString()}, Byparr ${config.byparrUrl || "not set"}`,
+  );
+  console.log(
+    backups.next
+      ? `next backup ${backups.next.toISOString()} to ${config.backupDir}`
+      : `no backups: they are turned off, or ${config.backupDir} does not exist`,
+  );
   const { password, oidc } = methods();
   if (config.oidcProblem) console.error(`sign-in through a provider is off. ${config.oidcProblem}`);
   if (oidc) console.log(`sign-in through ${config.oidc!.name}, redirect URI ${redirectUri()}`);
@@ -35,19 +85,14 @@ const server = serve({ fetch: createApp(db, () => job.nextRun()).fetch, port: co
   }
 });
 
-// If the server was off at the scheduled time, catch up now.
-const [previous] = job.previousRuns(1);
-const caughtUp = db
-  .prepare(
-    `SELECT 1 FROM runs WHERE only_source IS NULL AND status IN ('ok', 'partial') AND started_at >= ?`,
-  )
-  .get((previous ?? new Date(0)).toISOString());
-if (config.scrapeOnStart && !caughtUp) startRun(db, "startup");
+// A new installation has nothing to show yet, so it does not wait for the timer.
+if (isNew && config.scrapeOnStart) void scheduledReading("startup");
 else void describeEvents(db);
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
-    job.stop();
+    readings.stop();
+    backups.stop();
     server.close();
     db.close();
     process.exit(0);

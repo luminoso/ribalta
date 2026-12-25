@@ -61,7 +61,7 @@ export const config = {
   oidc,
   oidcProblem,
   byparrUrl: (env.BYPARR_URL ?? "").replace(/\/+$/, ""),
-  schedule: env.SCHEDULE ?? "0 9 * * *",
+  backupDir: env.BACKUP_DIR ?? "./backups",
   scrapeOnStart: env.SCRAPE_ON_START !== "false",
   /** Set to true only behind a reverse proxy that sets X-Forwarded-For itself. */
   trustProxy: env.TRUST_PROXY === "true",
@@ -76,6 +76,25 @@ export const config = {
   wikiPauseMs: env.WIKI_CONTACT ? 500 : 6500,
   vapidSubject: env.VAPID_SUBJECT ?? "https://github.com",
 };
+
+/** Everything an admin sets in .env, for the copy that goes with each backup. */
+export const ENV_NAMES = [
+  "ADMIN_PASSWORD",
+  "PASSWORD_LOGIN",
+  "PUBLIC_URL",
+  "OIDC_ISSUER",
+  "OIDC_CLIENT_ID",
+  "OIDC_CLIENT_SECRET",
+  "OIDC_ADMIN_USERS",
+  "OIDC_ADMIN_GROUPS",
+  "OIDC_NAME",
+  "DESCRIBE_EVENTS",
+  "WIKI_CONTACT",
+  "BYPARR_URL",
+  "TRUST_PROXY",
+  "VAPID_SUBJECT",
+  "OPENROUTER_API_KEY",
+];
 
 export const TZ = "Europe/Lisbon";
 

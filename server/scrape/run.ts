@@ -9,6 +9,7 @@ import type {
 } from "../../shared/types.ts";
 import { config, lisbonNow } from "../env.ts";
 import { describeEvents } from "../describe.ts";
+import { timerSettings } from "../timers.ts";
 import { MAX_MISSES, toEvent, upcomingEvents } from "../events.ts";
 import { notifyNew } from "../push.ts";
 import { parseWithAi } from "./ai.ts";
@@ -53,9 +54,12 @@ interface EventRecord {
   detail_at: string | null;
   last_date: string;
   announced_at: string | null;
+  image: string | null;
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Between half and one and a half times as long, so requests do not tick like a clock. */
+const roughly = (ms: number) => ms * (0.5 + Math.random());
 
 /**
  * The event's own page has times and rooms, so it wins. The exception is a listing that shows a
@@ -188,14 +192,23 @@ async function runSource(
       const over = item.sessions.length > 0 && lastDate(item.sessions) < today;
       if (over && !known) continue;
       if (recipe.detail && source.parser === "rules" && !over && (stale || relisted)) {
-        await pause(PAUSE_MS);
+        await pause(roughly(PAUSE_MS));
         try {
-          detail = parseDetail((await fetchPage(item.url!, source.fetch_mode)).html, recipe, today);
+          detail = parseDetail(
+            (await fetchPage(item.url!, source.fetch_mode)).html,
+            recipe,
+            today,
+            item.url!,
+          );
         } catch (e) {
           result.warnings.push(`No details for "${item.title}": ${(e as Error).message}`);
         }
       }
 
+      // The event's own page often has a larger poster. It stays until that page is read again.
+      const image =
+        (recipe.detail?.image && source.parser === "rules" && (detail?.image ?? known?.image)) ||
+        item.image;
       const sessions = chooseSessions(item.sessions, detail?.sessions ?? []);
       if (!known && !sessions.length) {
         result.warnings.push(`Skipped "${item.title}": no date found`);
@@ -225,7 +238,7 @@ async function runSource(
               item.city,
               categorize(item.category, item.title),
               detail?.description ?? item.summary,
-              item.image,
+              image,
               item.url!,
               detail?.price ?? item.price,
               item.status,
@@ -256,7 +269,7 @@ async function runSource(
             item.city,
             categorize(item.category, item.title),
             detail?.description ?? (recipe.detail ? null : item.summary),
-            item.image,
+            image,
             item.url!,
             detail?.price ?? item.price,
             item.status,
@@ -365,7 +378,10 @@ export function startRun(
   const work = async () => {
     const fresh = new Map<number, EventItem>();
     let failed = 0;
-    for (const source of sources) {
+    // Someone who pressed a button is waiting. The timer is not.
+    const gap = trigger === "schedule" ? timerSettings(db).readings.gap * 1000 : 0;
+    for (const [i, source] of sources.entries()) {
+      if (i > 0 && gap) await pause(gap * (0.25 + 0.75 * Math.random()));
       const { result: r, fresh: found } = await runSource(db, source, runId);
       if (!r.ok) failed++;
       for (const e of found) fresh.set(e.id, e);

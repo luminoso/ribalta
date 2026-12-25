@@ -88,7 +88,9 @@ export function skeleton(html: string, same = SAME): string {
       }
     });
   const out = [
-    ...($("body script[type='application/ld+json']").length ? [] : data),
+    ...data.filter(
+      (d) => d.startsWith("<meta") || !$("body script[type='application/ld+json']").length,
+    ),
     $("body").html() ?? "",
   ]
     .join("\n")
@@ -130,7 +132,12 @@ const ListingOut = z.object({
     z.object({ field: z.enum(["title", "category", "summary", "venue"]), regex: z.string() }),
   ),
 });
-const DetailOut = z.object({ date: FieldOut, description: FieldOut, price: FieldOut });
+const DetailOut = z.object({
+  date: FieldOut,
+  description: FieldOut,
+  price: FieldOut,
+  image: FieldOut,
+});
 
 /** Drops the nulls, and writes a field that is only a selector as plain text. */
 export function compact(value: unknown): unknown {
@@ -188,6 +195,7 @@ const DETAIL = `Now write the rules for an event's own page. The program opens i
 - date: every element with a date or session of this event. Set it whenever the page has dates, since they are often more exact than on the listing.
 - description: the text that says what the event is about. Not the cast, the ticket terms or the cookie notice.
 - price: text with an amount.
+- image: the poster, if this page has a larger one than the listing. Often { sel: "meta[property=\"og:image\"]", attr: "content" }.
 Leave a field null when the page does not have it.`;
 
 // ---- Checking the answers ----
@@ -370,7 +378,7 @@ export async function generateRules(
         const found: string[] = [];
         let score = 0;
         for (const s of samples) {
-          const d = parseDetail(s.html, next, today);
+          const d = parseDetail(s.html, next, today, s.event.url!);
           const page = `the page of ${quote([s.event])}`;
           if (d.sessions.length) score += 2;
           else if (next.detail?.date) found.push(`No date was understood on ${page}.`);
@@ -406,7 +414,7 @@ export async function generateRules(
     tries,
     cost,
     samples: samples.map(({ event, html: page }) => {
-      const d = parseDetail(page, recipe, today);
+      const d = parseDetail(page, recipe, today, event.url!);
       return {
         title: event.title,
         url: event.url!,

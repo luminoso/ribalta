@@ -41,7 +41,7 @@ export async function fetchPosters(
   let missed = 0;
   let reason = "";
   for (const [i, { id, image }] of wanted.entries()) {
-    if (i > 0) await new Promise((r) => setTimeout(r, pauseMs));
+    if (i > 0) await new Promise((r) => setTimeout(r, pauseMs * (0.5 + Math.random())));
     try {
       const res = await fetch(image, {
         headers: { ...HEADERS, Accept: "image/*" },

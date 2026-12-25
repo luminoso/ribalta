@@ -1,6 +1,7 @@
 import type { EventItem } from "@shared/types";
 import { Star } from "lucide-react";
 import { useState } from "react";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,44 @@ export function Poster({ event, className }: { event: EventItem; className?: str
       onError={() => setFailed(true)}
       className={cn("object-cover", className)}
     />
+  );
+}
+
+/** The poster in the event panel. A click shows it as large as the file and the screen allow. */
+export function ZoomPoster({ event }: { event: EventItem }) {
+  const { t } = useI18n();
+  const [failed, setFailed] = useState(false);
+  if (!event.image || failed) return null;
+  return (
+    <Dialog>
+      <DialogTrigger
+        aria-label={t.enlargePoster}
+        className="mb-4 block w-fit max-w-[80%] cursor-zoom-in rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <img
+          src={event.image}
+          alt=""
+          onError={() => setFailed(true)}
+          className="h-auto max-h-72 w-auto max-w-full rounded-sm object-contain"
+        />
+      </DialogTrigger>
+      <DialogContent
+        showCloseButton={false}
+        className="block w-fit max-w-[96vw]! rounded-sm bg-transparent p-0 ring-0"
+      >
+        <DialogTitle className="sr-only">{t.posterOf(event.title)}</DialogTitle>
+        <DialogClose
+          aria-label={t.close}
+          className="block cursor-zoom-out rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <img
+            src={event.image}
+            alt={t.posterOf(event.title)}
+            className="h-auto max-h-[94dvh] w-auto max-w-full rounded-sm"
+          />
+        </DialogClose>
+      </DialogContent>
+    </Dialog>
   );
 }
 

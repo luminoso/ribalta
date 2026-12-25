@@ -114,6 +114,13 @@ const MIGRATIONS = [
      kind TEXT NOT NULL,
      what TEXT NOT NULL
    );`,
+  // BOL's larger poster, for sources whose rules were saved before it was read.
+  `UPDATE sources SET recipe = json_pretty(json_set(recipe, '$.detail.image',
+       json('{"sel":"meta[property=\\"og:image\\"]","attr":"content"}')), '  ')
+     WHERE json_valid(recipe) AND json_extract(recipe, '$.key.prefix') = 'bol'
+       AND json_extract(recipe, '$.detail') IS NOT NULL
+       AND json_extract(recipe, '$.detail.image') IS NULL;
+   UPDATE events SET detail_at = NULL WHERE key LIKE 'bol:%';`,
 ];
 
 export function openDb(path: string): DatabaseSync {

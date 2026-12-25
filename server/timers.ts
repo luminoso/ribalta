@@ -1,0 +1,96 @@
+import { Cron } from "croner";
+import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import type { TimerSettings } from "../shared/types.ts";
+import { getSetting, setSetting } from "./db.ts";
+import { TZ } from "./env.ts";
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Times look like 09:00");
+const minutes = z.number().int().min(0).max(720);
+export const TimerInput = z.strictObject({
+  readings: z.strictObject({ time, spread: minutes, gap: z.number().int().min(0).max(900) }),
+  backups: z.strictObject({
+    enabled: z.boolean(),
+    time,
+    spread: minutes,
+    keep: z.number().int().min(1).max(365),
+  }),
+}) satisfies z.ZodType<TimerSettings>;
+
+const DEFAULTS: TimerSettings = {
+  readings: { time: "09:00", spread: 45, gap: 120 },
+  backups: { enabled: true, time: "04:00", spread: 30, keep: 14 },
+};
+
+export const timerSettings = (db: DatabaseSync): TimerSettings =>
+  JSON.parse(getSetting(db, "timers", () => JSON.stringify(DEFAULTS)));
+export const saveTimerSettings = (db: DatabaseSync, next: TimerSettings) =>
+  setSetting(db, "timers", JSON.stringify(next));
+
+/** The latest moment at or before `now` when a Lisbon clock showed this time. */
+export function latest(time: string, now: Date): Date {
+  const [h, m] = time.split(":");
+  const cron = new Cron(`0 ${Number(m)} ${Number(h)} * * *`, { timezone: TZ, paused: true });
+  // One second later, so that the exact moment counts as reached.
+  return cron.previousRuns(1, new Date(now.getTime() + 1000))[0]!;
+}
+function following(time: string, now: Date): Date {
+  const [h, m] = time.split(":");
+  return new Cron(`0 ${Number(m)} ${Number(h)} * * *`, { timezone: TZ, paused: true }).nextRun(
+    now,
+  )!;
+}
+
+/**
+ * When to run next: a random moment in the `spread` minutes after `time`. `done` says whether it
+ * already ran since the given moment. If not, today's run is still due: later in the window, or
+ * right away when the window is over.
+ */
+export function plan(
+  { time, spread }: { time: string; spread: number },
+  now: Date,
+  done: (since: Date) => boolean,
+  random: () => number = Math.random,
+): Date {
+  const between = (from: number, to: number) => new Date(from + random() * (to - from));
+  const start = latest(time, now);
+  if (!done(start)) {
+    const end = start.getTime() + spread * 60_000;
+    return end > now.getTime() ? between(now.getTime(), end) : now;
+  }
+  const next = following(time, now).getTime();
+  return between(next, next + spread * 60_000);
+}
+
+export interface Timer {
+  next: Date | null;
+  /** Reads the settings again. */
+  replan: () => void;
+  stop: () => void;
+}
+
+/** Looks at the clock instead of sleeping until then, so a computer that was suspended catches up. */
+export function daily(
+  when: () => { time: string; spread: number } | null,
+  doneSince: (since: Date) => boolean,
+  run: () => void,
+): Timer {
+  const planned = (done: (since: Date) => boolean) => {
+    const settings = when();
+    return settings && plan(settings, new Date(), done);
+  };
+  const timer: Timer = {
+    next: planned(doneSince),
+    // A new time counts from the next day it comes round. Saving a setting should start nothing.
+    replan: () => {
+      timer.next = planned(() => true);
+    },
+    stop: () => clearInterval(tick),
+  };
+  const tick = setInterval(() => {
+    if (!timer.next || timer.next > new Date()) return;
+    timer.replan();
+    run();
+  }, 5_000);
+  return timer;
+}

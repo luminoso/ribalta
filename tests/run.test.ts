@@ -333,7 +333,7 @@ async function save(change: { parser?: string; recipe?: string; name?: string })
   config.adminPassword = "secret";
   config.trustProxy = true;
   const s = db.prepare("SELECT * FROM sources WHERE id = 's'").get()!;
-  const res = await createApp(db, () => null).request("/api/admin/sources/s", {
+  const res = await createApp(db).request("/api/admin/sources/s", {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -407,4 +407,19 @@ test("changing the key rule counts as a switch, other edits do not", async () =>
   });
   assert.deepEqual(Object.values((await run()).changes).flat(), []);
   assert.deepEqual(titles(), ["Gama", "Alfa", "Beta"]);
+});
+
+test("a larger poster from the event's page wins, and stays between visits", async () => {
+  shows[0]!.img = "/img/small.png";
+  const { recipe } = db.prepare("SELECT recipe FROM sources").get()! as { recipe: string };
+  const image = { sel: 'meta[property="og:image"]', attr: "content" };
+  db.prepare("UPDATE sources SET recipe = ?").run(
+    JSON.stringify({ ...JSON.parse(recipe), detail: { ...JSON.parse(recipe).detail, image } }),
+  );
+  details["/e/1"] = `<meta property="og:image" content="/img/large.png">`;
+  const poster = () => db.prepare("SELECT source_url FROM posters").get()!.source_url;
+  await run();
+  assert.equal(poster(), `${base}/img/large.png`);
+  await run();
+  assert.equal(poster(), `${base}/img/large.png`);
 });

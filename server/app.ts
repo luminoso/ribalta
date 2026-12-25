@@ -17,11 +17,13 @@ import type {
   EventsResponse,
   PreviewResult,
   RulesJob,
+  SettingsPage,
   Run,
   RunSource,
   SourceRow,
 } from "../shared/types.ts";
 import { adminLog, logAdmin } from "./audit.ts";
+import { backUp, backupsPossible, listBackups } from "./backup.ts";
 import { createSession, methods, readSession, tryPassword } from "./auth.ts";
 import { describeEvents } from "./describe.ts";
 import { config, lisbonNow } from "./env.ts";
@@ -43,6 +45,7 @@ import { fetchPage } from "./scrape/fetch.ts";
 import { parseListing, Recipe } from "./scrape/recipe.ts";
 import { isRunning, startRun, type SourceRecord } from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
+import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
 import { isLang, type Lang } from "../shared/i18n.ts";
 import { atomFeed, publicStatus, renderPage } from "./public.ts";
 
@@ -127,7 +130,14 @@ function describeError(e: unknown): string {
   return [error.message, error.error_description, error.cause?.message].filter(Boolean).join(": ");
 }
 
-export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
+interface Timers {
+  nextReading: () => Date | null;
+  nextBackup: () => Date | null;
+  replan: () => void;
+}
+const NO_TIMERS: Timers = { nextReading: () => null, nextBackup: () => null, replan: () => {} };
+
+export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   const app = new Hono();
 
   let warned = config.trustProxy;
@@ -217,7 +227,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
 
   app.get("/api/status", (c) => {
     c.header("Cache-Control", "no-cache");
-    return c.json(publicStatus(db, nextRun(), isRunning()));
+    return c.json(publicStatus(db, timers.nextReading(), isRunning()));
   });
   app.get("/posters/:id", (c) => {
     const poster = db
@@ -401,7 +411,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       viewsToday: days.at(-1)!.views,
       visitorsToday: days.at(-1)!.visitors,
       days,
-      nextRun: nextRun()?.toISOString() ?? null,
+      nextRun: timers.nextReading()?.toISOString() ?? null,
       running: isRunning(),
       byparr: config.byparrUrl || null,
     } satisfies AdminStats);
@@ -692,6 +702,39 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   admin.get("/rules/:id", (c) => {
     const job = jobs.get(c.req.param("id"));
     return job ? c.json(job) : c.json({ error: "That job is gone. Start again" }, 404);
+  });
+
+  const settingsPage = (): SettingsPage => ({
+    timers: timerSettings(db),
+    nextReading: timers.nextReading()?.toISOString() ?? null,
+    nextBackup: timers.nextBackup()?.toISOString() ?? null,
+    backupDir: config.backupDir,
+    backupsPossible: backupsPossible(),
+    backups: listBackups(),
+  });
+  admin.get("/settings", (c) => c.json(settingsPage()));
+  admin.put("/settings", async (c) => {
+    const { data, error } = await body(c, TimerInput);
+    if (!data) return c.json({ error }, 400);
+    const { readings: r, backups: b } = data;
+    if (JSON.stringify(data) !== JSON.stringify(timerSettings(db))) {
+      saveTimerSettings(db, data);
+      timers.replan();
+      const backups = b.enabled ? `${b.time} + ${b.spread} min, keep ${b.keep}` : "off";
+      changed(
+        c,
+        `Changed the timers: readings ${r.time} + ${r.spread} min, pauses up to ${r.gap} s. Backups ${backups}`,
+      );
+    }
+    return c.json(settingsPage());
+  });
+  admin.post("/backups", (c) => {
+    try {
+      changed(c, `Made the backup ${backUp(db, timerSettings(db).backups.keep).name}`);
+      return c.json(settingsPage(), 201);
+    } catch (e) {
+      return c.json({ error: `The backup failed. ${(e as Error).message}` }, 500);
+    }
   });
 
   admin.get("/ai", (c) => c.json(publicAiSettings(db)));

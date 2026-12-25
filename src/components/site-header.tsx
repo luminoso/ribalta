@@ -20,8 +20,11 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
         {t.site}
       </Link>
       {children}
-      <nav aria-label={t.pages}>
-        <Link to="/status" className={cn(navLink)}>
+      <nav aria-label={t.pages} className="flex">
+        <Link to="/added" className={navLink}>
+          {t.added}
+        </Link>
+        <Link to="/status" className={cn(navLink, "max-sm:hidden")}>
           {t.status}
         </Link>
       </nav>

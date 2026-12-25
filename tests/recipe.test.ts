@@ -45,7 +45,7 @@ test("BOL listing: the sold-out badge beats the InStock in the data", () => {
 
 test("BOL detail: a synopsis with nested paragraphs is read up to the next heading", () => {
   const { recipe } = source("bol_agueda");
-  const { description } = parseDetail(fixture("bol-detail.html"), recipe, TODAY);
+  const { description } = parseDetail(fixture("bol-detail.html"), recipe, TODAY, "https://a.pt/e");
   assert.match(description!, /^SINOPSE - TOUR ‘INVERBO’/);
   assert.match(description!, /música portuguesa/);
   assert.doesNotMatch(description!, /Preços/);
@@ -64,7 +64,7 @@ test("Teatro Aveirense: school sessions are excluded, their public twin is kept"
 
 test("Teatro Aveirense detail: every session with time and room, and the price", () => {
   const { recipe } = source("teatroaveirense");
-  const detail = parseDetail(fixture("ta-detail.html"), recipe, TODAY);
+  const detail = parseDetail(fixture("ta-detail.html"), recipe, TODAY, "https://a.pt/e");
   assert.deepEqual(detail.sessions, [
     { start: "2027-01-01T18:00", room: "Sala Principal" },
     { start: "2027-01-02T21:30", room: "Sala Principal" },

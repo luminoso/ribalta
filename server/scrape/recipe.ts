@@ -65,6 +65,8 @@ export const Recipe = z.strictObject({
       date: Field.optional(),
       description: Field.optional(),
       price: Field.optional(),
+      /** A larger poster than the listing has. */
+      image: Field.optional(),
     })
     .optional(),
 });
@@ -365,9 +367,10 @@ export interface Detail {
   sessions: Session[];
   description: string | null;
   price: string | null;
+  image: string | null;
 }
 
-export function parseDetail(html: string, recipe: Recipe, today: string): Detail {
+export function parseDetail(html: string, recipe: Recipe, today: string, url: string): Detail {
   const $ = cheerio.load(html);
   const body = $.root() as unknown as Node;
   const d = recipe.detail ?? {};
@@ -376,5 +379,6 @@ export function parseDetail(html: string, recipe: Recipe, today: string): Detail
     sessions: mergeSessions(readAll($, body, d.date).flatMap((t) => parseDates(t, today))),
     description: description ? description.slice(0, 1500) : null,
     price: parsePrice(readAll($, body, d.price).join(" ")),
+    image: absolute(read($, body, d.image), url),
   };
 }

@@ -17,7 +17,6 @@ services:
       DESCRIBE_EVENTS: ${DESCRIBE_EVENTS:-true}
       WIKI_CONTACT: ${WIKI_CONTACT:-}
       BYPARR_URL: ${BYPARR_URL:-}
-      SCHEDULE: ${SCHEDULE:-0 9 * * *}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-https://github.com}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
@@ -25,6 +24,7 @@ services:
       - "${HTTP_PORT:-8080}:8080"
     volumes:
       - data:/data
+      - ${BACKUP_PATH:-backups}:/backups
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
@@ -42,3 +42,4 @@ services:
 
 volumes:
   data:
+  backups:

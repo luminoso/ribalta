@@ -28,6 +28,7 @@ const event = (over: Partial<EventItem>): EventItem => ({
   status: "on_sale",
   sessions: [{ start: "2027-01-15T21:30" }],
   newSince: null,
+  firstSeen: "2026-12-01",
   sources: [],
   ...over,
 });

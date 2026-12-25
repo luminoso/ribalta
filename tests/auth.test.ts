@@ -45,7 +45,7 @@ const provider = createServer((req, res) => {
 });
 
 let db = openDb(":memory:");
-let app = createApp(db, () => null);
+let app = createApp(db);
 before(async () => {
   await new Promise<void>((r) => provider.listen(0, "127.0.0.1", r));
   issuer = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
@@ -53,7 +53,7 @@ before(async () => {
 after(() => provider.close());
 beforeEach(() => {
   db = openDb(":memory:");
-  app = createApp(db, () => null);
+  app = createApp(db);
   Object.assign(config, {
     signInPauseMs: 0,
     // A test request has no connection to take an address from.

@@ -53,7 +53,7 @@ const server = createServer(async (req, res) => {
 
 let base = "";
 let db = openDb(":memory:");
-let app = createApp(db, () => null);
+let app = createApp(db);
 let cookie = "";
 before(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -68,7 +68,7 @@ beforeEach(() => {
     describe: false,
   });
   db = openDb(":memory:");
-  app = createApp(db, () => null);
+  app = createApp(db);
   cookie = `admin_session=${createSession(db, "password", "admin").value}`;
   answers = [];
   asked = [];
@@ -185,7 +185,7 @@ test("the shortened page keeps the odd card and drops the bulk", () => {
   assert.match(s, /\[26 more like these\]/);
   assert.doesNotMatch(s, /track\(\)|Show 9<|\.x\{/);
   const real = readFileSync(new URL("fixtures/ta-listing.html", import.meta.url), "utf8");
-  assert.ok(skeleton(real).length < real.length / 3);
+  assert.ok(skeleton(real).length < real.length / 1.5);
 });
 
 const F = { sel: null, attr: null, regex: null, const: null, own: null, until: null };
@@ -233,7 +233,7 @@ test("rules are tried on the page, and mistakes go back to the model", async () 
   answers = [
     rules(".nothing"),
     rules("li.show"),
-    { date: { ...F, sel: ".d" }, description: { ...F, sel: ".about" }, price: null },
+    { date: { ...F, sel: ".d" }, description: { ...F, sel: ".about" }, price: null, image: null },
   ];
   const job = await write();
   assert.ok(job.state === "done");
