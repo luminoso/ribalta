@@ -47,7 +47,7 @@ Runs in Docker Compose or a Docker stack in a home lab, next to an existing Bypa
 
 ## Evidence on Hand
 
-- About 90 real upcoming events from six sources, with posters hosted by the ticket sites.
+- About 90 real upcoming events from eight sources, with posters hosted by the ticket sites.
 - No testimonials, logos or usage numbers exist. Do not invent any.
 
 ## Product Principles

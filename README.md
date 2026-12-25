@@ -135,7 +135,7 @@ The event list is also in the page's plain HTML, so changedetection.io and simil
 
 ## Sites that block bots
 
-Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All six built-in sources answered plain requests on 25 December 2026.
+Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All eight built-in sources answered plain requests on 25 December 2026.
 
 `BYPARR_URL` can point at an instance you already run. If you have none, add one:
 
