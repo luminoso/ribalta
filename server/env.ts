@@ -3,12 +3,63 @@ import { readFileSync } from "node:fs";
 const env = process.env;
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
+const list = (v: string | undefined) =>
+  (v ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+export interface Oidc {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  /** Usernames or verified email addresses. */
+  users: string[];
+  groups: string[];
+  /** Shown on the button. */
+  name: string;
+}
+
+const publicUrl = (env.PUBLIC_URL ?? "").replace(/\/+$/, "");
+
+/** Half a configuration is an error to report, never a sign-in that is more open than intended. */
+function readOidc(): { oidc: Oidc | null; problem: string | null } {
+  const issuer = env.OIDC_ISSUER ?? "";
+  if (!issuer) return { oidc: null, problem: null };
+  const oidc = {
+    issuer,
+    clientId: env.OIDC_CLIENT_ID ?? "",
+    clientSecret: env.OIDC_CLIENT_SECRET ?? "",
+    users: list(env.OIDC_ADMIN_USERS),
+    groups: list(env.OIDC_ADMIN_GROUPS),
+    name: env.OIDC_NAME ?? "Authelia",
+  };
+  const missing = [
+    !oidc.clientId && "OIDC_CLIENT_ID",
+    !oidc.clientSecret && "OIDC_CLIENT_SECRET",
+    !publicUrl && "PUBLIC_URL",
+    !oidc.users.length && !oidc.groups.length && "OIDC_ADMIN_USERS or OIDC_ADMIN_GROUPS",
+  ].filter(Boolean);
+  if (missing.length) return { oidc: null, problem: `not set: ${missing.join(", ")}` };
+  if (!/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(issuer)) {
+    return { oidc: null, problem: "OIDC_ISSUER must start with https://" };
+  }
+  return { oidc, problem: null };
+}
+const { oidc, problem: oidcProblem } = readOidc();
+
 export const config = {
   version: pkg.version as string,
   port: Number(env.PORT ?? 8080),
   dataDir: env.DATA_DIR ?? "./data",
   area: env.AREA_NAME ?? "Aveiro",
   adminPassword: env.ADMIN_PASSWORD ?? "",
+  passwordLogin: env.PASSWORD_LOGIN !== "false",
+  signInPauseMs: 1000,
+  /** Where readers reach the site. Needed for sign-in through a provider. */
+  publicUrl,
+  oidc,
+  oidcProblem,
   byparrUrl: (env.BYPARR_URL ?? "").replace(/\/+$/, ""),
   schedule: env.SCHEDULE ?? "0 9 * * *",
   scrapeOnStart: env.SCRAPE_ON_START !== "false",
@@ -21,8 +72,8 @@ export const config = {
     env.WIKI_VIEWS_URL ?? "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article",
   /** Wikimedia asks automated clients for a contact. Yours to give: an address or a site. */
   wikiContact: env.WIKI_CONTACT ?? "",
-  /** Wikimedia throttles quickly without this. */
-  wikiPauseMs: Number(env.WIKI_PAUSE_MS ?? 1500),
+  /** Wikimedia allows 10 requests a minute, or 200 to clients that give a contact. */
+  wikiPauseMs: env.WIKI_CONTACT ? 500 : 6500,
   vapidSubject: env.VAPID_SUBJECT ?? "https://github.com",
 };
 

@@ -327,7 +327,7 @@ async function save(change: { parser?: string; recipe?: string; name?: string })
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
-      Cookie: `admin_session=${createSession(db).value}`,
+      Cookie: `admin_session=${createSession(db, "password", "admin").value}`,
     },
     body: JSON.stringify({
       name: s.name,

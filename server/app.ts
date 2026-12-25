@@ -18,10 +18,11 @@ import type {
   RunSource,
   SourceRow,
 } from "../shared/types.ts";
-import { createSession, isValidSession, login } from "./auth.ts";
+import { createSession, methods, readSession, tryPassword } from "./auth.ts";
 import { describeEvents } from "./describe.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
+import { finishSignIn, NotAllowed, startSignIn, type Flow } from "./oidc.ts";
 import { isPushService, sendTest, Subscription, vapid } from "./push.ts";
 import { listModels, parseWithAi, publicAiSettings, saveAiSettings, slug } from "./scrape/ai.ts";
 import { addDays } from "./scrape/dates.ts";
@@ -69,6 +70,21 @@ const SourceInput = z.object({
   aiHint: z.string().max(2000),
 });
 
+const FlowCookie = z.object({ state: z.string(), nonce: z.string(), verifier: z.string() });
+function parseFlow(cookie: string | undefined): Flow | null {
+  try {
+    return FlowCookie.parse(JSON.parse(cookie ?? ""));
+  } catch {
+    return null;
+  }
+}
+
+/** The library puts the useful part in the cause. */
+function describeError(e: unknown): string {
+  const error = e as Error & { error_description?: string; cause?: { message?: string } };
+  return [error.message, error.error_description, error.cause?.message].filter(Boolean).join(": ");
+}
+
 export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   const app = new Hono();
 
@@ -89,6 +105,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     "unknown";
 
   const origin = (c: Context) => {
+    if (config.publicUrl) return config.publicUrl;
     const u = new URL(c.req.url);
     if (config.trustProxy) {
       const proto = c.req.header("x-forwarded-proto");
@@ -215,33 +232,84 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
 
   // ---- Admin ----
 
-  app.get("/api/admin/session", (c) =>
-    c.json({
-      signedIn: isValidSession(db, getCookie(c, SESSION_COOKIE)),
-      configured: Boolean(config.adminPassword),
-    }),
-  );
-  app.post("/api/admin/login", async (c) => {
-    if (!config.adminPassword) {
-      return c.json({ error: "Set ADMIN_PASSWORD and restart to turn on the admin area" }, 503);
-    }
-    const { data } = await body(c, z.object({ password: z.string().max(500) }));
-    const outcome = login(clientIp(c), data?.password ?? "");
-    if (outcome === "locked") {
-      return c.json({ error: "Too many attempts. Try again in 15 minutes" }, 429);
-    }
-    if (outcome === "wrong") return c.json({ error: "Wrong password" }, 401);
-    const { value, maxAge } = createSession(db);
+  const isHttps = (c: Context) =>
+    // Taken from the proxy even when it is not trusted: a false claim only hurts its sender.
+    new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
+  const signIn = (c: Context, method: "password" | "oidc", who: string) => {
+    const { value, maxAge } = createSession(db, method, who);
     setCookie(c, SESSION_COOKIE, value, {
       httpOnly: true,
       sameSite: "Strict",
       path: "/api/admin",
       maxAge,
-      // Taken from the proxy even when it is not trusted: a false claim only hurts its sender.
-      secure:
-        new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https",
+      secure: isHttps(c),
     });
-    return c.json({ ok: true });
+    // Quoted, so a strange user name cannot fake a log line.
+    console.log(`signed in: ${JSON.stringify(who)} by ${method} from ${clientIp(c)}`);
+  };
+
+  app.get("/api/admin/session", (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = readSession(db, getCookie(c, SESSION_COOKIE));
+    return c.json({
+      signedIn: who !== null,
+      who,
+      password: methods().password,
+      provider: config.oidc?.name ?? null,
+    });
+  });
+  app.post("/api/admin/login", async (c) => {
+    if (!methods().password) return c.json({ error: "Signing in with a password is off" }, 403);
+    const { data } = await body(c, z.object({ password: z.string().max(500) }));
+    const attempt = await tryPassword(clientIp(c), data?.password ?? "");
+    if (attempt.ok) {
+      signIn(c, "password", "admin");
+      return c.json({ ok: true });
+    }
+    if (attempt.retryAfter === null) return c.json({ error: "Wrong password" }, 401);
+    c.header("Retry-After", String(attempt.retryAfter));
+    const minutes = Math.ceil(attempt.retryAfter / 60);
+    return c.json({ error: `Too many attempts. Try again in ${minutes} min` }, 429);
+  });
+
+  const FLOW_COOKIE = "admin_oidc";
+  const FLOW_PATH = "/api/admin/oidc";
+  app.get("/api/admin/oidc/start", async (c) => {
+    if (!config.oidc) return c.redirect("/admin");
+    try {
+      const { url, flow } = await startSignIn();
+      setCookie(c, FLOW_COOKIE, JSON.stringify(flow), {
+        httpOnly: true,
+        // Lax, because the provider sends the browser back from another site.
+        sameSite: "Lax",
+        path: FLOW_PATH,
+        maxAge: 600,
+        secure: isHttps(c),
+      });
+      return c.redirect(url.href);
+    } catch (e) {
+      console.error(`${config.oidc.name} could not be reached: ${describeError(e)}`);
+      return c.redirect("/admin?signin=unreachable");
+    }
+  });
+  app.get("/api/admin/oidc/callback", async (c) => {
+    if (!config.oidc) return c.redirect("/admin");
+    const saved = getCookie(c, FLOW_COOKIE);
+    deleteCookie(c, FLOW_COOKIE, { path: FLOW_PATH });
+    const flow = parseFlow(saved);
+    // Without our own cookie this browser never asked to sign in here.
+    if (!flow || c.req.query("state") !== flow.state) return c.redirect("/admin?signin=expired");
+    try {
+      signIn(c, "oidc", await finishSignIn(new URL(c.req.url).search, flow));
+      return c.redirect("/admin");
+    } catch (e) {
+      if (e instanceof NotAllowed) {
+        console.warn(`refused sign-in: ${JSON.stringify(e.message)} from ${clientIp(c)}`);
+        return c.redirect("/admin?signin=refused");
+      }
+      console.error(`sign-in through ${config.oidc.name} failed: ${describeError(e)}`);
+      return c.redirect("/admin?signin=failed");
+    }
   });
   app.post("/api/admin/logout", (c) => {
     deleteCookie(c, SESSION_COOKIE, { path: "/api/admin" });
@@ -250,7 +318,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
 
   const admin = new Hono();
   admin.use(async (c, next) => {
-    if (!isValidSession(db, getCookie(c, SESSION_COOKIE))) {
+    if (readSession(db, getCookie(c, SESSION_COOKIE)) === null) {
       return c.json({ error: "Sign in to continue" }, 401);
     }
     c.header("Cache-Control", "no-store");

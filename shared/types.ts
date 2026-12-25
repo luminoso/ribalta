@@ -22,7 +22,7 @@ export interface Session {
   room?: string;
 }
 
-/** 3: a Wikipedia page in many languages. 2: a page many people read. 1: a page. */
+/** 1: has a Wikipedia page. One more for many languages, and one more for many readers. */
 export interface Fame {
   level: 1 | 2 | 3;
   name: string;

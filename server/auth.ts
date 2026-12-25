@@ -3,41 +3,139 @@ import type { DatabaseSync } from "node:sqlite";
 import { config } from "./env.ts";
 import { getSetting } from "./db.ts";
 
-const SESSION_MS = 30 * 86_400_000;
-const MAX_FAILURES = 10;
-const WINDOW_MS = 15 * 60_000;
+type Method = "password" | "oidc";
+
+/** Sign-in through Authelia is one click, so those sessions can be short. */
+const SESSION_MS: Record<Method, number> = { password: 30 * 86_400_000, oidc: 86_400_000 };
 
 const sha = (s: string) => createHash("sha256").update(s).digest();
-const failures = new Map<string, { count: number; until: number }>();
+const same = (a: string, b: string) => timingSafeEqual(sha(a), sha(b));
 
-/** The password is part of the signing key, so changing it signs everyone out. */
-function sign(db: DatabaseSync, expires: string): string {
+export const methods = () => ({
+  password: config.passwordLogin && config.adminPassword !== "",
+  oidc: config.oidc !== null,
+});
+
+/**
+ * What a session depends on is part of its key. Changing the password, or who may sign in through
+ * the provider, therefore signs out everyone who got in the old way.
+ */
+function sign(db: DatabaseSync, method: Method, payload: string): string {
   const secret = getSetting(db, "session_secret", () => randomBytes(32).toString("hex"));
-  return createHmac("sha256", secret + config.adminPassword)
-    .update(expires)
-    .digest("hex");
+  const depends =
+    method === "password"
+      ? config.adminPassword
+      : JSON.stringify([
+          config.oidc?.issuer,
+          config.oidc?.clientId,
+          config.oidc?.users,
+          config.oidc?.groups,
+        ]);
+  return createHmac("sha256", secret)
+    .update(JSON.stringify([method, depends, payload]))
+    .digest("base64url");
 }
 
-export function login(ip: string, password: string): "ok" | "wrong" | "locked" {
-  const now = Date.now();
-  for (const [key, f] of failures) if (f.until < now) failures.delete(key);
-  const entry = failures.get(ip);
-  if (entry && entry.count >= MAX_FAILURES) return "locked";
-  if (config.adminPassword && timingSafeEqual(sha(password), sha(config.adminPassword))) {
-    failures.delete(ip);
-    return "ok";
+export function createSession(db: DatabaseSync, method: Method, who: string) {
+  const until = Date.now() + SESSION_MS[method];
+  const payload = Buffer.from(JSON.stringify({ method, who, until })).toString("base64url");
+  return { value: `${payload}.${sign(db, method, payload)}`, maxAge: SESSION_MS[method] / 1000 };
+}
+
+/** Who the session belongs to, or null when it is not valid (any more). */
+export function readSession(db: DatabaseSync, value: string | undefined): string | null {
+  const [payload = "", mac = ""] = (value ?? "").split(".");
+  let session: { method?: unknown; who?: unknown; until?: unknown };
+  try {
+    session = JSON.parse(Buffer.from(payload, "base64url").toString()) ?? {};
+  } catch {
+    return null;
   }
-  failures.set(ip, { count: (entry?.count ?? 0) + 1, until: now + WINDOW_MS });
-  return "wrong";
+  const { method, who, until } = session;
+  if (method !== "password" && method !== "oidc") return null;
+  if (!methods()[method] || !same(mac, sign(db, method, payload))) return null;
+  return typeof until === "number" && until > Date.now() ? String(who) : null;
 }
 
-export function createSession(db: DatabaseSync): { value: string; maxAge: number } {
-  const expires = String(Date.now() + SESSION_MS);
-  return { value: `${expires}.${sign(db, expires)}`, maxAge: SESSION_MS / 1000 };
+// ---- Guessing passwords ----
+
+const MAX_FAILURES = 5;
+const LOCK_MS = 15 * 60_000;
+const DAY_MS = 86_400_000;
+const MAX_WAITING = 20;
+
+interface History {
+  failures: number;
+  locks: number;
+  lockedUntil: number;
+  last: number;
+}
+const records = new Map<string, History>();
+
+/** One home or server usually owns a whole IPv6 /64, so its addresses count as one. */
+export function network(ip: string): string {
+  const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1];
+  if (v4) return v4;
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail] = ip.replace(/%.*$/, "").toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const zeros = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  return [...left, ...Array<string>(zeros).fill("0"), ...right]
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ""))
+    .join(":");
 }
 
-export function isValidSession(db: DatabaseSync, value: string | undefined): boolean {
-  if (!config.adminPassword || !value) return false;
-  const [expires = "", mac = ""] = value.split(".");
-  return Number(expires) > Date.now() && timingSafeEqual(sha(mac), sha(sign(db, expires)));
+let line: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+
+export type Attempt = { ok: true } | { ok: false; retryAfter: number | null };
+
+/**
+ * Checks a password. Five wrong ones lock the address for 15 minutes, and each further lock lasts
+ * twice as long, up to a day. Attempts are taken one at a time with a pause after a wrong one, so
+ * many addresses together are no faster than one.
+ */
+export async function tryPassword(ip: string, password: string): Promise<Attempt> {
+  const key = network(ip);
+  const locked = () => {
+    const left = (records.get(key)?.lockedUntil ?? 0) - Date.now();
+    return left > 0 ? Math.ceil(left / 1000) : null;
+  };
+  const before = locked();
+  if (before) return { ok: false, retryAfter: before };
+  if (waiting >= MAX_WAITING) return { ok: false, retryAfter: 60 };
+
+  waiting++;
+  const turn = line.then(async (): Promise<Attempt> => {
+    const left = locked();
+    if (left) return { ok: false, retryAfter: left };
+    if (methods().password && same(password, config.adminPassword)) {
+      records.delete(key);
+      return { ok: true };
+    }
+    const now = Date.now();
+    for (const [k, r] of records) {
+      if (now - r.last > DAY_MS && r.lockedUntil < now) records.delete(k);
+    }
+    const r = records.get(key) ?? { failures: 0, locks: 0, lockedUntil: 0, last: 0 };
+    r.last = now;
+    if (++r.failures >= MAX_FAILURES) {
+      r.lockedUntil = now + Math.min(LOCK_MS * 2 ** r.locks, DAY_MS);
+      r.locks++;
+      r.failures = 0;
+    }
+    records.set(key, r);
+    // Kept in this form so fail2ban or CrowdSec can read it.
+    console.warn(`failed sign-in from ${ip}${r.lockedUntil > now ? ", address locked" : ""}`);
+    await new Promise((done) => setTimeout(done, config.signInPauseMs));
+    return { ok: false, retryAfter: locked() };
+  });
+  line = turn.catch(() => {});
+  try {
+    return await turn;
+  } finally {
+    waiting--;
+  }
 }

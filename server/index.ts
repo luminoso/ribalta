@@ -1,9 +1,11 @@
 import { serve } from "@hono/node-server";
 import { Cron } from "croner";
 import { createApp } from "./app.ts";
+import { methods } from "./auth.ts";
 import { openDataDb } from "./db.ts";
 import { describeEvents } from "./describe.ts";
 import { config, TZ } from "./env.ts";
+import { redirectUri } from "./oidc.ts";
 import { closeInterruptedRuns, startRun } from "./scrape/run.ts";
 
 const db = openDataDb();
@@ -24,7 +26,13 @@ const job = new Cron(config.schedule, { timezone: TZ }, async () => {
 const server = serve({ fetch: createApp(db, () => job.nextRun()).fetch, port: config.port }, () => {
   console.log(`local-events ${config.version} on port ${config.port}`);
   console.log(`next run ${job.nextRun()?.toISOString()}, Byparr ${config.byparrUrl || "not set"}`);
-  if (!config.adminPassword) console.warn("ADMIN_PASSWORD is not set, so the admin area is off");
+  const { password, oidc } = methods();
+  if (config.oidcProblem) console.error(`sign-in through a provider is off. ${config.oidcProblem}`);
+  if (oidc) console.log(`sign-in through ${config.oidc!.name}, redirect URI ${redirectUri()}`);
+  if (!password && !oidc) console.warn("no way to sign in is set up, so the admin area is off");
+  if (password && config.adminPassword.length < 12) {
+    console.warn("ADMIN_PASSWORD is short. Use 12 characters or more");
+  }
 });
 
 // If the server was off at the scheduled time, catch up now.

@@ -2,6 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- A sentence or two under each event about what it is. The text is the venue's own, or written by the AI in both languages when a model is set.
+- How well known an event's people are, from Wikipedia, and a "Well known only" filter.
+- Sign-in through Authelia or another OpenID Connect provider. `PASSWORD_LOGIN=false` turns the password off.
+
+### Changed
+
+- Five wrong passwords lock an address, down from ten, and each further lock lasts twice as long. An IPv6 network counts as one address.
+- Everyone has to sign in to the admin area again after this update.
+
 ## [0.2.1] - 2026-12-25
 
 ### Fixed

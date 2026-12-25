@@ -104,6 +104,8 @@ let busy: Promise<number> | null = null;
  */
 export async function describeEvents(db: DatabaseSync, only?: number[]): Promise<number> {
   if (!config.describe) return 0;
+  // The first round takes an hour, and a notification should not wait for it.
+  if (only && busy) return 0;
   while (busy) await busy;
   busy = work(db, only).finally(() => {
     busy = null;

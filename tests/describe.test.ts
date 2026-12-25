@@ -5,7 +5,6 @@ import type { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
 
 process.env.OPENROUTER_API_KEY = "test-key";
-process.env.WIKI_PAUSE_MS = "0";
 const { config } = await import("../server/env.ts");
 const { openDb, setSetting } = await import("../server/db.ts");
 const { upcomingEvents } = await import("../server/events.ts");
@@ -257,4 +256,14 @@ test("AI: a bad answer keeps the venue's words and is asked again next time", as
   assert.equal(only().brief.en, "Uma noite de jazz com músicos da cidade e muitos convidados.");
   await describeEvents(db);
   assert.equal(asked.length, 2);
+});
+
+test("a notification does not wait for a long round", async () => {
+  add("Andy Sheppard", "music");
+  add("Luana do Bem", "comedy");
+  const round = describeEvents(db);
+  await describeEvents(db, [upcomingEvents(db)[1]!.id]);
+  assert.equal(only().known.length, 0, "returned while the round was still going");
+  await round;
+  assert.equal(only().known.length, 1);
 });

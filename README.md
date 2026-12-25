@@ -1,6 +1,6 @@
 # local-events
 
-One page with every upcoming event around Aveiro, Portugal. Once a day it reads the programme pages of local venues and stores what it finds in SQLite. You get a timeline or a table, with filters.
+One page with every upcoming event around Aveiro, Portugal. Once a day it reads the programme pages of local venues and stores what it finds in SQLite. You get a timeline or a table, with filters. Each event says in a sentence or two what it is about, and whether Wikipedia knows the people in it.
 
 - `/` is the events page, in English or Portuguese.
 - `/status` is public too: when each source was last read, whether that worked, and what changed.
@@ -36,11 +36,61 @@ With more than one node, push the image to a registry and set `IMAGE`. Keep one 
 
 Browsers allow push notifications only on `https://` addresses and `localhost`. Put the app behind your reverse proxy with a certificate, and pass the original `Host` header.
 
-Then set `TRUST_PROXY=true`. Without it every visitor looks like the same one, and ten wrong passwords from anybody lock the admin sign-in for 15 minutes.
+Then set `TRUST_PROXY=true`. Without it every visitor looks like the same one, and five wrong passwords from anybody lock everyone out of the password sign-in for 15 minutes.
 
 On iPhone and iPad, notifications work only after the reader adds the page to the home screen.
 
 If the site is open to the internet, limit `/admin` and `/api/admin` to your own network at the proxy.
+
+## Signing in to the admin area
+
+There are two ways in: the password in `ADMIN_PASSWORD`, and an OpenID Connect provider such as Authelia. Use either or both.
+
+Five wrong passwords lock an address for 15 minutes. Each further lock lasts twice as long, up to a day. Passwords are checked one at a time with a second's pause after a wrong one, so guessing from many addresses is no faster. Restarting the server clears the locks. The log has a line for each failure, which fail2ban can read:
+
+```
+failed sign-in from 203.0.113.9
+```
+
+### Authelia
+
+Make a client secret. Authelia prints a password for this app and a digest for its own configuration:
+
+```bash
+docker run --rm authelia/authelia:latest authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986
+```
+
+Add the client to Authelia's configuration, under `identity_providers`, `oidc`, `clients`:
+
+```yaml
+- client_id: local-events
+  client_name: Local events
+  client_secret: "$pbkdf2-sha512$..." # the digest
+  redirect_uris:
+    - https://events.example.com/api/admin/oidc/callback
+  scopes: [openid, profile, email, groups]
+  authorization_policy: two_factor
+  require_pkce: true
+  pkce_challenge_method: S256
+```
+
+If this is Authelia's first OpenID Connect client, it also needs `hmac_secret` and `jwks`. Its [provider page](https://www.authelia.com/configuration/identity-providers/openid-connect/provider/) explains both.
+
+Then set these in `.env` and run `docker compose up -d --force-recreate`:
+
+```bash
+PUBLIC_URL=https://events.example.com
+OIDC_ISSUER=https://auth.example.com
+OIDC_CLIENT_ID=local-events
+OIDC_CLIENT_SECRET='the password from the first step'
+OIDC_ADMIN_USERS=your-username    # or OIDC_ADMIN_GROUPS=admins
+```
+
+An account that is not listed is refused, even after Authelia lets it in. Once the button works for you, set `PASSWORD_LOGIN=false`. That also ends every session opened with the password. If you are ever locked out, set it back to `true` and recreate the container.
+
+The container must be able to reach Authelia at the `OIDC_ISSUER` address. If its certificate comes from your own authority, mount that authority's certificate and set `NODE_EXTRA_CA_CERTS` to its path.
+
+A session opened through Authelia lasts one day, and one opened with the password 30 days. Removing someone in Authelia does not end a session that is already open. Taking them off the list here does.
 
 ## Languages
 
@@ -102,11 +152,29 @@ Dates are understood in ISO and in Portuguese: `16 janeiro`, `13 e 14 fevereiro`
 
 ### AI parser
 
-Some pages have no structure that rules can follow. Set those sources to AI. The page's text goes to a model through [OpenRouter](https://openrouter.ai), or another service with the same API, and comes back as a fixed list of fields. Set the key and model in `/admin/ai`.
+Some pages have no structure that rules can follow. Set those sources to AI. The page's text goes to a model through [OpenRouter](https://openrouter.ai), or another service with the same API, and comes back as structured output: the request carries a strict JSON schema, OpenRouter may use only providers that support one, and the answer is checked against the schema again before anything is stored. Set the key and model in `/admin/ai`.
 
 The model is called only when the page's text changes, and the activity log shows what each call cost. It can link only to addresses that are on the page.
 
 Use rules where they work. They are free and cannot invent a date.
+
+### What each event is about
+
+The short text under a title comes from the venue. If the listing only says "Um filme de Marco Martins.", the start of the full description follows it.
+
+With an AI key and model set, the model writes that sentence instead, in English and Portuguese, using only the venue's text. Each event is sent once, and again only if its text changes. To turn this off, clear "Describe every event" in `/admin/ai`.
+
+The line with a star says how well known someone in the event is, going by Wikipedia:
+
+| Label                 | Condition                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| On Wikipedia          | There is a page.                                                                                               |
+| Well known            | The page exists in 10 languages or more, or its Portuguese and English versions get 500 or more views a month. |
+| Internationally known | Both.                                                                                                          |
+
+It measures fame, not quality. A new local band has no page, and neither do some popular comedians. A name counts only when Wikipedia's description fits the kind of event, which is how a musician is told apart from a researcher with the same name. Namesakes in the same trade can still be mixed up. Open the event to see who was matched and follow the link.
+
+The first round takes about an hour, because Wikipedia allows 10 requests a minute. Setting `WIKI_CONTACT` raises that to 200. Answers are kept for 90 days.
 
 ### What counts as new, changed or gone
 
@@ -119,6 +187,8 @@ Use rules where they work. They are free and cannot invent a date.
 ## Privacy
 
 There are no third-party scripts. One cookie, `prefs`, remembers what the reader chose: filters, view, theme and language. Visits are counted with a hash of address and browser whose random salt changes daily, so a visitor cannot be followed from one day to the next. Posters are copied once and served from here, so the venues' sites never see your readers.
+
+Names from the event titles are looked up on Wikipedia by the server. With AI on, the venues' text goes to the model's provider. Nothing about your readers is sent to either.
 
 ## Development
 

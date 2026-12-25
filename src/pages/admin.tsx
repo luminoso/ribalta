@@ -2,16 +2,28 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin")({ component: AdminLayout });
 
 interface Session {
   signedIn: boolean;
-  configured: boolean;
+  who: string | null;
+  password: boolean;
+  /** Name of the sign-in provider, such as Authelia. */
+  provider: string | null;
 }
+
+/** Why the provider sent the browser back without a session. */
+const SIGN_IN_ERRORS: Record<string, string> = {
+  refused: "Your account is not on the list of admins for this site.",
+  expired: "That sign-in took too long or was started elsewhere. Try again.",
+  unreachable: "The sign-in service could not be reached. The server log has the details.",
+  failed: "The sign-in service answered with an error. The server log has the details.",
+};
 
 const TABS = [
   ["/admin", "Overview"],
@@ -32,7 +44,7 @@ function AdminLayout() {
   }, []);
 
   if (session.isPending) return null;
-  if (!session.data?.signedIn) return <SignIn configured={session.data?.configured ?? true} />;
+  if (!session.data?.signedIn) return <SignIn session={session.data} />;
   return (
     <>
       <header className="border-b bg-card">
@@ -53,6 +65,9 @@ function AdminLayout() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1">
+            <span className="max-w-40 truncate text-sm text-muted-foreground max-sm:hidden">
+              {session.data.who}
+            </span>
             <ThemeToggle toDark="Use dark theme" toLight="Use light theme" />
             <Button
               variant="ghost"
@@ -74,10 +89,12 @@ function AdminLayout() {
   );
 }
 
-function SignIn({ configured }: { configured: boolean }) {
+function SignIn({ session }: { session: Session | undefined }) {
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const reason = new URLSearchParams(location.search).get("signin");
+  const provider = session?.provider;
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
@@ -96,8 +113,18 @@ function SignIn({ configured }: { configured: boolean }) {
   return (
     <main className="mx-auto grid min-h-[80dvh] max-w-sm content-center px-4">
       <h1 className="text-2xl font-bold">Admin</h1>
-      {configured ? (
-        <form onSubmit={submit} className="mt-4 grid gap-3">
+      {reason && SIGN_IN_ERRORS[reason] && (
+        <p role="alert" className="mt-3 text-destructive">
+          {SIGN_IN_ERRORS[reason]}
+        </p>
+      )}
+      {provider && (
+        <a href="/api/admin/oidc/start" className={buttonVariants({ className: "mt-4" })}>
+          Sign in with {provider}
+        </a>
+      )}
+      {session?.password && (
+        <form onSubmit={submit} className={cn("grid gap-3", provider ? "mt-8" : "mt-4")}>
           <label className="grid gap-1.5">
             <span className="font-medium">Password</span>
             <Input
@@ -105,7 +132,7 @@ function SignIn({ configured }: { configured: boolean }) {
               type="password"
               autoComplete="current-password"
               required
-              autoFocus
+              autoFocus={!provider}
               aria-invalid={error ? true : undefined}
               aria-describedby="sign-in-error"
               className="bg-card"
@@ -114,14 +141,20 @@ function SignIn({ configured }: { configured: boolean }) {
           <p id="sign-in-error" role="alert" className="text-destructive empty:hidden">
             {error}
           </p>
-          <Button type="submit" disabled={busy}>
-            Sign in
+          <Button type="submit" variant={provider ? "outline" : "default"} disabled={busy}>
+            Sign in with the password
           </Button>
         </form>
-      ) : (
+      )}
+      {session && !session.password && !provider && (
         <p className="mt-2 text-muted-foreground">
-          The admin area is off. Set <code>ADMIN_PASSWORD</code> in the server's environment and
-          restart it.
+          The admin area is off. Set <code>ADMIN_PASSWORD</code>, or the <code>OIDC</code> settings,
+          in the server's environment and restart it.
+        </p>
+      )}
+      {!session && (
+        <p role="alert" className="mt-2 text-destructive">
+          The server did not answer. Reload the page to try again.
         </p>
       )}
       <Link to="/" className="link mt-6 justify-self-start">

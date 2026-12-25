@@ -43,7 +43,7 @@ async function get<T>(url: string): Promise<T | null> {
     nextCall = Date.now() + config.wikiPauseMs;
     const res = await fetch(url, {
       headers: {
-        "User-Agent": `local-events/${config.version} (${config.wikiContact || "self-hosted event calendar"})`,
+        "User-Agent": `event-calendar/1.0 (${config.wikiContact || "self-hosted"})`,
       },
       signal: AbortSignal.timeout(20_000),
     });
@@ -135,7 +135,9 @@ async function search(name: string, category: Category, context: string): Promis
   const pt = title("pt");
   const other = link(site.slice(0, -4), first.title);
   return {
-    level: pages.length >= INTERNATIONAL ? 3 : views >= WELL_KNOWN_VIEWS ? 2 : 1,
+    level: (1 +
+      Number(pages.length >= INTERNATIONAL) +
+      Number(views >= WELL_KNOWN_VIEWS)) as Fame["level"],
     name,
     what: {
       en: entity?.descriptions?.en?.value ?? hit.description ?? null,
