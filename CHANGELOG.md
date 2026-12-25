@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- OpenRouter's "latest" models, such as `~deepseek/deepseek-flash-latest`, were missing from the model list.
 - When the AI key stops working, Activity says so. Events still get their text and star from the venue's words and Wikipedia.
 - A show with several dates was reported as moved each time one of them had passed.
 

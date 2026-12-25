@@ -44,17 +44,22 @@ export const PROVIDERS: Record<AiProvider, Provider> = {
       const list = await getModels<{
         id: string;
         name?: string;
+        supported_parameters?: string[];
         pricing?: { prompt?: string; completion?: string };
-      }>(`${baseUrl}/models?supported_parameters=structured_outputs`, apiKey);
-      return list
-        .map((m) => ({
-          id: m.id,
-          name: m.name ?? m.id,
-          promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6,
-          completionPrice: Number(m.pricing?.completion ?? 0) * 1e6,
-        }))
-        .filter((m) => m.promptPrice >= 0 && !m.id.endsWith(":batch"))
-        .sort(byName);
+      }>(`${baseUrl}/models`, apiKey);
+      return (
+        list
+          // Not with their own filter: it leaves out aliases such as "~openai/gpt-mini-latest".
+          .filter((m) => m.supported_parameters?.includes("structured_outputs"))
+          .map((m) => ({
+            id: m.id,
+            name: m.name ?? m.id,
+            promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6,
+            completionPrice: Number(m.pricing?.completion ?? 0) * 1e6,
+          }))
+          .filter((m) => m.promptPrice >= 0 && !m.id.endsWith(":batch"))
+          .sort(byName)
+      );
     },
   },
   compatible: {

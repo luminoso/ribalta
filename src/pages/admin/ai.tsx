@@ -175,7 +175,7 @@ function Settings({ settings }: { settings: AiSettings }) {
         </h2>
         <p className="mt-1 max-w-[60ch] text-muted-foreground">
           {provider === "openrouter"
-            ? "Loaded from OpenRouter, which reports what each model supports."
+            ? 'OpenRouter\'s public list, the same for every key. Models named "latest" always point to the newest version.'
             : current.baseUrl
               ? `Loaded from ${current.baseUrl}. It does not say which models support structured output. An answer in the wrong shape is refused and nothing is stored.`
               : "Save the address to load its models."}
@@ -220,6 +220,11 @@ function Settings({ settings }: { settings: AiSettings }) {
                       >
                         {m.name}
                       </button>
+                      {m.name !== m.id && (
+                        <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                          {m.id}
+                        </span>
+                      )}
                     </td>
                     {priced && (
                       <>

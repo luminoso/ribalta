@@ -18,6 +18,7 @@ const { config } = await import("../server/env.ts");
 const { openDb } = await import("../server/db.ts");
 const { browserLang, createApp } = await import("../server/app.ts");
 const { createSession, newPassword } = await import("../server/auth.ts");
+const { PROVIDERS } = await import("../server/providers.ts");
 const { aiConfig } = await import("../server/scrape/ai.ts");
 const { skeleton } = await import("../server/scrape/generate.ts");
 const { logAdmin, adminLog } = await import("../server/audit.ts");
@@ -35,6 +36,24 @@ let asked: {
   body: { messages: { content: string }[] } & Record<string, unknown>;
 }[] = [];
 const server = createServer(async (req, res) => {
+  if (req.url === "/or/models") {
+    res.setHeader("Content-Type", "application/json");
+    const model = (id: string, supported_parameters: string[], prompt = "0.000001") => ({
+      id,
+      supported_parameters,
+      pricing: { prompt, completion: prompt },
+    });
+    return res.end(
+      JSON.stringify({
+        data: [
+          model("~a/flash-latest", ["structured_outputs"]),
+          model("a/flash:batch", ["structured_outputs"]),
+          model("a/old", ["tools"]),
+          model("a/router", ["structured_outputs"], "-1"),
+        ],
+      }),
+    );
+  }
   if (req.url === "/v1/models") {
     res.setHeader("Content-Type", "application/json");
     return res.end(JSON.stringify({ data: [{ id: "small" }, { id: "big" }] }));
@@ -337,4 +356,14 @@ test("backups can be downloaded and imported, by the admin only", async () => {
   cookie = `admin_session=${createSession(db, "password", "admin").value}`;
   assert.equal((await upload(cookie)).status, 200);
   assert.equal((await call("/login", "POST", { password: own }, false)).status, 200);
+});
+
+test("OpenRouter's list has its aliases, and only models with structured output", async () => {
+  PROVIDERS.openrouter.baseUrl = `${base}/or`;
+  const { data } = await call<{ id: string }[]>("/ai/models?provider=openrouter");
+  PROVIDERS.openrouter.baseUrl = "https://openrouter.ai/api/v1";
+  assert.deepEqual(
+    data.map((m) => m.id),
+    ["~a/flash-latest"],
+  );
 });
