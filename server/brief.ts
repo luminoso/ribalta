@@ -38,6 +38,8 @@ export function briefOf(summary: string | null, description: string | null): str
   }
   // A director's name alone does not say what the film is about, so a long plot is cut instead.
   if (brief.length < ENOUGH && text.length > MAX) brief = text;
+  // The quotation may close long after the part that is kept.
+  if (/^["“«][^"”»]*$/.test(brief)) brief = brief.slice(1);
   if (brief.length <= MAX) return brief;
   return `${brief.slice(0, MAX).replace(/[\s,;:.]*\s\S*$/, "")}...`;
 }

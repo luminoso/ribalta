@@ -49,3 +49,13 @@ test("short or missing text", () => {
   assert.equal(briefOf(null, "Concerto."), "Concerto.");
   assert.equal(briefOf("Concerto.", "Concerto."), "Concerto.");
 });
+
+test("a quotation that is cut off loses its opening mark", () => {
+  assert.equal(
+    briefOf(
+      null,
+      '"Há segredos que parecem perfeitos até ao dia em que tudo começa a correr mal. Joaquim tem duas vidas."',
+    ),
+    "Há segredos que parecem perfeitos até ao dia em que tudo começa a correr mal.",
+  );
+});

@@ -23,8 +23,9 @@ function AiPage() {
     <>
       <PageTitle>AI</PageTitle>
       <p className="-mt-3 mb-6 max-w-[70ch] text-muted-foreground">
-        For pages that rules cannot follow. The page's text goes to a model, which fills in a fixed
-        list of fields. It is called only for sources set to AI, and only when that text changes.
+        The model has two jobs: reading events from pages that rules cannot follow, and describing
+        each event in a sentence. Both use structured output, and both ask again only when the text
+        changes.
       </p>
       <LoadError error={error} />
       {data && <Settings settings={data} />}
