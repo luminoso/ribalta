@@ -36,6 +36,17 @@ function State({ source: s }: { source: PublicStatus["sources"][number] }) {
   );
 }
 
+const strip = (s: PublicStatus["sources"][number]) => (
+  <HistoryStrip
+    history={s.history.map((h) => ({ ...h, title: dateTime(h.at) }))}
+    labels={{
+      ok: (n) => plural(n, "evento", "eventos"),
+      failed: "falhas",
+      summary: "Leituras",
+    }}
+  />
+);
+
 function StatusPage() {
   const { data, error } = useQuery({
     queryKey: ["status"],
@@ -78,18 +89,24 @@ function StatusPage() {
                 : data.nextRun && `A próxima é ${dateTime(data.nextRun)}.`}
             </p>
 
-            <div className="mt-8 overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-6 [&_th]:pr-6 [&_th]:pb-2 [&_th]:font-semibold">
+            <div className="mt-8">
+              <table className="w-full text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-4 md:[&_td]:pr-6 [&_td]:align-top [&_th]:pr-6 [&_th]:pb-2 [&_th]:font-semibold">
                 <thead>
                   <tr>
                     <th scope="col">Fonte</th>
-                    <th scope="col">Estado</th>
+                    <th scope="col" className="max-md:hidden">
+                      Estado
+                    </th>
                     <th scope="col">Última leitura</th>
-                    <th scope="col">Última mudança</th>
+                    <th scope="col" className="max-md:hidden">
+                      Última mudança
+                    </th>
                     <th scope="col" className="text-right">
                       Eventos
                     </th>
-                    <th scope="col">Leituras recentes</th>
+                    <th scope="col" className="max-md:hidden">
+                      Leituras recentes
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -99,27 +116,27 @@ function StatusPage() {
                         <a href={s.url} target="_blank" rel="noreferrer" className="link">
                           {s.name}
                         </a>
+                        <div className="mt-1 grid gap-2 md:hidden">
+                          <State source={s} />
+                          {s.lastChange && (
+                            <span className="data text-muted-foreground">
+                              Mudou {ago(s.lastChange)}
+                            </span>
+                          )}
+                          {strip(s)}
+                        </div>
                       </td>
-                      <td>
+                      <td className="max-md:hidden">
                         <State source={s} />
                       </td>
                       <td className="data text-[15px]">
                         {s.lastChecked ? ago(s.lastChecked) : "nunca"}
                       </td>
-                      <td className="data text-[15px]">
+                      <td className="data text-[15px] max-md:hidden">
                         {s.lastChange ? ago(s.lastChange) : "nenhuma"}
                       </td>
                       <td className="data text-right text-[15px]">{s.upcoming}</td>
-                      <td>
-                        <HistoryStrip
-                          history={s.history.map((h) => ({ ...h, title: dateTime(h.at) }))}
-                          labels={{
-                            ok: (n) => plural(n, "evento", "eventos"),
-                            failed: "falhas",
-                            summary: "Leituras",
-                          }}
-                        />
-                      </td>
+                      <td className="max-md:hidden">{strip(s)}</td>
                     </tr>
                   ))}
                 </tbody>

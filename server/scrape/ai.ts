@@ -173,7 +173,8 @@ export async function parseWithAi(
   const hash = createHash("sha256")
     .update(JSON.stringify([text, links, ai.model, hint]))
     .digest("hex");
-  if (previous?.result && previous.hash === hash) {
+  // An empty answer may have been a slip, so it is asked again.
+  if (previous?.result && previous.result !== "[]" && previous.hash === hash) {
     return { items: JSON.parse(previous.result) as Parsed[], cost: 0, hash, warnings };
   }
 
@@ -227,9 +228,8 @@ export async function parseWithAi(
   const items = output.events.map((e): Parsed => {
     const url = (e.link && links[e.link - 1]) || base;
     const u = new URL(url);
-    let key = `${u.host}${u.pathname}${u.search}`;
-    // Pages without a link per event share one URL, so the title tells them apart.
-    if (url === base || seen.has(key)) key += `#${slug(e.title)}`;
+    // Such pages often give several events one link, so the title is always part of the key.
+    const key = `${u.host}${u.pathname}${u.search}#${slug(e.title)}`;
     const repeated = seen.has(key);
     seen.add(key);
     return {

@@ -87,7 +87,7 @@ export function EventsTable({
                 isWeekend(day) && "bg-sand",
               )}
             >
-              <td className="data text-[15px] whitespace-nowrap tabular-nums">
+              <td className="data text-[15px] whitespace-nowrap">
                 {day === now ? "hoje" : shortDate(day)}
                 <span className="text-muted-foreground max-sm:block sm:ml-2">
                   {session.end ? `até ${dayMonth(session.end)}` : time(session)}
@@ -115,7 +115,7 @@ export function EventsTable({
                 {e.venue}
                 {e.city && !e.venue.includes(e.city) && `, ${e.city}`}
               </td>
-              <td className="data text-right text-[15px] whitespace-nowrap tabular-nums">
+              <td className="data text-right text-[15px] whitespace-nowrap">
                 {soldOut ? <SoldOutLabel /> : price(e)}
               </td>
             </tr>

@@ -14,9 +14,9 @@ cp .env.example .env    # set ADMIN_PASSWORD, and BYPARR_URL if you have Byparr
 docker compose up -d --build
 ```
 
-Open http://localhost:8080. The first reading starts by itself and takes about five minutes, because it opens every event's own page. Later ones open only new events, plus a weekly refresh.
+Open http://localhost:8080. The first reading starts by itself and takes about six minutes, because it opens every event's own page and copies its poster. Later ones open only new events, plus a weekly refresh.
 
-Everything the app stores (database, notification keys, sessions) is in the `data` volume. Back that up.
+Everything the app stores (events, posters, settings, notification keys) is in the `data` volume. Back that up.
 
 ### In a Docker stack
 
@@ -32,7 +32,7 @@ With more than one node, push the image to a registry and set `IMAGE`. Keep one 
 
 ### Notifications need HTTPS
 
-Browsers only allow push notifications on `https://` addresses and on `localhost`. Put the app behind your reverse proxy with a certificate, pass the original `Host` header, and set `TRUST_PROXY=true`. On iPhone and iPad the reader must first add the page to the home screen.
+Browsers only allow push notifications on `https://` addresses and on `localhost`. Put the app behind your reverse proxy with a certificate, pass the original `Host` header, and set `TRUST_PROXY=true`. Without that setting every visitor looks like one, so ten wrong passwords from anyone lock the admin sign-in for 15 minutes. On iPhone and iPad the reader must first add the page to the home screen.
 
 If the site is open to the internet, consider limiting `/admin` and `/api/admin` to your own network at the proxy.
 
@@ -97,7 +97,7 @@ Prefer rules where they work: they are free, and they cannot invent a date.
 
 ## Privacy
 
-There are no third-party scripts. One cookie, `prefs`, remembers filters, view and theme. Visits are counted with a hash of address and browser whose random salt changes daily, so a visitor cannot be followed from one day to the next. Posters load from the ticket sites, which see the reader's address when they do.
+There are no third-party scripts. One cookie, `prefs`, remembers filters, view and theme. Visits are counted with a hash of address and browser whose random salt changes daily, so a visitor cannot be followed from one day to the next. Posters are copied once and served from here, so the venues' sites never see your readers.
 
 ## Development
 

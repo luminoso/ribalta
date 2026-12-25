@@ -6,6 +6,10 @@ import { startRun } from "./scrape/run.ts";
 const [command, arg] = process.argv.slice(2);
 const db = openDataDb();
 if (command === "scrape") {
+  if (arg && !db.prepare("SELECT 1 FROM sources WHERE id = ?").get(arg)) {
+    const ids = db.prepare("SELECT id FROM sources").all() as { id: string }[];
+    throw new Error(`No source "${arg}". There are: ${ids.map((s) => s.id).join(", ")}`);
+  }
   await startRun(db, "cli", arg)!.done;
 } else if (command === "import-state" && arg) {
   const { matched, total } = importState(db, readFileSync(arg, "utf8"));

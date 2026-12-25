@@ -1,7 +1,10 @@
 import type { Session } from "../../shared/types.ts";
+import { lisbonNow } from "../env.ts";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"];
+const WEEKDAY =
+  /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado|dom|seg|ter|qua|qui|sex|sab)(-feira)?\b[.,]?/g;
 const MONTH =
   "(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\\b\\.?";
 const YEAR = "(?:\\s*(?:de\\s+)?(20\\d{2}))?";
@@ -52,6 +55,29 @@ function resolve(
   return inWindow[0] ?? null;
 }
 
+/** A range with no year is the one going on today if there is one, else the nearest to come. */
+function resolveRange(
+  startIn: (year: number) => string | null,
+  endIn: (year: number) => string | null,
+  endYear: string | undefined,
+  today: string,
+): [string, string] | null {
+  const now = Number(today.slice(0, 4));
+  const ranges = (endYear ? [Number(endYear)] : [now - 1, now, now + 1]).flatMap((y) => {
+    const end = endIn(y);
+    const same = startIn(y);
+    const start = same && end && same > end ? startIn(y - 1) : same;
+    return start && end ? [[start, end] as [string, string]] : [];
+  });
+  if (endYear) return ranges[0] ?? null;
+  const from = addDays(today, -60);
+  return (
+    ranges.find(([start, end]) => start <= today && end >= today) ??
+    ranges.find(([, end]) => end >= from) ??
+    null
+  );
+}
+
 const monthIndex = (name: string) => MONTHS.indexOf(name.slice(0, 3));
 
 function range(start: string, end: string): Session[] {
@@ -63,18 +89,21 @@ function range(start: string, end: string): Session[] {
 
 /** Reads the dates in one piece of text, in ISO or Portuguese. Returns [] when there are none. */
 export function parseDates(raw: string, today: string): Session[] {
-  const iso = [...raw.matchAll(/(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/g)].flatMap(
-    (m) => {
-      const day = makeDay(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-      return day ? [{ start: m[4] ? `${day}T${m[4]}:${m[5]}` : day }] : [];
-    },
-  );
+  const iso = [
+    ...raw.matchAll(
+      /(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?/g,
+    ),
+  ].flatMap((m) => {
+    if (m[6]) return [{ start: lisbonNow(new Date(m[0])) }];
+    const day = makeDay(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return day ? [{ start: m[4] ? `${day}T${m[4]}:${m[5]}` : day }] : [];
+  });
   if (iso.length) return iso;
 
   const text = strip(raw);
-  const weekday = WEEKDAYS.findIndex((w) => new RegExp(`\\b${w}`).test(text));
+  const weekday = WEEKDAYS.indexOf((text.match(WEEKDAY)?.[0] ?? "").slice(0, 3));
   const sessions: Session[] = [];
-  let rest = text;
+  let rest = text.replace(WEEKDAY, " ").replace(/\s+/g, " ");
   const take = (pattern: string, use: (m: RegExpMatchArray) => Session[]) => {
     rest = rest.replace(new RegExp(pattern, "g"), (...args) => {
       const groups = args.slice(
@@ -93,14 +122,15 @@ export function parseDates(raw: string, today: string): Session[] {
   take(
     `\\b${DAY}(?:\\s*(?:de\\s+)?${MONTH}${YEAR})?\\s*(?:a|ate|-|–)\\s*${DAY}\\s*(?:de\\s+)?${MONTH}${YEAR}`,
     (m) => {
-      const end = resolve(Number(m[4]), monthIndex(m[5]!), m[6], today, -1);
-      if (!end) return [];
-      const startMonth = monthIndex(m[2] ?? m[5]!);
-      const endYear = Number(end.slice(0, 4));
-      const sameYear = makeDay(Number(m[3] ?? endYear), startMonth, Number(m[1]));
-      const start =
-        sameYear && sameYear > end ? makeDay(endYear - 1, startMonth, Number(m[1])) : sameYear;
-      return start ? range(start, end) : [{ start: end }];
+      const [d1, d2] = [Number(m[1]), Number(m[4])];
+      const [m1, m2] = [monthIndex(m[2] ?? m[5]!), monthIndex(m[5]!)];
+      const found = resolveRange(
+        (y) => makeDay(y, m1, d1),
+        (y) => makeDay(y, m2, d2),
+        m[6],
+        today,
+      );
+      return found ? range(...found) : [];
     },
   );
   take(`\\bate\\s+(?:ao?\\s+(?:dia\\s+)?)?${DAY}\\s*(?:de\\s+)?${MONTH}${YEAR}`, (m) => {
@@ -119,19 +149,21 @@ export function parseDates(raw: string, today: string): Session[] {
   });
   if (!sessions.length) {
     take(`\\b${MONTH}${YEAR}\\s*(?:a|ate|-|–)\\s*${MONTH}${YEAR}`, (m) => {
-      const lastMonth = monthIndex(m[3]!);
-      const endFirst = resolve(1, lastMonth, m[4], today, -1);
-      if (!endFirst) return [];
-      const year = Number(endFirst.slice(0, 4));
-      const firstMonth = monthIndex(m[1]!);
-      const start = makeDay(firstMonth > lastMonth ? year - 1 : year, firstMonth, 1)!;
-      return [{ start, end: isoDay(Date.UTC(year, lastMonth + 1, 0)) }];
+      const [m1, m2] = [monthIndex(m[1]!), monthIndex(m[3]!)];
+      const found = resolveRange(
+        (y) => makeDay(y, m1, 1),
+        (y) => isoDay(Date.UTC(y, m2 + 1, 0)),
+        m[4],
+        today,
+      );
+      return found ? range(...found) : [];
     });
   }
 
   // A time belongs to the date only when the text names a single day.
   const only = sessions[0];
   // "09h00 - 17h00" is one session with a closing time.
+  rest = rest.replace(/duracao\D{0,15}\d+\s*h\s*\d*/g, " ");
   rest = rest.replace(/(\d{1,2}[h:]\d{0,2})\s*[-–]\s*\d{1,2}[h:]\d{0,2}/g, "$1");
   if (sessions.length === 1 && only && !only.end) {
     const times = [...rest.matchAll(/\b([01]?\d|2[0-3])(?:h([0-5]\d)?|:([0-5]\d))/g)];

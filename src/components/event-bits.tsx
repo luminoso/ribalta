@@ -18,17 +18,16 @@ export function SoldOutLabel() {
   );
 }
 
-/** Posters come from the ticket sites, so any of them can be missing. */
+/** Not every event has a poster. Its space stays empty so the columns still line up. */
 export function Poster({ event, className }: { event: EventItem; className?: string }) {
   const [failed, setFailed] = useState(false);
-  if (!event.image || failed) return <div className={cn("bg-muted", className)} />;
+  if (!event.image || failed) return <div className={className} />;
   return (
     <img
       src={event.image}
       alt=""
       loading="lazy"
       decoding="async"
-      referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={cn("bg-muted object-cover", className)}
     />

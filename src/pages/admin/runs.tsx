@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import {
   ChangeList,
   changeSummary,
+  runScope,
   LoadError,
   PageTitle,
   Problems,
@@ -38,7 +39,13 @@ export function RunItem({ run, open }: { run: Run; open?: boolean }) {
         <span className="max-sm:col-start-2">
           {run.status === "running"
             ? `${run.sources.length} sources read so far`
-            : changeSummary(run.sources.map((s) => s.changes))}
+            : runScope(run.sources)}
+          {run.status !== "running" && (
+            <span className="text-muted-foreground">
+              {". "}
+              {changeSummary(run.sources.map((s) => s.changes))}
+            </span>
+          )}
           {failed > 0 && <span className="text-destructive">, {failed} failed</span>}
         </span>
         <span className="data text-sm text-muted-foreground max-sm:col-start-2 sm:pr-2">

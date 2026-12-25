@@ -5,6 +5,7 @@ import { after, before, beforeEach, test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
 
 process.env.OPENROUTER_API_KEY = "test-key";
+process.env.SCRAPE_PAUSE_MS = "0";
 const { openDb, setSetting } = await import("../server/db.ts");
 const { upcomingEvents } = await import("../server/events.ts");
 const { startRun } = await import("../server/scrape/run.ts");
@@ -14,7 +15,11 @@ const { lisbonNow } = await import("../server/env.ts");
 const TODAY = lisbonNow().slice(0, 10);
 const day = (n: number) => addDays(TODAY, n);
 
-let shows: { id: number; title: string; date: string; soldOut?: boolean }[] = [];
+let shows: { id: number; title: string; date: string; soldOut?: boolean; img?: string }[] = [];
+let details: Record<string, string> = {};
+let posterStatus = 200;
+let posterCalls = 0;
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 let status = 200;
 let aiCalls = 0;
 let aiAnswer: unknown;
@@ -30,12 +35,23 @@ const server = createServer((req, res) => {
     );
     return;
   }
+  if (req.url!.startsWith("/img/")) {
+    posterCalls++;
+    res.statusCode = posterStatus;
+    res.end(req.url === "/img/fake.png" ? "<svg onload=alert(1)>" : PNG);
+    return;
+  }
+  const detail = details[req.url!];
+  if (detail) {
+    res.end(detail);
+    return;
+  }
   res.statusCode = status;
   res.end(
     `<body>${shows
       .map(
         (s) =>
-          `<li><a href="/e/${s.id}">${s.title}</a><time>${s.date}</time>${s.soldOut ? "<b>Esgotado</b>" : ""}</li>`,
+          `<li><a href="/e/${s.id}">${s.title}</a><time>${s.date}</time>${s.soldOut ? "<b>Esgotado</b>" : ""}${s.img ? `<img src="${s.img}">` : ""}</li>`,
       )
       .join("")}</body>`,
   );
@@ -52,6 +68,9 @@ after(() => server.close());
 beforeEach(() => {
   status = 200;
   aiCalls = 0;
+  details = {};
+  posterStatus = 200;
+  posterCalls = 0;
   shows = [
     { id: 1, title: "Alfa", date: day(5) },
     { id: 2, title: "Beta", date: day(9) },
@@ -60,7 +79,13 @@ beforeEach(() => {
   db.exec("DELETE FROM sources");
   const recipe = JSON.stringify({
     item: "li",
-    fields: { title: "a", url: { sel: "a", attr: "href" }, date: "time", soldOut: "b" },
+    fields: {
+      title: "a",
+      url: { sel: "a", attr: "href" },
+      date: "time",
+      soldOut: "b",
+      image: { sel: "img", attr: "src" },
+    },
   });
   db.prepare("INSERT INTO sources (id, name, url, recipe) VALUES ('s', 'Sala', ?, ?)").run(
     base,
@@ -170,4 +195,108 @@ test("AI parser: cites real links, and is not called again for an unchanged page
   shows.pop();
   assert.match((await run()).error!, /did not match/);
   assert.deepEqual(titles(), ["Alfa", "Beta"]);
+});
+
+const useDetail = () =>
+  db.exec(`UPDATE sources SET recipe = json_set(recipe, '$.detail', json('{"date":"p"}'))`);
+const inPortuguese = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString("pt-PT", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+test("a finished event that is still listed is never announced", async () => {
+  useDetail();
+  await run();
+  shows.push({ id: 7, title: "Ciclo", date: `até ${inPortuguese(day(30))}` });
+  details["/e/7"] = `<p>${day(-9)}T21:00</p><p>${day(-2)}T21:00</p>`;
+  for (let i = 0; i < 2; i++) {
+    const { changes } = await run();
+    assert.deepEqual([changes.new, changes.returned], [[], []]);
+  }
+  // The same when it was tracked while it was still to come.
+  details["/e/7"] = `<p>${day(3)}T21:00</p><p>${day(4)}T21:00</p>`;
+  assert.deepEqual((await run()).changes.new, ["Ciclo"]);
+  details["/e/7"] = `<p>${day(-9)}T21:00</p><p>${day(-2)}T21:00</p>`;
+  db.exec("UPDATE events SET detail_at = NULL, announced_at = NULL");
+  await run();
+  assert.deepEqual((await run()).changes.returned, []);
+  assert.equal(titles().includes("Ciclo"), false);
+});
+
+test("an open run is not a date change every day", async () => {
+  shows.push({ id: 8, title: "Exposição", date: `até ${inPortuguese(day(30))}` });
+  await run();
+  db.prepare("UPDATE events SET sessions = ? WHERE title = 'Exposição'").run(
+    JSON.stringify([{ start: day(-1), end: day(30) }]),
+  );
+  assert.deepEqual((await run()).changes.moved, []);
+});
+
+test("a listing with no dates still updates a known event", async () => {
+  useDetail();
+  shows = [{ id: 9, title: "Sem data", date: "brevemente" }];
+  details["/e/9"] = `<p>${day(6)}T21:00</p>`;
+  await run();
+  shows[0]!.soldOut = true;
+  assert.deepEqual((await run()).changes.soldOut, ["Sem data"]);
+  assert.equal(upcomingEvents(db)[0]!.sessions[0]!.start, `${day(6)}T21:00`);
+});
+
+test("an event is only gone when no source lists it", async () => {
+  db.exec(
+    "INSERT INTO sources (id, name, url, recipe, position) SELECT 't', 'Outra', url || '/', recipe, 1 FROM sources",
+  );
+  await run();
+  // Source t stops listing Beta: point it at a page with only Alfa.
+  details["/only-alfa"] = `<li><a href="/e/1">Alfa</a><time>${day(5)}</time></li>`;
+  db.exec("UPDATE sources SET url = rtrim(url, '/') || '/only-alfa' WHERE id = 't'");
+  for (let i = 0; i < 5; i++) assert.deepEqual((await run()).changes.gone, []);
+  assert.deepEqual(titles(), ["Alfa", "Beta"]);
+});
+
+test("AI parser: events that share a link keep their identity, and an empty answer is retried", async () => {
+  setSetting(db, "ai", JSON.stringify({ baseUrl: `${base}/ai`, model: "test/model" }));
+  db.exec("UPDATE sources SET parser = 'ai'");
+  const event = (title: string) => ({
+    title,
+    subtitle: null,
+    venue: null,
+    city: null,
+    category: "Música",
+    dates: [{ start: day(5), end: null }],
+    price: null,
+    sold_out: null,
+    summary: null,
+    link: 1,
+    image: null,
+  });
+  aiAnswer = { events: [] };
+  assert.equal((await run()).ok, false);
+  aiAnswer = { events: [event("Um"), event("Dois")] };
+  assert.equal((await run()).ok, true);
+  assert.equal(aiCalls, 2);
+  shows.pop();
+  aiAnswer = { events: [event("Dois")] };
+  const { changes } = await run();
+  assert.deepEqual([changes.new, changes.moved], [[], []]);
+  assert.deepEqual(titles().sort(), ["Dois", "Um"]);
+});
+
+test("posters are copied once, checked, and retried when the site refuses", async () => {
+  shows[0]!.img = "/img/1.png";
+  shows[1]!.img = "/img/fake.png";
+  posterStatus = 429;
+  await run();
+  assert.equal(posterCalls, 1, "stops at the first refusal");
+  assert.equal(upcomingEvents(db)[0]!.image, null);
+  posterStatus = 200;
+  await run();
+  assert.match(upcomingEvents(db)[0]!.image!, /^\/posters\/\d+\?v=/);
+  assert.equal(upcomingEvents(db)[1]!.image, null, "a file that is not an image is refused");
+  const before = posterCalls;
+  await run();
+  assert.equal(posterCalls, before + 1, "only the missing one is asked for again");
 });

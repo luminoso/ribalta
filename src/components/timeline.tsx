@@ -9,12 +9,10 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
   const cost = price(e);
   const when = session.end ? `até ${dayMonth(session.end)}` : time(session);
   return (
-    <li className="group relative grid grid-cols-[1fr_auto] items-start gap-x-3 rounded-md px-2 py-2.5 hover:bg-foreground/[0.045] md:grid-cols-[3.25rem_minmax(0,1fr)_7rem_7.5rem_3rem] md:items-center md:gap-x-5">
-      <span className="data text-[15px] font-medium tabular-nums max-md:hidden">{when}</span>
+    <li className="group relative grid grid-cols-[1fr_auto] items-start gap-x-3 rounded-md px-2 py-2.5 hover:bg-foreground/[0.045] md:grid-cols-[4.5rem_minmax(0,1fr)_7rem_7.5rem_3rem] md:items-center md:gap-x-5">
+      <span className="data text-[15px] font-medium whitespace-nowrap max-md:hidden">{when}</span>
       <div className="min-w-0">
-        <p className="data text-[15px] leading-tight font-medium tabular-nums empty:hidden md:hidden">
-          {when}
-        </p>
+        <p className="data text-[15px] leading-tight font-medium empty:hidden md:hidden">{when}</p>
         <h3 className="flex flex-wrap items-center gap-x-2 text-[17px] leading-snug font-semibold">
           <Link
             to="/"
@@ -40,7 +38,7 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
         </p>
       </div>
       <span className="data text-[15px] text-muted-foreground max-md:hidden">{e.category}</span>
-      <span className="data text-right text-[15px] tabular-nums max-md:hidden">
+      <span className="data text-right text-[15px] max-md:hidden">
         {soldOut ? <SoldOutLabel /> : cost}
       </span>
       <Poster
@@ -71,7 +69,7 @@ export function Timeline({ entries, now }: { entries: Entry[]; now: string }) {
                 )}
               >
                 <div className="pt-2" aria-hidden>
-                  <span className="block font-day text-4xl leading-[0.85] font-bold tabular-nums sm:text-[44px]">
+                  <span className="block font-day text-4xl leading-[0.85] font-bold sm:text-[44px]">
                     {Number(day.slice(8))}
                   </span>
                   <span className="data mt-1 block text-base leading-tight text-muted-foreground">

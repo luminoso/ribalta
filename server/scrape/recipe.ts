@@ -171,15 +171,24 @@ function calmPart(t: string): string {
   });
 }
 
-/** The lowest price in the text as "7.50", "0" when it says entry is free, null when unknown. */
+const AMOUNT = "\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?";
+/** "7,50 €", or the first amount of "10 a 15 €". */
+const PRICE = new RegExp(`(${AMOUNT})(?:\\s*(?:a|-|–)\\s*(?:${AMOUNT}))?\\s*(?:€|euros?\\b)`, "gi");
+
+const amount = (s: string) =>
+  Number(
+    /^\d{1,3}(\.\d{3})+/.test(s) ? s.replaceAll(".", "").replace(",", ".") : s.replace(",", "."),
+  );
+
+/** The lowest price in the text as "7.5", "0" when entry is free for all, null when unknown. */
 export function parsePrice(text: string | null): string | null {
   if (!text) return null;
-  const prices = [...text.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?\b)/gi)].map((m) =>
-    Number(m[1]!.replace(",", ".")),
+  if (/entrada (livre|gratuita)(?!\s+(para|a|até|aos)\b)/i.test(text)) return "0";
+  const prices = [...text.replace(/descontos?[^.;\n]*/gi, " ").matchAll(PRICE)].map((m) =>
+    amount(m[1]!),
   );
   if (prices.length) return String(Math.min(...prices));
-  if (/entrada (livre|gratuita)|gratuito|grátis/i.test(text)) return "0";
-  return null;
+  return /\b(gratuito|grátis)/i.test(text) ? "0" : null;
 }
 
 const CATEGORY_RULES: [RegExp, Category][] = [

@@ -14,7 +14,7 @@ import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 
 export type View = "cronologia" | "tabela";
 
@@ -91,8 +91,8 @@ function FilterMenu({
           <Button variant="outline" className={cn("bg-card", chosen.length && "border-primary")} />
         }
       >
-        {chosen.length === 1 ? chosen[0] : label}
-        {chosen.length > 1 && <span className="data">({chosen.length})</span>}
+        {label}
+        {chosen.length > 0 && <span className="data">({chosen.length})</span>}
         <ChevronDown className="text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent
@@ -170,7 +170,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
     return () => clearTimeout(timer);
   });
   return (
-    <div className="relative min-w-36 flex-1 sm:max-w-72">
+    <div className="relative min-w-36 flex-1 md:w-48 md:flex-none">
       <SearchIcon
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -204,10 +204,11 @@ export function FilterBar({
 }) {
   const set = (change: Partial<Filters>) => onChange({ ...filters, ...change });
   const active = activeCount(filters);
+  const shownOnly = Number(filters.hideSoldOut) + Number(filters.onlyNew);
   const result = plural(count, "evento", "eventos");
   const lists = [
     ["Categoria", "categories"],
-    ["Local", "cities"],
+    ["Cidade", "cities"],
     ["Sala", "venues"],
   ] as const;
   const switches = (
@@ -257,7 +258,23 @@ export function FilterBar({
             <PeriodList value={filters.when} onChange={(when) => set({ when })} />
           </PopoverContent>
         </Popover>
-        <div className="flex">{switches}</div>
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="outline"
+                className={cn("bg-card", shownOnly > 0 && "border-primary")}
+              />
+            }
+          >
+            Mostrar
+            {shownOnly > 0 && <span className="data">({shownOnly})</span>}
+            <ChevronDown className="text-muted-foreground" />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-52 gap-0 p-1.5 text-[15px]">
+            {switches}
+          </PopoverContent>
+        </Popover>
       </div>
 
       <Sheet>
@@ -291,18 +308,22 @@ export function FilterBar({
               {switches}
             </fieldset>
           </div>
-          <p className="border-t px-4 py-3 text-muted-foreground" aria-live="polite">
-            {result} com estes filtros
-          </p>
+          <div className="border-t p-4">
+            <SheetClose render={<Button className="h-11 w-full text-base" />}>
+              Ver {result}
+            </SheetClose>
+          </div>
         </SheetContent>
       </Sheet>
 
-      {(active > 0 || filters.q) && (
-        <Button variant="ghost" onClick={() => onChange(NO_FILTERS)} className="px-2">
-          <X />
-          <span className="max-md:sr-only">Limpar</span>
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        onClick={() => onChange(NO_FILTERS)}
+        className={cn("px-2", !active && !filters.q && "invisible max-md:hidden")}
+      >
+        <X />
+        <span className="max-md:sr-only">Limpar</span>
+      </Button>
 
       <div className="flex items-center gap-3 md:ml-auto max-md:w-full max-md:justify-between">
         <p className="data text-[15px] text-muted-foreground" aria-live="polite">

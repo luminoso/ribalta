@@ -30,6 +30,11 @@ const cases: [string, unknown][] = [
     "Terça-feira, 30 Março 2027\n09h00 - 17h00 — Teatro Aveirense",
     [{ start: "2027-03-30T09:00", room: "Teatro Aveirense" }],
   ],
+  ["5 de janeiro, 19h00 (duração 1h30)", [{ start: "2027-01-05T19:00" }]],
+  ["sex 8 e sáb 9 janeiro", [{ start: "2027-01-08" }, { start: "2027-01-09" }]],
+  ["Quarteto, 1 dezembro", [{ start: "2026-12-01" }]],
+  ["2027-07-16T20:30:00Z", [{ start: "2027-07-16T21:30" }]],
+  ["2027-07-16T20:30:00+01:00", [{ start: "2027-07-16T20:30" }]],
   ["31 fevereiro", []],
   ["brevemente", []],
 ];
@@ -50,4 +55,16 @@ test("lastDate covers ranges", () => {
     lastDate([{ start: "2027-01-01", end: "2027-04-30" }, { start: "2027-02-01" }]),
     "2027-04-30",
   );
+});
+
+test("a range that is going on today wins over last year's", () => {
+  assert.deepEqual(parseDates("10 de janeiro a 20 de dezembro", "2027-01-15"), [
+    { start: "2027-01-10", end: "2027-12-20" },
+  ]);
+  assert.deepEqual(parseDates("janeiro a dezembro", "2027-01-05"), [
+    { start: "2027-01-01", end: "2027-12-31" },
+  ]);
+  assert.deepEqual(parseDates("1 a 20 de dezembro", "2027-01-05"), [
+    { start: "2026-12-01", end: "2026-12-20" },
+  ]);
 });

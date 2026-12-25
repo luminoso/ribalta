@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils";
 /** Narrow screens scroll sideways, so a finger can hit a week. Wide ones show every day at once. */
 const minColumn = (width: number) => (width < 640 ? 6.5 : 3);
 
-const tally = (entries: Entry[]) => {
+const MAX_GAP_DAYS = 60;
+
+export const tally = (entries: Entry[]) => {
   const counts = new Map<string, number>();
   for (const e of entries) counts.set(e.day, (counts.get(e.day) ?? 0) + 1);
   return counts;
@@ -41,12 +43,16 @@ export function Ribbon({
     return () => observer.disconnect();
   }, []);
 
-  const { days, totals, max } = useMemo(() => {
+  const { days, totals, later, max } = useMemo(() => {
     const totals = tally(all);
-    const last = all.at(-1)?.day ?? now;
+    // One event half a year after the rest would squeeze everything else, so it is only counted.
+    const dates = [...totals.keys()];
+    const gap = dates.findIndex((d, i) => i > 0 && d > addDays(dates[i - 1]!, MAX_GAP_DAYS));
+    const last = (gap > 0 ? dates[gap - 1] : dates.at(-1)) ?? now;
     const days: string[] = [];
     for (let d = now; d <= last || days.length < 28; d = addDays(d, 1)) days.push(d);
-    return { days, totals, max: Math.max(1, ...totals.values()) };
+    const later = dates.filter((d) => d > last);
+    return { days, totals, later, max: Math.max(1, ...totals.values()) };
   }, [all, now]);
   const counts = useMemo(() => tally(shown), [shown]);
 
@@ -111,82 +117,98 @@ export function Ribbon({
         ref={scroller}
         className="overflow-x-auto overflow-y-hidden rounded-sm [scrollbar-width:none]"
       >
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label="Eventos por dia. Setas para escolher o dia, Enter para ir para lá"
-          aria-valuemin={0}
-          aria-valuemax={days.length - 1}
-          aria-valuenow={cursor ?? Math.max(0, currentIndex)}
-          aria-valuetext={label(cursor ?? Math.max(0, currentIndex))}
-          className="relative h-[72px] cursor-pointer select-none sm:h-[88px]"
-          style={{ width: total }}
-          onPointerMove={(e) => e.pointerType === "mouse" && setHover(indexAt(e))}
-          onPointerLeave={() => setHover(null)}
-          onClick={(e) => {
-            const box = e.currentTarget.getBoundingClientRect();
-            const i = Math.floor((e.clientX - box.left) / column);
-            const day = days[Math.min(days.length - 1, Math.max(0, i))]!;
-            setCursor(null);
-            onJump(day);
-          }}
-          onKeyDown={onKeyDown}
-          onBlur={() => setCursor(null)}
-        >
-          <div className="absolute inset-x-0 top-1 bottom-5" aria-hidden>
-            {days.map((d, i) => {
-              const all = totals.get(d) ?? 0;
-              const n = counts.get(d) ?? 0;
-              return (
-                <div
-                  key={d}
-                  className={cn(
-                    "absolute inset-y-0",
-                    isWeekend(d) && "bg-sand",
-                    pointed === i && "bg-ghost",
-                  )}
-                  style={{ left: i * column, width: column }}
-                >
-                  {all > n && (
+        <div className="relative" style={{ width: total }}>
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label="Eventos por dia. Setas para escolher o dia, Enter para ir para lá"
+            aria-valuemin={0}
+            aria-valuemax={days.length - 1}
+            aria-valuenow={cursor ?? Math.max(0, currentIndex)}
+            aria-valuetext={label(cursor ?? Math.max(0, currentIndex))}
+            className="relative h-[72px] cursor-pointer select-none sm:h-[88px]"
+            style={{ width: total }}
+            onPointerMove={(e) => e.pointerType === "mouse" && setHover(indexAt(e))}
+            onPointerLeave={() => setHover(null)}
+            onClick={(e) => {
+              const box = e.currentTarget.getBoundingClientRect();
+              const i = Math.floor((e.clientX - box.left) / column);
+              const day = days[Math.min(days.length - 1, Math.max(0, i))]!;
+              setCursor(null);
+              onJump(day);
+            }}
+            onKeyDown={onKeyDown}
+            onBlur={() => setCursor(null)}
+          >
+            <div className="absolute inset-x-0 top-1 bottom-6" aria-hidden>
+              {days.map((d, i) => {
+                const all = totals.get(d) ?? 0;
+                const n = counts.get(d) ?? 0;
+                return (
+                  <div
+                    key={d}
+                    className={cn("absolute inset-y-0", pointed === i && "bg-ghost")}
+                    style={{ left: i * column, width: column }}
+                  >
+                    {isWeekend(d) && (
+                      <i className="absolute -bottom-1 left-0 h-[3px] w-full bg-(--weekend)" />
+                    )}
+                    {all > n && (
+                      <i
+                        className={cn(
+                          "absolute bottom-0 left-0 bg-ghost",
+                          pointed === i && "bg-input",
+                        )}
+                        style={{ width: barWidth, height: `${share(all)}%` }}
+                      />
+                    )}
                     <i
                       className={cn(
-                        "absolute bottom-0 left-0 bg-ghost",
-                        pointed === i && "bg-input",
+                        "absolute bottom-0 left-0 transition-[height] duration-200",
+                        n > 0 ? "rounded-t-[1px] bg-primary" : "bg-ghost",
                       )}
-                      style={{ width: barWidth, height: `${share(all)}%` }}
+                      style={{ width: barWidth, height: n > 0 ? `${share(n)}%` : 1 }}
                     />
-                  )}
-                  <i
-                    className={cn(
-                      "absolute bottom-0 left-0 transition-[height] duration-200",
-                      n > 0 ? "rounded-t-[1px] bg-primary" : "bg-ghost",
-                    )}
-                    style={{ width: barWidth, height: n > 0 ? `${share(n)}%` : 1 }}
-                  />
-                </div>
-              );
-            })}
+                  </div>
+                );
+              })}
+            </div>
+            {currentIndex >= 0 && (
+              <span
+                aria-hidden
+                className="absolute top-0 bottom-4 border-l-2 border-foreground transition-[left] duration-200"
+                style={{ left: currentIndex * column }}
+              />
+            )}
+            {labelled.map(({ d, i }) => (
+              <span
+                key={d}
+                aria-hidden
+                className="data absolute bottom-0 border-l pl-1 text-[13px] leading-4 text-muted-foreground"
+                style={{ left: i * column }}
+              >
+                {monthShort(d)}
+                {d.slice(5, 7) === "01" && ` ${d.slice(0, 4)}`}
+              </span>
+            ))}
           </div>
-          {currentIndex >= 0 && (
-            <span
-              aria-hidden
-              className="absolute top-0 bottom-4 border-l-2 border-foreground transition-[left] duration-200"
-              style={{ left: currentIndex * column }}
-            />
-          )}
-          {labelled.map(({ d, i }) => (
-            <span
-              key={d}
-              aria-hidden
-              className="data absolute bottom-0 border-l pl-1 text-[13px] leading-4 text-muted-foreground"
-              style={{ left: i * column }}
+          {later.length > 0 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onJump(later[0]!);
+              }}
+              className="data link absolute right-0 bottom-0 cursor-pointer bg-background pl-2 text-[13px] leading-4"
             >
-              {monthShort(d)}
-              {d.slice(5, 7) === "01" && ` ${d.slice(0, 4)}`}
-            </span>
-          ))}
+              e {plural(later.length, "dia", "dias")} a partir de {monthShort(later[0]!)}
+            </button>
+          )}
         </div>
       </div>
+      <p className="data pointer-events-none absolute top-0 right-0 max-sm:hidden bg-background/85 pl-1 text-[13px] leading-4 text-muted-foreground">
+        máximo {plural(max, "evento", "eventos")} por dia
+      </p>
       {pointed !== null && (
         <span
           aria-hidden

@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   changeSummary,
+  runScope,
   LoadError,
   PageTitle,
   RunButton,
@@ -176,7 +177,10 @@ function Overview() {
                 <StateLabel state={r.status} />
               </span>
               <span className="data w-32 text-muted-foreground">{when(r.startedAt)}</span>
-              <span>{changeSummary(r.sources.map((x) => x.changes))}</span>
+              <span>{runScope(r.sources)}</span>
+              <span className="text-muted-foreground">
+                {changeSummary(r.sources.map((x) => x.changes))}
+              </span>
             </li>
           ))}
         </ul>

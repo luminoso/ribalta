@@ -61,6 +61,14 @@ export function changeSummary(logs: ChangeLog[]): string {
   return parts.join(", ") || "No changes";
 }
 
+/** Which sources a run read, and how many events they listed. */
+export function runScope(sources: RunSource[]): string {
+  const listed = sources.reduce((n, s) => n + s.listed, 0);
+  const [only] = sources;
+  const what = sources.length === 1 && only ? only.sourceName : `${sources.length} sources`;
+  return `${what}, ${listed} listed`;
+}
+
 export function ChangeList({ changes }: { changes: ChangeLog }) {
   const kinds = CHANGE_KINDS.filter((k) => changes[k].length > 0);
   if (!kinds.length) return null;

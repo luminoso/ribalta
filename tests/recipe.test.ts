@@ -120,6 +120,11 @@ test("parsePrice", () => {
   assert.equal(parsePrice("Geral: 7,50 euros"), "7.5");
   assert.equal(parsePrice("Entrada livre"), "0");
   assert.equal(parsePrice("Maiores de 6 anos"), null);
+  assert.equal(parsePrice("10 a 15 €"), "10");
+  assert.equal(parsePrice("1.250,50 €"), "1250.5");
+  assert.equal(parsePrice("Preço: 15 €. Desconto de 3 € para estudantes"), "15");
+  assert.equal(parsePrice("Entrada livre. Jantar 20€"), "0");
+  assert.equal(parsePrice("Entrada livre para crianças. Geral 10€"), "10");
 });
 
 test("categorize", () => {

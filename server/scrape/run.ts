@@ -13,6 +13,7 @@ import { notifyNew } from "../push.ts";
 import { parseWithAi } from "./ai.ts";
 import { addDays, lastDate } from "./dates.ts";
 import { fetchPage } from "./fetch.ts";
+import { fetchPosters } from "./posters.ts";
 import {
   categorize,
   parseDetail,
@@ -23,7 +24,8 @@ import {
 } from "./recipe.ts";
 
 const DETAIL_MAX_AGE_DAYS = 7;
-const PAUSE_MS = 700;
+/** Between requests to one site. Tests set it to 0. */
+const PAUSE_MS = Number(process.env.SCRAPE_PAUSE_MS ?? 700);
 
 export interface SourceRecord {
   id: string;
@@ -44,6 +46,7 @@ interface EventRecord {
   key: string;
   title: string;
   status: string;
+  sessions: string;
   listed_dates: string;
   detail_at: string | null;
   last_date: string;
@@ -61,6 +64,10 @@ export function chooseSessions(listed: Parsed["sessions"], detail: Parsed["sessi
   if (detail.length === 1 && listed.some((s) => s.end)) return listed;
   return detail;
 }
+
+/** The days only. An open run ("até 15 dezembro") starts today every day, so its end stands for it. */
+const daysOf = (sessions: Parsed["sessions"]) =>
+  JSON.stringify(sessions.map((s) => (s.end ?? s.start).slice(0, 10)));
 
 async function readListing(db: DatabaseSync, source: SourceRecord, today: string) {
   const recipe = Recipe.parse(JSON.parse(source.recipe));
@@ -156,14 +163,14 @@ async function runSource(
     for (const item of items) {
       if (item.excludedBy || item.problem) continue;
       const known = find.get(item.key) as EventRecord | undefined;
-      const listedDates = JSON.stringify(item.sessions);
-      const datesMoved = known !== undefined && known.listed_dates !== listedDates;
+      const listedDates = daysOf(item.sessions);
+      const relisted = known !== undefined && known.listed_dates !== listedDates;
 
       let detail: Detail | null = null;
       const stale = !known?.detail_at || known.detail_at < addDays(today, -DETAIL_MAX_AGE_DAYS);
       const over = item.sessions.length > 0 && lastDate(item.sessions) < today;
       if (over && !known) continue;
-      if (recipe.detail && source.parser === "rules" && !over && (stale || datesMoved)) {
+      if (recipe.detail && source.parser === "rules" && !over && (stale || relisted)) {
         await pause(PAUSE_MS);
         try {
           detail = parseDetail((await fetchPage(item.url!, source.fetch_mode)).html, recipe, today);
@@ -173,11 +180,15 @@ async function runSource(
       }
 
       const sessions = chooseSessions(item.sessions, detail?.sessions ?? []);
-      if (!sessions.length) {
-        if (known) present.add(known.id);
-        else result.warnings.push(`Skipped "${item.title}": no date found`);
+      if (!known && !sessions.length) {
+        result.warnings.push(`Skipped "${item.title}": no date found`);
         continue;
       }
+      // Without a fresh detail page, unchanged listing dates must not wipe the known times.
+      const rewrite = sessions.length > 0 && (!known || detail !== null || relisted);
+      const last = rewrite ? lastDate(sessions) : known!.last_date;
+      const past = last < today;
+      if (!known && past) continue;
 
       db.exec("BEGIN");
       try {
@@ -202,7 +213,7 @@ async function runSource(
               detail?.price ?? item.price,
               item.status,
               JSON.stringify(sessions),
-              lastDate(sessions),
+              last,
               listedDates,
               today,
               source.baselined ? today : null,
@@ -214,7 +225,7 @@ async function runSource(
           const { m } = db
             .prepare("SELECT min(misses) AS m FROM event_sources WHERE event_id = ?")
             .get(id) as { m: number | null };
-          const returned = (m !== null && m >= MAX_MISSES) || (known.last_date < today && !over);
+          const returned = !past && ((m !== null && m >= MAX_MISSES) || known.last_date < today);
           db.prepare(
             `UPDATE events SET title = ?, subtitle = ?, venue = ?, city = ?, category = ?,
                description = coalesce(?, description), image = ?, url = ?,
@@ -236,18 +247,19 @@ async function runSource(
             returned && source.baselined ? today : known.announced_at,
             id,
           );
-          // Without a fresh detail page, unchanged listing dates must not wipe the known times.
-          if (detail || datesMoved) {
+          if (rewrite) {
             db.prepare("UPDATE events SET sessions = ?, last_date = ? WHERE id = ?").run(
               JSON.stringify(sessions),
-              lastDate(sessions),
+              last,
               id,
             );
           }
           if (returned) changes.returned.push(item.title);
           else if (known.status !== item.status && known.status !== "unknown") {
             changes[item.status === "sold_out" ? "soldOut" : "onSale"].push(item.title);
-          } else if (datesMoved) changes.moved.push(item.title);
+          } else if (rewrite && daysOf(sessions) !== daysOf(JSON.parse(known.sessions))) {
+            changes.moved.push(item.title);
+          }
           if (returned && source.baselined) {
             fresh.push(toEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(id)!));
           }
@@ -281,10 +293,14 @@ async function runSource(
       db.prepare(
         "UPDATE event_sources SET misses = misses + 1 WHERE event_id = ? AND source_id = ?",
       ).run(t.id, source.id);
-      if (t.misses + 1 >= MAX_MISSES) changes.gone.push(t.title);
+      const { n } = db
+        .prepare("SELECT count(*) AS n FROM event_sources WHERE event_id = ? AND misses < ?")
+        .get(t.id, MAX_MISSES) as { n: number };
+      if (n === 0) changes.gone.push(t.title);
     }
     db.prepare("UPDATE sources SET baselined = 1 WHERE id = ?").run(source.id);
     result.ok = true;
+    result.warnings.push(...(await fetchPosters(db, source.id, today, PAUSE_MS * 2)));
   } catch (e) {
     result.error = (e as Error).message;
   }
@@ -312,8 +328,10 @@ export function startRun(
   running = true;
   const runId = Number(
     db
-      .prepare("INSERT INTO runs (trigger, started_at, status) VALUES (?, ?, 'running')")
-      .run(trigger, new Date().toISOString()).lastInsertRowid,
+      .prepare(
+        "INSERT INTO runs (trigger, started_at, status, only_source) VALUES (?, ?, 'running', ?)",
+      )
+      .run(trigger, new Date().toISOString(), sourceId ?? null).lastInsertRowid,
   );
 
   const work = async () => {

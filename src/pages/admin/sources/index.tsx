@@ -45,21 +45,29 @@ function Sources() {
       </PageTitle>
       <LoadError error={error} />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-5 [&_th]:pr-5 [&_th]:pb-2 [&_th]:font-semibold">
+        <table className="w-full text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-3 md:[&_td]:pr-5 [&_th]:pr-5 [&_th]:pb-2 [&_th]:font-semibold">
           <thead>
             <tr>
               <th scope="col">On</th>
               <th scope="col">Source</th>
-              <th scope="col">Last reading</th>
-              <th scope="col">Checked</th>
-              <th scope="col">Changed</th>
+              <th scope="col" className="max-md:hidden">
+                Last reading
+              </th>
+              <th scope="col" className="max-md:hidden">
+                Checked
+              </th>
+              <th scope="col" className="max-md:hidden">
+                Changed
+              </th>
               <th scope="col" className="text-right">
                 Upcoming
               </th>
-              <th scope="col" className="text-right">
+              <th scope="col" className="text-right max-md:hidden">
                 Ever seen
               </th>
-              <th scope="col">Listed per reading</th>
+              <th scope="col" className="max-md:hidden">
+                Listed per reading
+              </th>
               <th scope="col">
                 <span className="sr-only">Actions</span>
               </th>
@@ -87,17 +95,29 @@ function Sources() {
                     {new URL(s.url).host}, {s.parser === "ai" ? "AI parser" : "rules"}
                     {s.fetchMode !== "auto" && `, ${s.fetchMode}`}
                   </span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 md:hidden">
+                    <StateLabel state={sourceState(s)} />
+                    {s.lastRun && (
+                      <span className="data text-muted-foreground">
+                        {when(s.lastRun.startedAt)}
+                      </span>
+                    )}
+                  </span>
                 </td>
-                <td>
+                <td className="max-md:hidden">
                   <StateLabel state={sourceState(s)} />
                 </td>
-                <td className="data whitespace-nowrap">
+                <td className="data whitespace-nowrap max-md:hidden">
                   {s.lastRun ? when(s.lastRun.startedAt) : ""}
                 </td>
-                <td className="data whitespace-nowrap">{s.lastChange ? when(s.lastChange) : ""}</td>
+                <td className="data whitespace-nowrap max-md:hidden">
+                  {s.lastChange ? when(s.lastChange) : ""}
+                </td>
                 <td className="data text-right tabular-nums">{s.upcoming}</td>
-                <td className="data text-right text-muted-foreground tabular-nums">{s.tracked}</td>
-                <td>
+                <td className="data text-right text-muted-foreground tabular-nums max-md:hidden">
+                  {s.tracked}
+                </td>
+                <td className="max-md:hidden">
                   <HistoryStrip
                     history={s.history}
                     labels={{ ok: (n) => `${n} listed`, failed: "failed", summary: "Readings" }}

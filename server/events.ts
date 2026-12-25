@@ -14,7 +14,7 @@ export function toEvent(row: Record<string, unknown>): EventItem {
     city: row.city as string | null,
     category: row.category as EventItem["category"],
     description: row.description as string | null,
-    image: row.image as string | null,
+    image: row.poster ? `/posters/${row.id as number}?v=${row.poster as number}` : null,
     url: row.url as string,
     price: row.price as string | null,
     status: row.status as EventItem["status"],
@@ -30,10 +30,11 @@ export function upcomingEvents(db: DatabaseSync): EventItem[] {
   return (
     db
       .prepare(
-        `SELECT e.*, group_concat(s.name) AS sources
+        `SELECT e.*, group_concat(s.name) AS sources, p.version AS poster
          FROM events e
          JOIN event_sources es ON es.event_id = e.id AND es.misses < ?
          JOIN sources s ON s.id = es.source_id
+         LEFT JOIN (SELECT event_id, length(data) AS version FROM posters) p ON p.event_id = e.id
          WHERE e.last_date >= ?
          GROUP BY e.id`,
       )

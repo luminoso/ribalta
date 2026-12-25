@@ -29,11 +29,13 @@ export function EventSheet({
         {e ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-6">
-              <Poster
-                key={e.id}
-                event={e}
-                className="mb-4 h-auto max-h-72 w-auto max-w-[80%] rounded-sm object-contain"
-              />
+              {e.image && (
+                <Poster
+                  key={e.id}
+                  event={e}
+                  className="mb-4 h-auto max-h-72 w-auto max-w-[80%] rounded-sm object-contain"
+                />
+              )}
               <SheetTitle className="text-2xl leading-tight font-bold text-balance">
                 {e.title}
               </SheetTitle>

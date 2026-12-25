@@ -70,6 +70,17 @@ const SourceInput = z.object({
 export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   const app = new Hono();
 
+  let warned = config.trustProxy;
+  app.use(async (c, next) => {
+    if (!warned && c.req.header("x-forwarded-for")) {
+      warned = true;
+      console.warn(
+        "Requests arrive through a proxy but TRUST_PROXY is not true, so every visitor looks like one: visitor counts are wrong and failed sign-ins lock everyone out",
+      );
+    }
+    await next();
+  });
+
   const clientIp = (c: Context) =>
     (config.trustProxy && c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim()) ||
     getConnInfo(c).remote.address ||
@@ -89,8 +100,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
     secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
-        // Posters are loaded from the ticket sites.
-        imgSrc: ["'self'", "https:", "data:"],
+        imgSrc: ["'self'", "data:"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
@@ -131,7 +141,9 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
 
   app.get("/api/events", (c) => {
     const last = db
-      .prepare("SELECT max(finished_at) AS at FROM runs WHERE status IN ('ok', 'partial')")
+      .prepare(
+        "SELECT max(finished_at) AS at FROM runs WHERE status IN ('ok', 'partial') AND only_source IS NULL",
+      )
       .get() as { at: string | null };
     c.header("Cache-Control", "no-cache");
     return c.json({
@@ -145,6 +157,17 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   app.get("/api/status", (c) => {
     c.header("Cache-Control", "no-cache");
     return c.json(publicStatus(db, nextRun(), isRunning()));
+  });
+  app.get("/posters/:id", (c) => {
+    const poster = db
+      .prepare("SELECT type, data FROM posters WHERE event_id = ?")
+      .get(Number(c.req.param("id")) || 0) as
+      { type: string; data: Uint8Array<ArrayBuffer> } | undefined;
+    if (!poster) return c.notFound();
+    c.header("Content-Type", poster.type);
+    // The address changes with the picture.
+    c.header("Cache-Control", "public, max-age=2592000, immutable");
+    return c.body(poster.data);
   });
   app.get("/feed.xml", (c) => {
     c.header("Content-Type", "application/atom+xml; charset=utf-8");
@@ -212,9 +235,9 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       sameSite: "Strict",
       path: "/api/admin",
       maxAge,
+      // Taken from the proxy even when it is not trusted: a false claim only hurts its sender.
       secure:
-        new URL(c.req.url).protocol === "https:" ||
-        (config.trustProxy && c.req.header("x-forwarded-proto") === "https"),
+        new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https",
     });
     return c.json({ ok: true });
   });
@@ -306,6 +329,8 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
   admin.post("/runs", async (c) => {
     const { data, error } = await body(c, z.object({ sourceId: z.string().optional() }));
     if (!data) return c.json({ error }, 400);
+    if (data.sourceId && !findSource(data.sourceId))
+      return c.json({ error: "No such source" }, 404);
     const run = startRun(db, "manual", data.sourceId);
     if (!run) return c.json({ error: "A run is already in progress" }, 409);
     return c.json({ runId: run.runId }, 202);

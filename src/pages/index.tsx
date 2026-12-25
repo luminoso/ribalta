@@ -6,7 +6,7 @@ import { EventSheet } from "@/components/event-sheet";
 import { EventsTable, type Sort } from "@/components/events-table";
 import { FilterBar, type Options, type View } from "@/components/filter-bar";
 import { NotifyButton } from "@/components/notify-button";
-import { Ribbon } from "@/components/ribbon";
+import { Ribbon, tally } from "@/components/ribbon";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Timeline } from "@/components/timeline";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ import {
   type Filters,
   type Search,
 } from "@/lib/events";
-import { ago } from "@/lib/format";
+import { ago, plural } from "@/lib/format";
 import { readPrefs, savePrefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 
@@ -153,6 +153,8 @@ function EventsPage() {
             )}
           >
             Atualizado {ago(data.updatedAt)}
+            {all.length > 0 &&
+              `. No gráfico, o dia mais cheio tem ${plural(Math.max(...tally(all).values()), "evento", "eventos")}.`}
           </p>
         )}
         <NotifyButton filters={filters} />

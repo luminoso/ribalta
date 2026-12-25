@@ -90,6 +90,14 @@ const MIGRATIONS = [
      created_at TEXT NOT NULL
    );
    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  `CREATE TABLE posters (
+     event_id INTEGER PRIMARY KEY REFERENCES events ON DELETE CASCADE,
+     source_url TEXT NOT NULL,
+     type TEXT NOT NULL,
+     data BLOB NOT NULL
+   );
+   ALTER TABLE runs ADD COLUMN only_source TEXT;
+   UPDATE events SET listed_dates = '';`,
 ];
 
 export function openDb(path: string): DatabaseSync {
