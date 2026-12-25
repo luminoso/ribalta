@@ -122,7 +122,7 @@ const MIGRATIONS = [
        AND json_extract(recipe, '$.detail.image') IS NULL;
    UPDATE events SET detail_at = NULL WHERE key LIKE 'bol:%';`,
   // Failed questions to Wikipedia were remembered as "nobody".
-  "DELETE FROM known_names WHERE data = 'null'",
+  "DELETE FROM known_names WHERE data = 'null';",
 ];
 
 export function openDb(path: string): DatabaseSync {
