@@ -1,7 +1,7 @@
-import type { SourceRow } from "@shared/types";
+import type { AiSettings, SourceRow } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Braces, Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { LoadError, PageTitle, RunButton, sourceState, StateLabel } from "@/components/admin-bits";
 import { HistoryStrip } from "@/components/charts";
@@ -12,9 +12,38 @@ import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/sources/")({ component: Sources });
 
+/** Rules cost nothing and need no model. AI needs one, and says so when there is none. */
+function ReadWith({ source, aiReady }: { source: SourceRow; aiReady: boolean }) {
+  if (source.parser === "rules") {
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <Braces aria-hidden className="size-4 text-muted-foreground" />
+        Rules
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
+      <Sparkles aria-hidden className="size-4 text-primary" />
+      AI
+      {!aiReady && (
+        <Link to="/admin/ai" className="link text-destructive">
+          no model set
+        </Link>
+      )}
+    </span>
+  );
+}
+
 function Sources() {
   const client = useQueryClient();
   const { data, error } = useQuery(sourcesQuery);
+  const ai = useQuery({
+    queryKey: ["admin", "ai"],
+    queryFn: () => api<AiSettings>("/admin/ai"),
+  });
+  // Not known yet is no reason to warn.
+  const aiReady = ai.data?.ready ?? true;
   const running = useQuery(runsQuery()).data?.[0]?.status === "running";
   const toggle = useMutation({
     mutationFn: ({ source: s, enabled }: { source: SourceRow; enabled: boolean }) =>
@@ -50,6 +79,9 @@ function Sources() {
             <tr>
               <th scope="col">On</th>
               <th scope="col">Source</th>
+              <th scope="col" className="max-md:hidden">
+                Read with
+              </th>
               <th scope="col" className="max-md:hidden">
                 Last reading
               </th>
@@ -92,10 +124,11 @@ function Sources() {
                     {s.name}
                   </Link>
                   <span className="block text-sm text-muted-foreground">
-                    {new URL(s.url).host}, {s.parser === "ai" ? "AI parser" : "rules"}
+                    {new URL(s.url).host}
                     {s.fetchMode !== "auto" && `, ${s.fetchMode}`}
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-x-3 md:hidden">
+                    <ReadWith source={s} aiReady={aiReady} />
                     <StateLabel state={sourceState(s)} />
                     {s.lastRun && (
                       <span className="data text-muted-foreground">
@@ -103,6 +136,9 @@ function Sources() {
                       </span>
                     )}
                   </span>
+                </td>
+                <td className="max-md:hidden">
+                  <ReadWith source={s} aiReady={aiReady} />
                 </td>
                 <td className="max-md:hidden">
                   <StateLabel state={sourceState(s)} />
