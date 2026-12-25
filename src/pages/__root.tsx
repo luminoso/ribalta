@@ -1,11 +1,22 @@
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import type { CSSProperties } from "react";
 import { Toaster } from "sonner";
 
 export const Route = createRootRoute({
   component: () => (
     <>
       <Outlet />
-      <Toaster position="bottom-center" toastOptions={{ className: "!font-sans" }} />
+      <Toaster
+        position="bottom-center"
+        toastOptions={{ className: "!font-sans" }}
+        style={
+          {
+            "--normal-bg": "var(--card)",
+            "--normal-text": "var(--foreground)",
+            "--normal-border": "var(--border)",
+          } as CSSProperties
+        }
+      />
     </>
   ),
   notFoundComponent: () => (

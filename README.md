@@ -18,6 +18,8 @@ Open http://localhost:8080. The first reading starts by itself and takes about s
 
 Everything the app stores (events, posters, settings, notification keys) is in the `data` volume. Back that up.
 
+To update, pull the new code and run the same `docker compose` command again. With podman-compose, add `--force-recreate`, or it keeps the old container running.
+
 ### In a Docker stack
 
 `docker stack deploy` does not build images or read `.env`, so do both first:

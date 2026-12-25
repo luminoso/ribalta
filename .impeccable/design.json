@@ -1,0 +1,792 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-25T20:25:24+00:00",
+  "title": "Design System: Eventos em Aveiro",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Pale lagoon",
+        "canonical": "oklch(0.975 0.008 200)",
+        "tonalRamp": [
+          "oklch(0.150 0.0027 200)",
+          "oklch(0.264 0.0047 200)",
+          "oklch(0.379 0.0067 200)",
+          "oklch(0.493 0.0080 200)",
+          "oklch(0.607 0.0079 200)",
+          "oklch(0.721 0.0056 200)",
+          "oklch(0.836 0.0033 200)",
+          "oklch(0.950 0.0010 200)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Control surface",
+        "canonical": "oklch(0.995 0.003 200)",
+        "tonalRamp": [
+          "oklch(0.150 0.0010 200)",
+          "oklch(0.264 0.0018 200)",
+          "oklch(0.379 0.0025 200)",
+          "oklch(0.493 0.0030 200)",
+          "oklch(0.607 0.0029 200)",
+          "oklch(0.721 0.0021 200)",
+          "oklch(0.836 0.0012 200)",
+          "oklch(0.950 0.0004 200)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Slate ink",
+        "canonical": "oklch(0.24 0.03 235)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 235)",
+          "oklch(0.264 0.0176 235)",
+          "oklch(0.379 0.0252 235)",
+          "oklch(0.493 0.0300 235)",
+          "oklch(0.607 0.0295 235)",
+          "oklch(0.721 0.0209 235)",
+          "oklch(0.836 0.0123 235)",
+          "oklch(0.950 0.0037 235)"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Muted ink",
+        "canonical": "oklch(0.47 0.025 230)",
+        "tonalRamp": [
+          "oklch(0.150 0.0083 230)",
+          "oklch(0.264 0.0147 230)",
+          "oklch(0.379 0.0210 230)",
+          "oklch(0.493 0.0250 230)",
+          "oklch(0.607 0.0246 230)",
+          "oklch(0.721 0.0174 230)",
+          "oklch(0.836 0.0103 230)",
+          "oklch(0.950 0.0031 230)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Shallow water",
+        "canonical": "oklch(0.945 0.012 205)",
+        "tonalRamp": [
+          "oklch(0.150 0.0040 205)",
+          "oklch(0.264 0.0070 205)",
+          "oklch(0.379 0.0101 205)",
+          "oklch(0.493 0.0120 205)",
+          "oklch(0.607 0.0118 205)",
+          "oklch(0.721 0.0084 205)",
+          "oklch(0.836 0.0049 205)",
+          "oklch(0.950 0.0015 205)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "oklch(0.88 0.015 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0050 215)",
+          "oklch(0.264 0.0088 215)",
+          "oklch(0.379 0.0126 215)",
+          "oklch(0.493 0.0150 215)",
+          "oklch(0.607 0.0147 215)",
+          "oklch(0.721 0.0104 215)",
+          "oklch(0.836 0.0062 215)",
+          "oklch(0.950 0.0019 215)"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Control edge",
+        "canonical": "oklch(0.63 0.03 220)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 220)",
+          "oklch(0.264 0.0176 220)",
+          "oklch(0.379 0.0252 220)",
+          "oklch(0.493 0.0300 220)",
+          "oklch(0.607 0.0295 220)",
+          "oklch(0.721 0.0209 220)",
+          "oklch(0.836 0.0123 220)",
+          "oklch(0.950 0.0037 220)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Deep lagoon blue",
+        "canonical": "oklch(0.45 0.1 225)",
+        "tonalRamp": [
+          "oklch(0.150 0.0333 225)",
+          "oklch(0.264 0.0587 225)",
+          "oklch(0.379 0.0841 225)",
+          "oklch(0.493 0.1000 225)",
+          "oklch(0.607 0.0982 225)",
+          "oklch(0.721 0.0696 225)",
+          "oklch(0.836 0.0411 225)",
+          "oklch(0.950 0.0125 225)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "neutral",
+        "displayName": "Text on lagoon blue",
+        "canonical": "oklch(0.99 0.004 200)",
+        "tonalRamp": [
+          "oklch(0.150 0.0013 200)",
+          "oklch(0.264 0.0023 200)",
+          "oklch(0.379 0.0034 200)",
+          "oklch(0.493 0.0040 200)",
+          "oklch(0.607 0.0039 200)",
+          "oklch(0.721 0.0028 200)",
+          "oklch(0.836 0.0016 200)",
+          "oklch(0.950 0.0005 200)"
+        ]
+      },
+      "sold": {
+        "role": "neutral",
+        "displayName": "Sold-out slate",
+        "canonical": "oklch(0.5 0.02 250)",
+        "tonalRamp": [
+          "oklch(0.150 0.0067 250)",
+          "oklch(0.264 0.0117 250)",
+          "oklch(0.379 0.0168 250)",
+          "oklch(0.493 0.0200 250)",
+          "oklch(0.607 0.0196 250)",
+          "oklch(0.721 0.0139 250)",
+          "oklch(0.836 0.0082 250)",
+          "oklch(0.950 0.0025 250)"
+        ]
+      },
+      "new": {
+        "role": "secondary",
+        "displayName": "Salt-pan pink",
+        "canonical": "oklch(0.5 0.15 345)",
+        "tonalRamp": [
+          "oklch(0.150 0.0500 345)",
+          "oklch(0.264 0.0881 345)",
+          "oklch(0.379 0.1262 345)",
+          "oklch(0.493 0.1500 345)",
+          "oklch(0.607 0.1473 345)",
+          "oklch(0.721 0.1045 345)",
+          "oklch(0.836 0.0616 345)",
+          "oklch(0.950 0.0187 345)"
+        ]
+      },
+      "new-foreground": {
+        "role": "neutral",
+        "displayName": "Text on salt-pan pink",
+        "canonical": "oklch(0.99 0.005 345)",
+        "tonalRamp": [
+          "oklch(0.150 0.0017 345)",
+          "oklch(0.264 0.0029 345)",
+          "oklch(0.379 0.0042 345)",
+          "oklch(0.493 0.0050 345)",
+          "oklch(0.607 0.0049 345)",
+          "oklch(0.721 0.0035 345)",
+          "oklch(0.836 0.0021 345)",
+          "oklch(0.950 0.0006 345)"
+        ]
+      },
+      "ok": {
+        "role": "state",
+        "displayName": "State green",
+        "canonical": "oklch(0.5 0.11 155)",
+        "tonalRamp": [
+          "oklch(0.150 0.0367 155)",
+          "oklch(0.264 0.0646 155)",
+          "oklch(0.379 0.0925 155)",
+          "oklch(0.493 0.1100 155)",
+          "oklch(0.607 0.1080 155)",
+          "oklch(0.721 0.0766 155)",
+          "oklch(0.836 0.0452 155)",
+          "oklch(0.950 0.0137 155)"
+        ]
+      },
+      "warn": {
+        "role": "state",
+        "displayName": "State amber",
+        "canonical": "oklch(0.52 0.11 70)",
+        "tonalRamp": [
+          "oklch(0.150 0.0367 70)",
+          "oklch(0.264 0.0646 70)",
+          "oklch(0.379 0.0925 70)",
+          "oklch(0.493 0.1100 70)",
+          "oklch(0.607 0.1080 70)",
+          "oklch(0.721 0.0766 70)",
+          "oklch(0.836 0.0452 70)",
+          "oklch(0.950 0.0137 70)"
+        ]
+      },
+      "destructive": {
+        "role": "state",
+        "displayName": "State red",
+        "canonical": "oklch(0.52 0.18 28)",
+        "tonalRamp": [
+          "oklch(0.150 0.0600 28)",
+          "oklch(0.264 0.1057 28)",
+          "oklch(0.379 0.1514 28)",
+          "oklch(0.493 0.1800 28)",
+          "oklch(0.607 0.1768 28)",
+          "oklch(0.721 0.1254 28)",
+          "oklch(0.836 0.0739 28)",
+          "oklch(0.950 0.0225 28)"
+        ]
+      },
+      "sand": {
+        "role": "tertiary",
+        "displayName": "Sand",
+        "canonical": "oklch(0.955 0.02 85)",
+        "tonalRamp": [
+          "oklch(0.150 0.0067 85)",
+          "oklch(0.264 0.0117 85)",
+          "oklch(0.379 0.0168 85)",
+          "oklch(0.493 0.0200 85)",
+          "oklch(0.607 0.0196 85)",
+          "oklch(0.721 0.0139 85)",
+          "oklch(0.836 0.0082 85)",
+          "oklch(0.950 0.0025 85)"
+        ]
+      },
+      "ghost": {
+        "role": "neutral",
+        "displayName": "Ghost",
+        "canonical": "oklch(0.645 0.03 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0083 215)",
+          "oklch(0.264 0.0147 215)",
+          "oklch(0.379 0.0210 215)",
+          "oklch(0.493 0.0250 215)",
+          "oklch(0.607 0.0246 215)",
+          "oklch(0.721 0.0174 215)",
+          "oklch(0.836 0.0103 215)",
+          "oklch(0.950 0.0031 215)"
+        ]
+      },
+      "weekend": {
+        "role": "tertiary",
+        "displayName": "Weekend sand",
+        "canonical": "oklch(0.65 0.1 75)",
+        "tonalRamp": [
+          "oklch(0.150 0.0233 80)",
+          "oklch(0.264 0.0411 80)",
+          "oklch(0.379 0.0589 80)",
+          "oklch(0.493 0.0700 80)",
+          "oklch(0.607 0.0687 80)",
+          "oklch(0.721 0.0488 80)",
+          "oklch(0.836 0.0287 80)",
+          "oklch(0.950 0.0087 80)"
+        ]
+      },
+      "background-dark": {
+        "role": "neutral",
+        "displayName": "Pale lagoon, dark theme",
+        "canonical": "oklch(0.27 0.028 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0093 215)",
+          "oklch(0.264 0.0164 215)",
+          "oklch(0.379 0.0236 215)",
+          "oklch(0.493 0.0280 215)",
+          "oklch(0.607 0.0275 215)",
+          "oklch(0.721 0.0195 215)",
+          "oklch(0.836 0.0115 215)",
+          "oklch(0.950 0.0035 215)"
+        ]
+      },
+      "card-dark": {
+        "role": "neutral",
+        "displayName": "Control surface, dark theme",
+        "canonical": "oklch(0.31 0.03 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 215)",
+          "oklch(0.264 0.0176 215)",
+          "oklch(0.379 0.0252 215)",
+          "oklch(0.493 0.0300 215)",
+          "oklch(0.607 0.0295 215)",
+          "oklch(0.721 0.0209 215)",
+          "oklch(0.836 0.0123 215)",
+          "oklch(0.950 0.0037 215)"
+        ]
+      },
+      "foreground-dark": {
+        "role": "neutral",
+        "displayName": "Slate ink, dark theme",
+        "canonical": "oklch(0.95 0.01 200)",
+        "tonalRamp": [
+          "oklch(0.150 0.0033 200)",
+          "oklch(0.264 0.0059 200)",
+          "oklch(0.379 0.0084 200)",
+          "oklch(0.493 0.0100 200)",
+          "oklch(0.607 0.0098 200)",
+          "oklch(0.721 0.0070 200)",
+          "oklch(0.836 0.0041 200)",
+          "oklch(0.950 0.0012 200)"
+        ]
+      },
+      "muted-foreground-dark": {
+        "role": "neutral",
+        "displayName": "Muted ink, dark theme",
+        "canonical": "oklch(0.8 0.02 210)",
+        "tonalRamp": [
+          "oklch(0.150 0.0067 210)",
+          "oklch(0.264 0.0117 210)",
+          "oklch(0.379 0.0168 210)",
+          "oklch(0.493 0.0200 210)",
+          "oklch(0.607 0.0196 210)",
+          "oklch(0.721 0.0139 210)",
+          "oklch(0.836 0.0082 210)",
+          "oklch(0.950 0.0025 210)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Shallow water, dark theme",
+        "canonical": "oklch(0.345 0.03 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 215)",
+          "oklch(0.264 0.0176 215)",
+          "oklch(0.379 0.0252 215)",
+          "oklch(0.493 0.0300 215)",
+          "oklch(0.607 0.0295 215)",
+          "oklch(0.721 0.0209 215)",
+          "oklch(0.836 0.0123 215)",
+          "oklch(0.950 0.0037 215)"
+        ]
+      },
+      "border-dark": {
+        "role": "neutral",
+        "displayName": "Rule, dark theme",
+        "canonical": "oklch(0.41 0.03 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 215)",
+          "oklch(0.264 0.0176 215)",
+          "oklch(0.379 0.0252 215)",
+          "oklch(0.493 0.0300 215)",
+          "oklch(0.607 0.0295 215)",
+          "oklch(0.721 0.0209 215)",
+          "oklch(0.836 0.0123 215)",
+          "oklch(0.950 0.0037 215)"
+        ]
+      },
+      "input-dark": {
+        "role": "neutral",
+        "displayName": "Control edge, dark theme",
+        "canonical": "oklch(0.63 0.03 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 215)",
+          "oklch(0.264 0.0176 215)",
+          "oklch(0.379 0.0252 215)",
+          "oklch(0.493 0.0300 215)",
+          "oklch(0.607 0.0295 215)",
+          "oklch(0.721 0.0209 215)",
+          "oklch(0.836 0.0123 215)",
+          "oklch(0.950 0.0037 215)"
+        ]
+      },
+      "primary-dark": {
+        "role": "primary",
+        "displayName": "Deep lagoon blue, dark theme",
+        "canonical": "oklch(0.8 0.09 210)",
+        "tonalRamp": [
+          "oklch(0.150 0.0300 210)",
+          "oklch(0.264 0.0529 210)",
+          "oklch(0.379 0.0757 210)",
+          "oklch(0.493 0.0900 210)",
+          "oklch(0.607 0.0884 210)",
+          "oklch(0.721 0.0627 210)",
+          "oklch(0.836 0.0370 210)",
+          "oklch(0.950 0.0112 210)"
+        ]
+      },
+      "primary-foreground-dark": {
+        "role": "neutral",
+        "displayName": "Text on lagoon blue, dark theme",
+        "canonical": "oklch(0.23 0.03 220)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 220)",
+          "oklch(0.264 0.0176 220)",
+          "oklch(0.379 0.0252 220)",
+          "oklch(0.493 0.0300 220)",
+          "oklch(0.607 0.0295 220)",
+          "oklch(0.721 0.0209 220)",
+          "oklch(0.836 0.0123 220)",
+          "oklch(0.950 0.0037 220)"
+        ]
+      },
+      "sold-dark": {
+        "role": "neutral",
+        "displayName": "Sold-out slate, dark theme",
+        "canonical": "oklch(0.77 0.015 250)",
+        "tonalRamp": [
+          "oklch(0.150 0.0050 250)",
+          "oklch(0.264 0.0088 250)",
+          "oklch(0.379 0.0126 250)",
+          "oklch(0.493 0.0150 250)",
+          "oklch(0.607 0.0147 250)",
+          "oklch(0.721 0.0104 250)",
+          "oklch(0.836 0.0062 250)",
+          "oklch(0.950 0.0019 250)"
+        ]
+      },
+      "new-dark": {
+        "role": "secondary",
+        "displayName": "Salt-pan pink, dark theme",
+        "canonical": "oklch(0.82 0.1 345)",
+        "tonalRamp": [
+          "oklch(0.150 0.0333 345)",
+          "oklch(0.264 0.0587 345)",
+          "oklch(0.379 0.0841 345)",
+          "oklch(0.493 0.1000 345)",
+          "oklch(0.607 0.0982 345)",
+          "oklch(0.721 0.0696 345)",
+          "oklch(0.836 0.0411 345)",
+          "oklch(0.950 0.0125 345)"
+        ]
+      },
+      "new-foreground-dark": {
+        "role": "neutral",
+        "displayName": "Text on salt-pan pink, dark theme",
+        "canonical": "oklch(0.23 0.04 345)",
+        "tonalRamp": [
+          "oklch(0.150 0.0133 345)",
+          "oklch(0.264 0.0235 345)",
+          "oklch(0.379 0.0337 345)",
+          "oklch(0.493 0.0400 345)",
+          "oklch(0.607 0.0393 345)",
+          "oklch(0.721 0.0279 345)",
+          "oklch(0.836 0.0164 345)",
+          "oklch(0.950 0.0050 345)"
+        ]
+      },
+      "ok-dark": {
+        "role": "state",
+        "displayName": "State green, dark theme",
+        "canonical": "oklch(0.8 0.12 155)",
+        "tonalRamp": [
+          "oklch(0.150 0.0400 155)",
+          "oklch(0.264 0.0705 155)",
+          "oklch(0.379 0.1010 155)",
+          "oklch(0.493 0.1200 155)",
+          "oklch(0.607 0.1179 155)",
+          "oklch(0.721 0.0836 155)",
+          "oklch(0.836 0.0493 155)",
+          "oklch(0.950 0.0150 155)"
+        ]
+      },
+      "warn-dark": {
+        "role": "state",
+        "displayName": "State amber, dark theme",
+        "canonical": "oklch(0.84 0.12 80)",
+        "tonalRamp": [
+          "oklch(0.150 0.0400 80)",
+          "oklch(0.264 0.0705 80)",
+          "oklch(0.379 0.1010 80)",
+          "oklch(0.493 0.1200 80)",
+          "oklch(0.607 0.1179 80)",
+          "oklch(0.721 0.0836 80)",
+          "oklch(0.836 0.0493 80)",
+          "oklch(0.950 0.0150 80)"
+        ]
+      },
+      "destructive-dark": {
+        "role": "state",
+        "displayName": "State red, dark theme",
+        "canonical": "oklch(0.78 0.12 28)",
+        "tonalRamp": [
+          "oklch(0.150 0.0400 28)",
+          "oklch(0.264 0.0705 28)",
+          "oklch(0.379 0.1010 28)",
+          "oklch(0.493 0.1200 28)",
+          "oklch(0.607 0.1179 28)",
+          "oklch(0.721 0.0836 28)",
+          "oklch(0.836 0.0493 28)",
+          "oklch(0.950 0.0150 28)"
+        ]
+      },
+      "sand-dark": {
+        "role": "tertiary",
+        "displayName": "Sand, dark theme",
+        "canonical": "oklch(0.33 0.022 85)",
+        "tonalRamp": [
+          "oklch(0.150 0.0073 85)",
+          "oklch(0.264 0.0129 85)",
+          "oklch(0.379 0.0185 85)",
+          "oklch(0.493 0.0220 85)",
+          "oklch(0.607 0.0216 85)",
+          "oklch(0.721 0.0153 85)",
+          "oklch(0.836 0.0090 85)",
+          "oklch(0.950 0.0027 85)"
+        ]
+      },
+      "ghost-dark": {
+        "role": "neutral",
+        "displayName": "Ghost, dark theme",
+        "canonical": "oklch(0.58 0.03 215)",
+        "tonalRamp": [
+          "oklch(0.150 0.0100 215)",
+          "oklch(0.264 0.0176 215)",
+          "oklch(0.379 0.0252 215)",
+          "oklch(0.493 0.0300 215)",
+          "oklch(0.607 0.0295 215)",
+          "oklch(0.721 0.0209 215)",
+          "oklch(0.836 0.0123 215)",
+          "oklch(0.950 0.0037 215)"
+        ]
+      },
+      "weekend-dark": {
+        "role": "tertiary",
+        "displayName": "Weekend sand, dark theme",
+        "canonical": "oklch(0.63 0.08 80)",
+        "tonalRamp": [
+          "oklch(0.150 0.0233 80)",
+          "oklch(0.264 0.0411 80)",
+          "oklch(0.379 0.0589 80)",
+          "oklch(0.493 0.0700 80)",
+          "oklch(0.607 0.0687 80)",
+          "oklch(0.721 0.0488 80)",
+          "oklch(0.836 0.0287 80)",
+          "oklch(0.950 0.0087 80)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "day": {
+        "displayName": "Day",
+        "purpose": "Day numerals in the timeline; 36px below 640px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Title of a public page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings on public pages."
+      },
+      "event": {
+        "displayName": "Event",
+        "purpose": "Event titles in the timeline."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Times, dates, categories, prices and counts."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons and the view switch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Novo and Esgotado only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover",
+        "value": "0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a",
+        "purpose": "Filter menus and the notices panel."
+      },
+      {
+        "name": "sheet",
+        "value": "0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a",
+        "purpose": "Detail and filter sheets."
+      }
+    ],
+    "motion": [
+      {
+        "name": "change",
+        "value": "200ms",
+        "purpose": "Ribbon heights, marker, poster color and sheets."
+      },
+      {
+        "name": "overlay",
+        "value": "150ms",
+        "purpose": "Sheet overlay fade."
+      },
+      {
+        "name": "reduced",
+        "value": "1ms",
+        "purpose": "All animations and transitions under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Filled button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled action on a public page.",
+      "html": "<button class=\"ds-btn-primary\">Receber avisos</button>",
+      "css": ".ds-btn-primary { font: 500 14px/20px \"Sofia Sans Variable\", system-ui, sans-serif; height: 36px; padding: 0 12px; border-radius: 5px; cursor: pointer; transition: all 0.15s; background: var(--primary); color: var(--primary-foreground); border: 1px solid transparent; } .ds-btn-primary:hover { background: color-mix(in oklab, var(--primary) 80%, transparent); } .ds-btn-primary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Outlined button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Filter menus and secondary actions.",
+      "html": "<button class=\"ds-btn-outline\">Categoria</button>",
+      "css": ".ds-btn-outline { font: 500 14px/20px \"Sofia Sans Variable\", system-ui, sans-serif; height: 36px; padding: 0 12px; border-radius: 5px; cursor: pointer; transition: all 0.15s; background: var(--card); color: var(--foreground); border: 1px solid var(--border); } .ds-btn-outline:hover { background: var(--muted); } .ds-btn-outline:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; } .ds-btn-outline:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Ghost button",
+      "kind": "button",
+      "refersTo": "button-ghost-hover",
+      "description": "Low-emphasis actions such as clearing filters.",
+      "html": "<button class=\"ds-btn-ghost\">Limpar</button>",
+      "css": ".ds-btn-ghost { font: 500 14px/20px \"Sofia Sans Variable\", system-ui, sans-serif; height: 36px; padding: 0 12px; border-radius: 5px; cursor: pointer; transition: all 0.15s; background: transparent; color: var(--foreground); border: 1px solid transparent; } .ds-btn-ghost:hover { background: var(--muted); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; } .ds-btn-ghost:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text search in the filter bar.",
+      "html": "<input class=\"ds-input\" type=\"search\" aria-label=\"Procurar eventos\" placeholder=\"Procurar\">",
+      "css": ".ds-input { box-sizing: border-box; font: 400 14px/20px \"Sofia Sans Variable\", system-ui, sans-serif; height: 36px; padding: 4px 10px; border-radius: 5px; border: 1px solid var(--input); background: var(--card); color: var(--foreground); } .ds-input::placeholder { color: var(--muted-foreground); } .ds-input:hover, .ds-input:active { border-color: var(--input); } .ds-input:focus-visible { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }"
+    },
+    {
+      "name": "Novo label",
+      "kind": "chip",
+      "refersTo": "label-new",
+      "description": "Marks a new event. The only filled label.",
+      "html": "<span class=\"ds-new\">Novo</span>",
+      "css": ".ds-new { font: 600 12px/16px \"Sofia Sans Variable\", system-ui, sans-serif; padding: 1px 6px; border-radius: 3px; background: var(--new); color: var(--new-foreground); }"
+    },
+    {
+      "name": "Esgotado label",
+      "kind": "chip",
+      "refersTo": "label-sold-out",
+      "description": "Marks a sold-out event.",
+      "html": "<span class=\"ds-sold\">Esgotado</span>",
+      "css": ".ds-sold { font: 600 12px/16px \"Sofia Sans Variable\", system-ui, sans-serif; padding: 1px 6px; border-radius: 3px; border: 1px solid currentColor; color: var(--sold); }"
+    },
+    {
+      "name": "View switch",
+      "kind": "custom",
+      "refersTo": "view-switch-selected",
+      "description": "Chooses the timeline or the table.",
+      "html": "<fieldset class=\"ds-view\" aria-label=\"Vista\"><label class=\"ds-view-item\"><input class=\"ds-view-input\" type=\"radio\" name=\"ds-view\" checked>Cronologia</label><label class=\"ds-view-item\"><input class=\"ds-view-input\" type=\"radio\" name=\"ds-view\">Tabela</label></fieldset>",
+      "css": ".ds-view { display: inline-flex; margin: 0; padding: 2px; border: 1px solid var(--input); border-radius: 5px; background: var(--card); } .ds-view-item { position: relative; display: flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 3px; font: 500 14px/20px \"Sofia Sans Variable\", system-ui, sans-serif; color: var(--muted-foreground); cursor: pointer; } .ds-view-input { position: absolute; opacity: 0; } .ds-view-item:has(:checked) { background: var(--foreground); color: var(--background); } .ds-view-item:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }"
+    },
+    {
+      "name": "Navigation link",
+      "kind": "nav",
+      "description": "Text link in the header; ink and weight 600 on the current page.",
+      "html": "<nav aria-label=\"Páginas\"><a class=\"ds-nav\" href=\"#\">Estado</a></nav>",
+      "css": ".ds-nav { display: inline-block; padding: 6px 10px; border-radius: 5px; font: 400 15px/1.5 \"Sofia Sans Variable\", system-ui, sans-serif; color: var(--muted-foreground); text-decoration: none; } .ds-nav:hover, .ds-nav:active { color: var(--foreground); } .ds-nav[data-status=active] { color: var(--foreground); font-weight: 600; } .ds-nav:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ribbon",
+      "kind": "custom",
+      "description": "One stepped column per day; height is the event count, the ghost is the total before filtering. Excerpt without month labels.",
+      "html": "<div class=\"ds-rib\" role=\"img\" aria-label=\"Eventos por dia\"><span class=\"ds-rib-day\"><i class=\"ds-rib-all\" style=\"height:60%\"></i><i class=\"ds-rib-n\" style=\"height:20%\"></i></span><span class=\"ds-rib-day\"><i class=\"ds-rib-all\" style=\"height:0%\"></i><i class=\"ds-rib-n\" style=\"height:1px\"></i></span><span class=\"ds-rib-day\"><i class=\"ds-rib-all\" style=\"height:40%\"></i><i class=\"ds-rib-n\" style=\"height:40%\"></i></span><span class=\"ds-rib-day\"><i class=\"ds-rib-we\"></i><i class=\"ds-rib-all\" style=\"height:100%\"></i><i class=\"ds-rib-n\" style=\"height:80%\"></i></span><span class=\"ds-rib-day\"><i class=\"ds-rib-we\"></i><i class=\"ds-rib-all\" style=\"height:80%\"></i><i class=\"ds-rib-n\" style=\"height:20%\"></i></span><span class=\"ds-rib-day\"><i class=\"ds-rib-all\" style=\"height:20%\"></i><i class=\"ds-rib-n\" style=\"height:1px\"></i></span><span class=\"ds-rib-day\"><i class=\"ds-rib-all\" style=\"height:0%\"></i><i class=\"ds-rib-n\" style=\"height:1px\"></i></span><span class=\"ds-rib-day\"><i class=\"ds-rib-all\" style=\"height:60%\"></i><i class=\"ds-rib-n\" style=\"height:40%\"></i></span></div>",
+      "css": ".ds-rib { display: flex; height: 62px; padding-bottom: 5px; } .ds-rib-day { position: relative; width: 12px; } .ds-rib-all, .ds-rib-n { position: absolute; bottom: 0; left: 0; width: 10.5px; } .ds-rib-all { background: var(--ghost); } .ds-rib-n { background: var(--primary); border-radius: 1px 1px 0 0; transition: height 0.2s; } .ds-rib-n[style=\"height:1px\"] { background: var(--ghost); } .ds-rib-we { position: absolute; left: 0; bottom: -4px; width: 100%; height: 3px; background: var(--weekend); }"
+    },
+    {
+      "name": "Timeline day",
+      "kind": "custom",
+      "refersTo": "timeline-day-weekend",
+      "description": "A weekend day with one event. Weekdays have no tint.",
+      "html": "<div class=\"ds-day\"><div><span class=\"ds-day-num\">16</span><span class=\"ds-day-name\">sáb</span></div><a class=\"ds-day-event\" href=\"#\"><span class=\"ds-day-data\">21:30</span><span class=\"ds-day-title\">Título do evento<span class=\"ds-day-venue\">Teatro Aveirense, Aveiro</span></span><span class=\"ds-day-data\">desde 10 €</span></a></div>",
+      "css": ".ds-day { display: grid; grid-template-columns: 64px 1fr; gap: 16px; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--sand); color: var(--foreground); } .ds-day-num { display: block; padding-top: 8px; font: 700 44px/0.85 \"Sofia Sans Extra Condensed Variable\", \"Sofia Sans Condensed Variable\", sans-serif; } .ds-day-name { display: block; margin-top: 4px; font: 400 16px/1.25 \"Sofia Sans Condensed Variable\", \"Sofia Sans Variable\", system-ui, sans-serif; color: var(--muted-foreground); } .ds-day-event { display: grid; grid-template-columns: 72px 1fr auto; gap: 20px; align-items: center; padding: 10px 8px; border-radius: 5px; color: inherit; text-decoration: none; } .ds-day-event:hover, .ds-day-event:active { background: color-mix(in oklab, var(--foreground) 4.5%, transparent); } .ds-day-event:focus-visible { outline: 2px solid var(--primary); } .ds-day-data { font: 400 15px/1.5 \"Sofia Sans Condensed Variable\", \"Sofia Sans Variable\", system-ui, sans-serif; } .ds-day-title { font: 600 17px/1.375 \"Sofia Sans Variable\", system-ui, sans-serif; } .ds-day-venue { display: block; font: 400 15px/1.5 \"Sofia Sans Variable\", system-ui, sans-serif; color: var(--muted-foreground); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Ria tide table",
+    "overview": "The interface is a tide table for going out. Dates run down the left edge in large condensed numerals, and the months ahead appear above them as a ribbon of rises and falls in activity. The reader finds a date first and an event second.\n\nThe palette comes from the Ria de Aveiro: pale lagoon water, slate-blue ink, sand for weekends, deep lagoon blue for actions and salt-pan pink for new events. The dark theme is lagoon slate, not black. Structure comes from ruled lines, columns and ground tints. Posters from ticket sites vary in shape and color, so lists keep them small and muted.\n\nThe public pages and the admin area share this system. Public copy is European Portuguese and admin copy is English, including labels read only by screen readers. The poster-card grid used by ticket sites is rejected.",
+    "keyCharacteristics": [
+      "The date column leads every list of events.",
+      "One family, Sofia Sans, in three widths with separate jobs.",
+      "Rows and rules carry the structure, with no cards around content.",
+      "Color marks a state, an action or a weekend.",
+      "The data chart is stepped and shows only counts that exist."
+    ],
+    "rules": [
+      {
+        "name": "The Weekend Sand Rule",
+        "body": "Saturday and Sunday rows are sand in both views. Sand has no other meaning.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Filled Label Rule",
+        "body": "\"Novo\" is the only filled label. \"Esgotado\" is an outlined label, and the event title beside it turns muted.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Filled Button Rule",
+        "body": "A public page has at most one filled button. On the events page it is \"Receber avisos\", which becomes outlined once notices are on. An open sheet or popover may have one filled action of its own.",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Widths Rule",
+        "body": "Extra condensed is for day numerals, condensed is for data, and regular width is for everything that is read as a sentence or a title.",
+        "section": "typography"
+      },
+      {
+        "name": "The Figures Rule",
+        "body": "Day numerals, times and prices use proportional figures. Columns of counts in tables use tabular figures so the digits line up.",
+        "section": "typography"
+      },
+      {
+        "name": "The Plain Heading Rule",
+        "body": "A heading stands alone in sentence case. Nothing small sits above it to introduce it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Page Rule",
+        "body": "Anything that scrolls with the page has no shadow. Sticky headers use the page ground and, where needed, a bottom rule.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Event Count Rule",
+        "body": "Height in the ribbon means the number of events and nothing else. Weekends are marked under the baseline, never by a full-height band.",
+        "section": "components"
+      },
+      {
+        "name": "The Stepped Ribbon Rule",
+        "body": "The ribbon is drawn in steps, never smoothed. A curve would show activity on days that have none.",
+        "section": "components"
+      },
+      {
+        "name": "The Empty Poster Rule",
+        "body": "When an event has no poster, its space stays empty so the columns line up. There is no grey box, icon or stand-in image.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do put the date first in every list of events.",
+      "Do mark weekend rows with sand in both the timeline and the table.",
+      "Do keep posters at 48 by 64px and 40% saturation in lists, and show them in full only in the detail sheet.",
+      "Do leave a missing poster, price or time empty.",
+      "Do pair every source state with an icon and words.",
+      "Do write public copy in European Portuguese and admin copy in English.",
+      "Do define both the light and the dark value when adding a color."
+    ],
+    "donts": [
+      "Don't use ribbon height for anything except the event count, and don't smooth it.",
+      "Don't put a second filled button on a public page.",
+      "Don't fill any label other than \"Novo\".",
+      "Don't put events, statistics or sections in cards. Use rows and rules.",
+      "Don't add a colored bar to the side of a row, notice or section. The ribbon's marker and month ticks are measuring marks and stay.",
+      "Don't put small introductory labels above headings.",
+      "Don't replace a missing poster with a grey box or an icon."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "e6307e02a1b8ef417fff87a83577aede91771a14b563636f945f913f0d03fda7"
+  }
+}

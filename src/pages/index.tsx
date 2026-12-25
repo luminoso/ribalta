@@ -153,8 +153,6 @@ function EventsPage() {
             )}
           >
             Atualizado {ago(data.updatedAt)}
-            {all.length > 0 &&
-              `. No gráfico, o dia mais cheio tem ${plural(Math.max(...tally(all).values()), "evento", "eventos")}.`}
           </p>
         )}
         <NotifyButton filters={filters} />
@@ -184,6 +182,8 @@ function EventsPage() {
               )}
             >
               Atualizado {ago(data.updatedAt)}
+              {all.length > 0 &&
+                `. No gráfico, o dia mais cheio tem ${plural(Math.max(...tally(all).values()), "evento", "eventos")}.`}
             </p>
           )}
 
@@ -193,7 +193,7 @@ function EventsPage() {
             ) : error ? (
               <Notice title="Não foi possível carregar os eventos">
                 <p>O servidor não respondeu. A página volta a funcionar quando ele responder.</p>
-                <Button className="mt-4" onClick={() => void refetch()}>
+                <Button variant="outline" className="mt-4" onClick={() => void refetch()}>
                   Tentar outra vez
                 </Button>
               </Notice>

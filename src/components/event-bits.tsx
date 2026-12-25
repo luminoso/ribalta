@@ -29,7 +29,7 @@ export function Poster({ event, className }: { event: EventItem; className?: str
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
-      className={cn("bg-muted object-cover", className)}
+      className={cn("object-cover", className)}
     />
   );
 }
