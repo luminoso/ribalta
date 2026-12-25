@@ -148,6 +148,12 @@ export interface SettingsPage {
   backups: BackupFile[];
 }
 
+export interface ImportResult {
+  page: SettingsPage;
+  /** Settings from .env that were different when the backup was made. */
+  envDiffers: string[];
+}
+
 export interface AdminAction {
   id: number;
   at: string;

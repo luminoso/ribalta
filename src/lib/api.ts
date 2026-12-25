@@ -13,7 +13,9 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
       method,
       ...(body === undefined
         ? {}
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+        : body instanceof Blob
+          ? { headers: { "Content-Type": "application/octet-stream" }, body }
+          : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiError("The server could not be reached", 0);

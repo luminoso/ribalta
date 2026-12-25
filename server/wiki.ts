@@ -136,8 +136,6 @@ async function search(name: string, category: Category, context: string): Promis
     const t = title(lang);
     if (t) views += await monthlyViews(lang, t);
   }
-  // One word that hardly anyone looks up is more likely a coincidence, such as "Branco".
-  if (!/\s/.test(name) && views < 100) return null;
   const [site, first] = pages[0]!;
   const en = title("en");
   const pt = title("pt");

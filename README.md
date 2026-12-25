@@ -29,25 +29,34 @@ If the server was off at that time, it reads the sources when it starts again.
 
 ### Backups
 
-A backup is made every night between 04:00 and 04:30, and the newest 14 are kept. Change that, or make one now, in `/admin/settings`. Each backup is two files:
+A backup is made every night between 04:00 and 04:30, and the newest 5 are kept. Change that, or make one now, in `/admin/settings`. Each backup is one archive, `local-events-<date>.tar.gz`, with everything needed to start again:
 
-- `local-events-<date>.db` is the whole database, with posters, settings and logs.
-- `local-events-<date>.db.env` holds the settings the container got from `.env`.
+- `events.db`, the whole database with posters, settings and logs.
+- `settings.env`, the settings the container got from `.env`.
+- `backup.json`, with the date and the version that made it.
 
-Both contain passwords and keys, so keep them private.
+It contains passwords and keys, so keep it private.
 
-They go to a Docker volume called `backups`. That does not help when the disk fails, so set `BACKUP_PATH` in `.env` to a folder on another disk or a network share. The container writes as user 1000, which needs write access to it. With rootless Podman, run `podman unshare chown 1000:1000 <folder>` first.
+Backups go to a Docker volume called `backups`. That does not help when the disk fails, so set `BACKUP_PATH` in `.env` to a folder on another disk or a network share. The container writes as user 1000, which needs write access to it. With rootless Podman, run `podman unshare chown 1000:1000 <folder>` first.
 
-To restore one:
+To restore, open `/admin/settings` and press Restore next to a backup, or import a file you downloaded. What was there is backed up first. A damaged backup, or one from a newer version, changes nothing.
+
+To move to another server:
+
+1. Download a backup from the old one.
+2. Copy `settings.env` out of the archive and use it as `.env` on the new one. Change `PUBLIC_URL` if the address is different.
+3. Start the new one, sign in, and import the archive.
+
+If your proxy limits uploads, raise the limit above the size of the archive. For nginx that is `client_max_body_size`.
+
+If the site does not start at all, restore from the command line. The database that was there is kept as `events.db.before-restore` in the data volume.
 
 ```bash
 docker compose stop app
 docker compose run --rm app ls /backups
-docker compose run --rm app node server/cli.ts restore /backups/<file>.db
+docker compose run --rm app node server/cli.ts restore /backups/<file>.tar.gz
 docker compose up -d
 ```
-
-The database that was there is kept as `events.db.before-restore` in the data volume. A damaged backup is refused before anything is replaced.
 
 ### In a Docker stack
 

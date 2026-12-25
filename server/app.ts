@@ -15,6 +15,7 @@ import type {
   AdminStats,
   AiProvider,
   EventsResponse,
+  ImportResult,
   PreviewResult,
   RulesJob,
   SettingsPage,
@@ -23,8 +24,8 @@ import type {
   SourceRow,
 } from "../shared/types.ts";
 import { adminLog, logAdmin } from "./audit.ts";
-import { backUp, backupsPossible, listBackups } from "./backup.ts";
-import { createSession, methods, readSession, tryPassword } from "./auth.ts";
+import { backUp, backupsPossible, importBackup, listBackups, readBackup } from "./backup.ts";
+import { createSession, methods, readSession, renewSession, tryPassword } from "./auth.ts";
 import { describeEvents } from "./describe.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
@@ -43,7 +44,7 @@ import { PROVIDERS } from "./providers.ts";
 import { addDays } from "./scrape/dates.ts";
 import { fetchPage } from "./scrape/fetch.ts";
 import { parseListing, Recipe } from "./scrape/recipe.ts";
-import { isRunning, startRun, type SourceRecord } from "./scrape/run.ts";
+import { closeInterruptedRuns, isRunning, startRun, type SourceRecord } from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
 import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
 import { isLang, type Lang } from "../shared/i18n.ts";
@@ -130,6 +131,8 @@ function describeError(e: unknown): string {
   return [error.message, error.error_description, error.cause?.message].filter(Boolean).join(": ");
 }
 
+type AdminContext = Context<{ Variables: { who: string } }>;
+
 interface Timers {
   nextReading: () => Date | null;
   nextBackup: () => Date | null;
@@ -190,7 +193,12 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       return false;
     }
   };
-  app.use("/api/*", csrf({ origin: sameHost }), bodyLimit({ maxSize: 100_000 }));
+  const IMPORT = "/api/admin/backups/import";
+  const small = bodyLimit({ maxSize: 100_000 });
+  // A backup is large. Its own limit comes after the sign-in check, so strangers cannot use it.
+  app.use("/api/*", csrf({ origin: sameHost }), (c, next) =>
+    c.req.path === IMPORT ? next() : small(c, next),
+  );
   app.onError((e, c) => {
     console.error(e);
     return c.json({ error: "The server failed. Its log has the details" }, 500);
@@ -287,8 +295,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   const isHttps = (c: Context) =>
     // Taken from the proxy even when it is not trusted: a false claim only hurts its sender.
     new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
-  const signIn = (c: Context, method: "password" | "oidc", who: string) => {
-    const { value, maxAge } = createSession(db, method, who);
+  const sendSession = (c: Context, { value, maxAge }: ReturnType<typeof createSession>) =>
     setCookie(c, SESSION_COOKIE, value, {
       httpOnly: true,
       sameSite: "Strict",
@@ -296,6 +303,8 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       maxAge,
       secure: isHttps(c),
     });
+  const signIn = (c: Context, method: "password" | "oidc", who: string) => {
+    sendSession(c, createSession(db, method, who));
     // Quoted, so a strange user name cannot fake a log line.
     console.log(`signed in: ${JSON.stringify(who)} by ${method} from ${clientIp(c)}`);
     const way = method === "password" ? "the password" : config.oidc!.name;
@@ -304,8 +313,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
 
   const log = (c: Context, who: string | null, kind: AdminAction["kind"], what: string) =>
     logAdmin(db, { who, ip: clientIp(c), kind, what });
-  const changed = (c: Context<{ Variables: { who: string } }>, what: string) =>
-    log(c, c.get("who"), "change", what);
+  const changed = (c: AdminContext, what: string) => log(c, c.get("who"), "change", what);
 
   app.get("/api/admin/session", (c) => {
     c.header("Cache-Control", "no-store");
@@ -736,6 +744,41 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       return c.json({ error: `The backup failed. ${(e as Error).message}` }, 500);
     }
   });
+  admin.get("/backups/:name", (c) => {
+    const name = c.req.param("name");
+    const file = readBackup(name);
+    if (!file) return c.json({ error: "No such backup" }, 404);
+    changed(c, `Downloaded the backup ${name}`);
+    return c.body(new Uint8Array(file), 200, {
+      "Content-Type": "application/gzip",
+      "Content-Disposition": `attachment; filename="${name}"`,
+    });
+  });
+  const importFrom = (c: AdminContext, archive: Uint8Array, name: string) => {
+    if (isRunning()) return c.json({ error: "Wait for the current reading to finish" }, 409);
+    try {
+      const envDiffers = importBackup(db, archive, () => {
+        if (backupsPossible()) backUp(db, timerSettings(db).backups.keep);
+      });
+      closeInterruptedRuns(db);
+      timers.replan();
+      void describeEvents(db);
+      // The secret that signs sessions came with the backup, so this session needs a new signature.
+      sendSession(c, renewSession(db, getCookie(c, SESSION_COOKIE)!));
+      changed(c, `Imported the backup ${name}`);
+      return c.json({ page: settingsPage(), envDiffers } satisfies ImportResult);
+    } catch (e) {
+      return c.json({ error: `Nothing was changed. ${(e as Error).message}` }, 422);
+    }
+  };
+  admin.post("/backups/restore", async (c) => {
+    const { data } = await body(c, z.object({ name: z.string() }));
+    const file = data && readBackup(data.name);
+    return file ? importFrom(c, file, data.name) : c.json({ error: "No such backup" }, 404);
+  });
+  admin.post("/backups/import", bodyLimit({ maxSize: 1_000_000_000 }), async (c) =>
+    importFrom(c, new Uint8Array(await c.req.arrayBuffer()), "from an uploaded file"),
+  );
 
   admin.get("/ai", (c) => c.json(publicAiSettings(db)));
   admin.put("/ai", async (c) => {

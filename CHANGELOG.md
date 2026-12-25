@@ -2,6 +2,17 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-25
+
+### Added
+
+- Backups can be downloaded and restored in `/admin/settings`, and a downloaded one can be imported on another server.
+
+### Changed
+
+- A backup is one `.tar.gz` archive with the database and the settings from `.env`. It was two files.
+- The newest 5 backups are kept instead of 14.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

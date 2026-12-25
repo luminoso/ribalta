@@ -8,7 +8,7 @@ import { fold, lookUp, Throttled } from "./wiki.ts";
 
 const MAX_NAMES = 4;
 /** Raise this when namesIn finds more, so that every event is looked at again. */
-const NAMES_VERSION = 3;
+const NAMES_VERSION = 4;
 
 export interface About {
   /** Written by the AI. Null means the venue's own words are used. */
@@ -97,6 +97,8 @@ async function describe(db: DatabaseSync, e: Row, useAi: boolean) {
   const known: Fame[] = [];
   for (const name of names) {
     const fame = await lookUp(db, name, e.category, text);
+    // One word that hardly anyone looks up is more likely a coincidence, such as "Branco".
+    if (fame && !/\s/.test(name) && fame.views < 100) continue;
     if (fame && !known.some((k) => k.url.en === fame.url.en)) known.push(fame);
   }
   known.sort((a, b) => b.level - a.level || b.languages - a.languages);
@@ -151,10 +153,12 @@ async function work(db: DatabaseSync, only: number[] | undefined): Promise<numbe
     try {
       const done = await describe(db, row, useAi);
       cost += done.cost;
-      db.prepare("UPDATE events SET about = ?, about_hash = ? WHERE id = ?").run(
+      db.prepare("UPDATE events SET about = ?, about_hash = ? WHERE id = ? AND title = ?").run(
         JSON.stringify(done.about),
         hash,
         row.id,
+        // A backup may have been imported meanwhile, with other events under the same numbers.
+        row.title,
       );
       failures = 0;
     } catch (e) {

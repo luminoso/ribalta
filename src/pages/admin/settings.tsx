@@ -1,10 +1,18 @@
-import type { SettingsPage, TimerSettings } from "@shared/types";
+import type { BackupFile, ImportResult, SettingsPage, TimerSettings } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { LoadError, PageTitle } from "@/components/admin-bits";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { stamp } from "@/lib/admin";
@@ -70,6 +78,26 @@ function Settings({ page }: { page: SettingsPage }) {
     },
     onError: (e) => toast.error(e.message),
   });
+  const picker = useRef<HTMLInputElement>(null);
+  const [chosen, choose] = useState<BackupFile | File | null>(null);
+  const restore = useMutation({
+    mutationFn: (from: BackupFile | File) =>
+      from instanceof File
+        ? api<ImportResult>("/admin/backups/import", "POST", from)
+        : api<ImportResult>("/admin/backups/restore", "POST", { name: from.name }),
+    onSuccess: ({ page: next }) => {
+      setTimers(next.timers);
+      choose(null);
+      // Everything else on screen may be out of date now.
+      void client.invalidateQueries();
+      client.setQueryData(settingsQuery.queryKey, next);
+      toast.success("Backup imported");
+    },
+  });
+  const setChosen = (next: BackupFile | File | null) => {
+    restore.reset();
+    choose(next);
+  };
   const number = (value: number, set: (n: number) => void, max: number, min = 0) => (
     <Input
       type="number"
@@ -185,9 +213,9 @@ function Settings({ page }: { page: SettingsPage }) {
           </p>
         ) : (
           <p className="mt-2 max-w-[60ch] text-muted-foreground">
-            In {page.backupDir}. Each one is the whole database: events, posters, sources, rules and
-            settings. A second file next to it holds the settings from .env. Both contain passwords
-            and keys, so keep them private. The README explains how to restore one.
+            In {page.backupDir}. Each one is a single archive with everything: events, posters,
+            sources, rules, settings and logs, plus the settings from .env. It contains passwords
+            and keys, so keep it private.
           </p>
         )}
         {page.backupsPossible && page.backups.length === 0 && (
@@ -195,12 +223,80 @@ function Settings({ page }: { page: SettingsPage }) {
         )}
         <ul className="mt-3 border-b empty:hidden">
           {page.backups.map((b) => (
-            <li key={b.name} className="flex flex-wrap justify-between gap-x-4 border-t py-2">
-              <span className="[overflow-wrap:anywhere]">{b.name}</span>
-              <span className="data text-muted-foreground">{(b.size / 1e6).toFixed(1)} MB</span>
+            <li key={b.name} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t py-2">
+              <span className="mr-auto">
+                {stamp(b.at)}{" "}
+                <span className="data text-muted-foreground">{(b.size / 1e6).toFixed(1)} MB</span>
+              </span>
+              <a href={`/api/admin/backups/${b.name}`} download className="link">
+                Download
+              </a>
+              <Button variant="ghost" size="sm" onClick={() => setChosen(b)}>
+                Restore
+              </Button>
             </li>
           ))}
         </ul>
+        <div className="mt-6">
+          <h3 className="font-medium">Import a file</h3>
+          <p className="mt-1 max-w-[60ch] text-muted-foreground">
+            Puts back a backup you downloaded, from this server or another one.
+          </p>
+          <input
+            ref={picker}
+            type="file"
+            accept=".gz,application/gzip"
+            className="sr-only"
+            tabIndex={-1}
+            aria-label="Backup file"
+            onChange={(e) => {
+              setChosen(e.target.files?.[0] ?? null);
+              // So that the same file can be picked again.
+              e.target.value = "";
+            }}
+          />
+          <Button variant="outline" className="mt-3" onClick={() => picker.current?.click()}>
+            Choose a file
+          </Button>
+        </div>
+        {restore.data && restore.data.envDiffers.length > 0 && (
+          <p role="status" className="mt-4 max-w-[60ch]">
+            These settings come from .env and were different in the backup:{" "}
+            {restore.data.envDiffers.join(", ")}. They were not changed. The old values are in
+            settings.env inside the archive.
+          </p>
+        )}
+        <Dialog
+          open={chosen !== null}
+          onOpenChange={(open) => {
+            if (!open && !restore.isPending) setChosen(null);
+          }}
+        >
+          <DialogContent className="text-[15px] sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Replace everything with this backup?</DialogTitle>
+              <DialogDescription className="text-[15px]">
+                {chosen && [chosen instanceof File ? chosen.name : stamp(chosen.at)]}. Events,
+                sources, rules, settings, subscribers and logs go back to how they were.{" "}
+                {page.backupsPossible
+                  ? "What is here now is backed up first."
+                  : "There is no backup folder, so what is here now will be lost."}
+              </DialogDescription>
+            </DialogHeader>
+            <p role="alert" className="text-destructive empty:hidden">
+              {restore.error?.message}
+            </p>
+            <DialogFooter>
+              <Button
+                variant="destructive"
+                disabled={restore.isPending}
+                onClick={() => chosen && restore.mutate(chosen)}
+              >
+                {restore.isPending ? "Replacing" : "Replace everything"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </section>
     </div>
   );

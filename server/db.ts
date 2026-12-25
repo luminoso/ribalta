@@ -140,7 +140,12 @@ const MIGRATIONS = [
        ('bol_campus_santiago', 'Campus de Santiago', 'GMDUdaK9', 1),
        ('bol_campus_univ_santiago', 'Campus Univ. Santiago', 'ejQu', 2)) v
      WHERE s.id = 'bol_agueda' AND json_extract(s.recipe, '$.key.prefix') = 'bol';`,
+  // The first default was 14.
+  `UPDATE settings SET value = json_set(value, '$.backups.keep', 5)
+     WHERE key = 'timers' AND json_extract(value, '$.backups.keep') = 14;`,
 ];
+
+export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path);

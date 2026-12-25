@@ -42,6 +42,12 @@ export function createSession(db: DatabaseSync, method: Method, who: string) {
   return { value: `${payload}.${sign(db, method, payload)}`, maxAge: SESSION_MS[method] / 1000 };
 }
 
+/** The same person signed in again, for when the signing secret has just been replaced. */
+export function renewSession(db: DatabaseSync, value: string) {
+  const { method, who } = JSON.parse(Buffer.from(value.split(".")[0]!, "base64url").toString());
+  return createSession(db, method as Method, String(who));
+}
+
 /** Who the session belongs to, or null when it is not valid (any more). */
 export function readSession(db: DatabaseSync, value: string | undefined): string | null {
   const [payload = "", mac = ""] = (value ?? "").split(".");

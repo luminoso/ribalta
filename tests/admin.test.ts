@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import type { AdminAction, AiSettings, RulesJob, SourceRow } from "../shared/types.ts";
+import type {
+  AdminAction,
+  AiSettings,
+  RulesJob,
+  SettingsPage,
+  SourceRow,
+} from "../shared/types.ts";
 
 delete process.env.OPENROUTER_API_KEY;
 const { config } = await import("../server/env.ts");
@@ -284,4 +292,42 @@ test("the browser's list of languages is followed in order", () => {
   assert.equal(browserLang("en-GB,pt;q=0.8"), "en");
   assert.equal(browserLang("fr"), "en");
   assert.equal(browserLang(undefined), "en");
+});
+
+test("backups can be downloaded and imported, by the admin only", async () => {
+  config.backupDir = mkdtempSync(join(tmpdir(), "le-"));
+  const { data } = await call<SettingsPage>("/backups", "POST");
+  const name = data.backups[0]!.name;
+  const get = (path: string, headers = {}) =>
+    app.request(`/api/admin/backups/${path}`, {
+      headers: { "X-Forwarded-For": "10.0.0.9", ...headers },
+    });
+  assert.equal((await get(name)).status, 401);
+  assert.equal((await get("..%2F..%2Fetc%2Fpasswd", { Cookie: cookie })).status, 404);
+  const file = await (await get(name, { Cookie: cookie })).arrayBuffer();
+
+  // Another server, with its own secret.
+  db = openDb(":memory:");
+  app = createApp(db);
+  const upload = (Cookie: string) =>
+    app.request("/api/admin/backups/import", {
+      method: "POST",
+      body: file,
+      headers: {
+        Cookie,
+        "X-Forwarded-For": "10.0.0.9",
+        "Content-Type": "application/octet-stream",
+      },
+    });
+  assert.equal((await upload("")).status, 401);
+  db.exec("DELETE FROM sources");
+  const res = await upload(`admin_session=${createSession(db, "password", "admin").value}`);
+  assert.equal(res.status, 200);
+  cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
+  assert.equal(
+    (await call<SourceRow[]>("/sources")).data.length,
+    8,
+    "still signed in, and the sources are back",
+  );
+  assert.match((await log())[0]!.what, /Imported the backup/);
 });

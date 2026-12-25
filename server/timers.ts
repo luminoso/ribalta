@@ -19,7 +19,7 @@ export const TimerInput = z.strictObject({
 
 const DEFAULTS: TimerSettings = {
   readings: { time: "09:00", spread: 45, gap: 120 },
-  backups: { enabled: true, time: "04:00", spread: 30, keep: 14 },
+  backups: { enabled: true, time: "04:00", spread: 30, keep: 5 },
 };
 
 export const timerSettings = (db: DatabaseSync): TimerSettings =>

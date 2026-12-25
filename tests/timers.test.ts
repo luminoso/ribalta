@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { backUp, listBackups, restore } from "../server/backup.ts";
-import { openDb } from "../server/db.ts";
+import { backUp, importBackup, restore } from "../server/backup.ts";
+import { openDb, SCHEMA_VERSION } from "../server/db.ts";
+import { pack } from "../server/tar.ts";
 import { config } from "../server/env.ts";
 import { daily, latest, plan, TimerInput } from "../server/timers.ts";
 
@@ -69,57 +71,127 @@ test("nonsense settings are refused", () => {
   );
 });
 
-test("a backup can be restored, is private, and old ones go", async () => {
+const rename = (db: ReturnType<typeof openDb>, name: string) =>
+  db.prepare("UPDATE sources SET name = ? WHERE id = 'bol_agueda'").run(name);
+const nameIn = (db: ReturnType<typeof openDb>) =>
+  (db.prepare("SELECT name FROM sources WHERE id = 'bol_agueda'").get() as { name: string }).name;
+function folders() {
   const dir = mkdtempSync(join(tmpdir(), "le-"));
   config.backupDir = join(dir, "backups");
   const data = join(dir, "data");
   mkdirSync(data);
-  const db = openDb(join(data, "events.db"));
-  assert.throws(() => backUp(db, 2), /There is no folder/);
   mkdirSync(config.backupDir);
-  writeFileSync(join(config.backupDir, "holiday.db"), "mine");
+  return { dir, data, file: (name: string) => join(config.backupDir, name) };
+}
+
+test("a backup is one private archive that any tool can open, and old ones go", () => {
+  const { dir, file } = folders();
+  const db = openDb(":memory:");
+  writeFileSync(file("holiday.tar.gz"), "mine");
   process.env.PUBLIC_URL = "https://it's.test";
+  const { name } = backUp(db, 2);
+  assert.equal(statSync(file(name)).mode & 0o777, 0o600);
+  execFileSync("tar", ["-xzf", file(name), "-C", dir]);
+  assert.match(
+    readFileSync(join(dir, "settings.env"), "utf8"),
+    /PUBLIC_URL='https:\/\/it'\\''s\.test'/,
+  );
+  assert.equal(JSON.parse(readFileSync(join(dir, "backup.json"), "utf8")).version, config.version);
+  openDb(join(dir, "events.db")).close();
 
-  db.exec("UPDATE sources SET name = 'Before' WHERE id = 'bol_agueda'");
-  const first = backUp(db, 2);
-  const path = join(config.backupDir, first.name);
-  assert.equal(statSync(path).mode & 0o777, 0o600);
-  assert.equal(statSync(`${path}.env`).mode & 0o777, 0o600);
-  assert.match(readFileSync(`${path}.env`, "utf8"), /PUBLIC_URL='https:\/\/it'\\''s\.test'/);
+  const names = [
+    name,
+    ...[1, 2, 3].map(() => {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      return backUp(db, 2).name;
+    }),
+  ];
+  assert.equal(new Set(names).size, 4, "backups in the same second do not replace each other");
+  assert.deepEqual(
+    readdirSync(config.backupDir).sort(),
+    ["holiday.tar.gz", ...names.slice(2)].sort(),
+  );
+  config.backupDir = join(dir, "missing");
+  assert.throws(() => backUp(db, 2), /There is no folder/);
+});
 
-  db.exec("UPDATE sources SET name = 'After' WHERE id = 'bol_agueda'");
-  db.close();
-  const kept = restore(path, data);
-  assert.ok(existsSync(kept!));
-  const name = (file: string) => {
-    const d = openDb(file);
-    const row = d.prepare("SELECT name FROM sources WHERE id = 'bol_agueda'").get() as {
-      name: string;
-    };
-    d.close();
-    return row.name;
-  };
-  assert.equal(name(join(data, "events.db")), "Before");
-  assert.equal(name(kept!), "After", "the replaced database is complete");
+test("importing replaces everything, or nothing", () => {
+  const { file } = folders();
+  process.env.PUBLIC_URL = "https://old.test";
+  const db = openDb(":memory:");
+  rename(db, "Before");
+  const archive = readFileSync(file(backUp(db, 5).name));
 
-  const again = openDb(join(data, "events.db"));
+  rename(db, "After");
+  db.exec(
+    "INSERT INTO visits SELECT * FROM visits WHERE 0; DELETE FROM sources WHERE id = 'teatroaveirense'",
+  );
+  process.env.PUBLIC_URL = "https://new.test";
+  let safe = 0;
+  assert.throws(
+    () => importBackup(db, archive.subarray(0, archive.length / 2), () => safe++),
+    /not a backup archive/,
+  );
+  assert.throws(
+    () => importBackup(db, pack({ "a.txt": Buffer.from("x") }), () => safe++),
+    /no events\.db/,
+  );
+  assert.throws(
+    () => importBackup(db, pack({ "events.db": Buffer.from("x".repeat(9000)) }), () => safe++),
+    /not a working backup/,
+  );
+  assert.equal(nameIn(db), "After");
+  assert.equal(safe, 0);
+
+  assert.deepEqual(
+    importBackup(db, archive, () => safe++),
+    ["PUBLIC_URL"],
+  );
+  assert.equal(nameIn(db), "Before");
+  assert.equal(safe, 1);
+  assert.ok(db.prepare("SELECT 1 FROM sources WHERE id = 'teatroaveirense'").get());
+  assert.equal(db.prepare("PRAGMA foreign_keys").get()!.foreign_keys, 1);
+  assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
+});
+
+test("a backup from an older version is brought up to date, a newer one is refused", () => {
+  const { dir } = folders();
+  const path = join(dir, "old.db");
+  const old = openDb(path);
+  rename(old, "Old");
+  old.exec(`DROP TABLE admin_log; PRAGMA user_version = ${SCHEMA_VERSION}`);
+  old.exec(
+    "CREATE TABLE admin_log (id INTEGER PRIMARY KEY, at TEXT, who TEXT, ip TEXT, kind TEXT, what TEXT)",
+  );
+  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
+  old.close();
+  const db = openDb(":memory:");
+  importBackup(db, pack({ "events.db": readFileSync(path) }), () => {});
+  assert.equal(nameIn(db), "Old");
+  const newer = openDb(path);
+  newer.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
+  newer.close();
+  assert.throws(
+    () => importBackup(db, pack({ "events.db": readFileSync(path) }), () => {}),
+    /newer version/,
+  );
+});
+
+test("the command line restores too, but not under a running server", () => {
+  const { dir, data, file } = folders();
+  const live = join(data, "events.db");
+  const db = openDb(live);
+  rename(db, "Before");
+  const path = file(backUp(db, 5).name);
+  rename(db, "After");
   assert.throws(() => restore(path, data), /in use/);
-  const names = new Set<string>();
-  for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 5));
-    names.add(backUp(again, 2).name);
-  }
-  assert.equal(names.size, 3, "backups in the same second do not replace each other");
-  assert.equal(listBackups().length, 2);
-  assert.equal(existsSync(path) || existsSync(`${path}.env`), false);
-  assert.ok(existsSync(join(config.backupDir, "holiday.db")), "other files are left alone");
-
-  writeFileSync(join(dir, "bad.db"), "not a database");
-  assert.throws(() => restore(join(dir, "bad.db"), data));
-  assert.equal(name(join(data, "events.db")), "Before", "a bad file replaces nothing");
-  chmodSync(config.backupDir, 0o500);
-  assert.throws(() => backUp(again, 2));
-  chmodSync(config.backupDir, 0o700);
+  db.close();
+  const kept = restore(path, data)!;
+  assert.equal(nameIn(openDb(live)), "Before");
+  assert.equal(nameIn(openDb(kept)), "After", "the replaced database is complete");
+  writeFileSync(join(dir, "bad.tar.gz"), "nonsense");
+  assert.throws(() => restore(join(dir, "bad.tar.gz"), data));
+  assert.ok(existsSync(live), "a bad file replaces nothing");
 });
 
 test("saving other settings does not move a run that is still due today", () => {
