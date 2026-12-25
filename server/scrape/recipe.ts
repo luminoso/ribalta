@@ -53,6 +53,11 @@ export const Recipe = z.strictObject({
   item: z.string().min(1).optional(),
   /** Read schema.org Event JSON-LD inside each card for anything `fields` does not set. */
   jsonld: z.boolean().optional(),
+  /**
+   * For a page with one card per performance: cards with the same title are one event with several
+   * dates, and the title becomes its permanent key.
+   */
+  merge: z.boolean().optional(),
   /** Builds the event's permanent key from its URL, so two sources with one event share it. */
   key: z.strictObject({ prefix: z.string().min(1), regex }).optional(),
   fields: Fields.default({}),
@@ -72,12 +77,22 @@ export const Recipe = z.strictObject({
       date: Field.optional(),
       description: Field.optional(),
       price: Field.optional(),
+      /** When this page says more about it than the listing. */
+      category: Field.optional(),
       /** A larger poster than the listing has. */
       image: Field.optional(),
     })
     .optional(),
 });
 export type Recipe = z.infer<typeof Recipe>;
+
+export const slug = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 export interface Parsed {
   key: string;
@@ -332,7 +347,7 @@ export function parseListing(html: string, recipe: Recipe, base: string, today: 
   }
 
   const seen = new Set<string>();
-  return cards.flatMap(({ node, ld }) => {
+  const items = cards.flatMap(({ node, ld }) => {
     const get = (field: Field | undefined) => read($, node, field);
     const title = get(f.title) ?? text(ld?.name) ?? "";
     const url = absolute(get(f.url) ?? ld?.url ?? null, base);
@@ -376,6 +391,24 @@ export function parseListing(html: string, recipe: Recipe, base: string, today: 
       } satisfies Parsed,
     ];
   });
+  return recipe.merge ? mergeByTitle(items, new URL(base).host) : items;
+}
+
+/** The first card stands for all: its link is the next performance. */
+function mergeByTitle(items: Parsed[], host: string): Parsed[] {
+  const good = items.filter((i) => !i.problem && !i.excludedBy);
+  const merged = [...Map.groupBy(good, (i) => slug(i.title))].map(([title, all]) => {
+    const prices = all.map((i) => i.price).filter((p) => p !== null);
+    return {
+      ...all[0]!,
+      key: `${host}#${title}`,
+      sessions: mergeSessions(all.flatMap((i) => i.sessions)),
+      price: prices.length ? String(Math.min(...prices.map(Number))) : null,
+      // Tickets are left as long as one performance has some.
+      status: all.find((i) => i.status !== "sold_out")?.status ?? all[0]!.status,
+    };
+  });
+  return [...merged, ...items.filter((i) => i.problem || i.excludedBy)];
 }
 
 /** The page itself says that nothing is on. */
@@ -387,6 +420,7 @@ export interface Detail {
   description: string | null;
   price: string | null;
   image: string | null;
+  category: string | null;
 }
 
 export function parseDetail(html: string, recipe: Recipe, today: string, url: string): Detail {
@@ -399,5 +433,6 @@ export function parseDetail(html: string, recipe: Recipe, today: string, url: st
     description: description ? description.slice(0, 1500) : null,
     price: parsePrice(readAll($, body, d.price).join(" ")),
     image: absolute(read($, body, d.image), url),
+    category: read($, body, d.category),
   };
 }

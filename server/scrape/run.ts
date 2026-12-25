@@ -56,6 +56,7 @@ interface EventRecord {
   last_date: string;
   announced_at: string | null;
   image: string | null;
+  category: string;
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -75,6 +76,13 @@ export function chooseSessions(listed: Parsed["sessions"], detail: Parsed["sessi
 /** The days only. An open run ("até 15 dezembro") starts today every day, so its end stands for it. */
 const daysOf = (sessions: Parsed["sessions"]) =>
   JSON.stringify(sessions.map((s) => (s.end ?? s.start).slice(0, 10)));
+
+/** Different days, not counting those that have passed: they drop off listings by themselves. */
+function daysDiffer(before: string, after: string, today: string): boolean {
+  const coming = (days: string) =>
+    JSON.stringify((JSON.parse(days || "[]") as string[]).filter((d) => d >= today));
+  return coming(before) !== coming(after);
+}
 
 async function readListing(db: DatabaseSync, source: SourceRecord, today: string) {
   const recipe = Recipe.parse(JSON.parse(source.recipe));
@@ -189,7 +197,7 @@ async function runSource(
       if (item.excludedBy || item.problem) continue;
       const known = find.get(item.key) as EventRecord | undefined;
       const listedDates = daysOf(item.sessions);
-      const relisted = known !== undefined && known.listed_dates !== listedDates;
+      const relisted = known !== undefined && daysDiffer(known.listed_dates, listedDates, today);
 
       let detail: Detail | null = null;
       const stale = !known?.detail_at || known.detail_at < addDays(today, -DETAIL_MAX_AGE_DAYS);
@@ -213,6 +221,11 @@ async function runSource(
       const image =
         (recipe.detail?.image && source.parser === "rules" && (detail?.image ?? known?.image)) ||
         item.image;
+      const category =
+        (recipe.detail?.category &&
+          source.parser === "rules" &&
+          (detail?.category ?? known?.category)) ||
+        item.category;
       const sessions = chooseSessions(item.sessions, detail?.sessions ?? []);
       if (!known && !sessions.length) {
         result.warnings.push(`Skipped "${item.title}": no date found`);
@@ -240,7 +253,7 @@ async function runSource(
               item.subtitle,
               item.venue ?? source.name,
               item.city,
-              categorize(item.category, item.title),
+              categorize(category, item.title),
               detail?.description ?? item.summary,
               image,
               item.url!,
@@ -271,7 +284,7 @@ async function runSource(
             item.subtitle,
             item.venue ?? source.name,
             item.city,
-            categorize(item.category, item.title),
+            categorize(category, item.title),
             detail?.description ?? (recipe.detail ? null : item.summary),
             image,
             item.url!,
@@ -294,7 +307,10 @@ async function runSource(
             if (!replacing) changes.returned.push(item.title);
           } else if (known.status !== item.status && known.status !== "unknown") {
             changes[item.status === "sold_out" ? "soldOut" : "onSale"].push(item.title);
-          } else if (rewrite && daysOf(sessions) !== daysOf(JSON.parse(known.sessions))) {
+          } else if (
+            rewrite &&
+            daysDiffer(daysOf(JSON.parse(known.sessions)), daysOf(sessions), today)
+          ) {
             changes.moved.push(item.title);
           }
           if (returned && source.baselined) {

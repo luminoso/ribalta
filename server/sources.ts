@@ -38,7 +38,38 @@ const bol = (city: string): RecipeInput => ({
   },
 });
 
-export const DEFAULT_SOURCES: { id: string; name: string; url: string; recipe: RecipeInput }[] = [
+/** The shows are listed by category, each on a page of its own. */
+const cae = (category: RecipeInput["fields"]): RecipeInput => ({
+  item: ".event_item_container",
+  key: { prefix: "cae", regex: "/evento/([^/?]+)" },
+  fields: {
+    title: ".title h4",
+    url: { sel: "a", attr: "href" },
+    venue: { const: "CAE" },
+    city: { const: "Figueira da Foz" },
+    date: ".dates",
+    summary: ".summary",
+    ...category,
+  },
+  empty: ".events_list .widget_warning",
+  detail: {
+    date: "var.atc_date_start",
+    description: ".text.widget_field",
+    price: ".price.widget_field",
+    image: { sel: 'meta[property="og:image"]', attr: "content" },
+    // "STAND UP COMEDY | M/16 | Duração: 1h30"
+    category: { sel: ".additional_info", regex: "adicional:\\s*([^|]+)" },
+  },
+});
+
+export const DEFAULT_SOURCES: {
+  id: string;
+  name: string;
+  url: string;
+  /** Off in a new installation: too far from Aveiro for everybody to want them. */
+  off?: true;
+  recipe: RecipeInput;
+}[] = [
   {
     id: "teatroaveirense",
     name: "Teatro Aveirense",
@@ -127,5 +158,47 @@ export const DEFAULT_SOURCES: { id: string; name: string; url: string; recipe: R
         price: "#sessoes .price_range > span[itemprop=lowPrice]",
       },
     },
+  },
+  {
+    id: "super-bock-arena",
+    name: "Super Bock Arena",
+    url: "https://www.superbockarena.pt/agenda/",
+    off: true,
+    recipe: {
+      item: ".tribe-events-loop .type-tribe_events",
+      merge: true,
+      fields: {
+        title: "a.tribe-event-url",
+        url: { sel: "a.tribe-event-url", attr: "href" },
+        venue: { const: "Super Bock Arena" },
+        city: { const: "Porto" },
+        // The card names its categories only in its class.
+        category: {
+          attr: "class",
+          regex: "tribe-events-category-(.+?)(?: tribe-events-organizer|$)",
+        },
+        date: ".tribe-event-date-start",
+        // The tall poster at double size. The one on the event's own page is cut to a banner.
+        image: { sel: ".tribe-events-event-image img", attr: "srcset", regex: "^(\\S+)" },
+        price: ".ticket-cost",
+      },
+      detail: {
+        description: ".tribe-events-single-event-description > p",
+      },
+    },
+  },
+  {
+    id: "cae-figueira-da-foz-teatro",
+    name: "CAE Figueira da Foz: Teatro",
+    url: "https://www.cae.pt/programacao/teatro",
+    off: true,
+    recipe: cae({ category: { const: "Teatro" } }),
+  },
+  {
+    id: "cae-figueira-da-foz-outros-eventos",
+    name: "CAE Figueira da Foz: Outros Eventos",
+    url: "https://www.cae.pt/programacao/outros-eventos",
+    off: true,
+    recipe: cae({}),
   },
 ];

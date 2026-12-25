@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { slug } from "./scrape/ai.ts";
+import { slug } from "./scrape/recipe.ts";
 
 /**
  * Carries first-seen dates over from the old agent's EventWatchState note. Its keys are

@@ -68,3 +68,10 @@ test("a range that is going on today wins over last year's", () => {
     { start: "2026-12-01", end: "2026-12-20" },
   ]);
 });
+
+test("dates written year first with slashes, and runs of them", () => {
+  assert.deepEqual(parseDates("2027/01/23", "2026-12-25"), [{ start: "2027-01-23" }]);
+  assert.deepEqual(parseDates("2026/10/31 a 2027/01/04", "2026-12-25"), [
+    { start: "2026-10-31", end: "2027-01-04" },
+  ]);
+});

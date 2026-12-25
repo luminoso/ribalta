@@ -88,7 +88,10 @@ function range(start: string, end: string): Session[] {
 }
 
 /** Reads the dates in one piece of text, in ISO or Portuguese. Returns [] when there are none. */
-export function parseDates(raw: string, today: string): Session[] {
+export function parseDates(input: string, today: string): Session[] {
+  const raw = input.replace(/\b(20\d{2})\/(\d{2})\/(\d{2})\b/g, "$1-$2-$3");
+  const run = /^\s*(20\d{2}-\d{2}-\d{2})\s*(?:a|até|-|–)\s*(20\d{2}-\d{2}-\d{2})\s*$/i.exec(raw);
+  if (run) return range(run[1]!, run[2]!);
   const iso = [
     ...raw.matchAll(
       /(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?/g,

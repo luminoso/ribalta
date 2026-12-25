@@ -161,3 +161,32 @@ test("BOL: a venue with nothing on says so, and a page with events does not", ()
   assert.equal(saysEmpty(fixture("bol-listing.html"), recipe), false);
   assert.equal(saysEmpty(fixture("bol-single.html"), recipe), false);
 });
+
+test("Super Bock Arena: performances with one title are one event with several dates", () => {
+  const { url, recipe } = source("super-bock-arena");
+  const [ovo, orchestra, ...rest] = parseListing(fixture("sba-listing.html"), recipe, url, TODAY);
+  assert.equal(rest.length, 0);
+  assert.equal(ovo!.key, "www.superbockarena.pt#cirque-du-soleil-ovo");
+  assert.deepEqual(
+    ovo!.sessions.map((s) => s.start),
+    ["2027-01-06T20:30", "2027-01-07T20:30", "2027-01-08T21:30"],
+  );
+  assert.equal(ovo!.price, "45");
+  assert.match(ovo!.image!, /675x1200\.jpg$/);
+  assert.equal(categorize(ovo!.category, ovo!.title), "family");
+  assert.equal(categorize(orchestra!.category, orchestra!.title), "music");
+});
+
+test("CAE: two shows, with time, price and category from their own page", () => {
+  const { url, recipe } = source("cae-figueira-da-foz-outros-eventos");
+  const [first, second] = parseListing(fixture("cae-listing.html"), recipe, url, TODAY);
+  assert.equal(first!.key, "cae:optimista-ceptico-diogo-bataguas");
+  assert.deepEqual(first!.sessions, [{ start: "2027-02-06" }]);
+  assert.equal(second!.city, "Figueira da Foz");
+  const detail = parseDetail(fixture("cae-detail.html"), recipe, TODAY, first!.url!);
+  assert.deepEqual(detail.sessions, [{ start: "2027-02-06T21:30" }]);
+  assert.equal(detail.price, "18");
+  assert.equal(categorize(detail.category, ""), "comedy");
+  assert.equal(saysEmpty(fixture("cae-none.html"), recipe), true);
+  assert.equal(saysEmpty(fixture("cae-listing.html"), recipe), false);
+});

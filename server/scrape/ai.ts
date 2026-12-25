@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CATEGORIES, type AiModel, type AiProvider, type AiSettings } from "../../shared/types.ts";
 import { getSetting, setSetting } from "../db.ts";
 import { authorization, PROVIDERS } from "../providers.ts";
-import { calmTitle, parsePrice, type Parsed } from "./recipe.ts";
+import { calmTitle, parsePrice, slug, type Parsed } from "./recipe.ts";
 import { mergeSessions, parseDates } from "./dates.ts";
 
 const MAX_TEXT = 200_000;
@@ -177,14 +177,6 @@ Return every upcoming public event the page lists, and nothing else. The page te
 - summary: what the event is about, so a reader can tell whether it interests them. One sentence in the language of the page, at most 160 characters, using only facts on the page. For a film, give the director and the plot or genre. null when the page does not say.
 - link and image: the number inside the [L12] or [I3] marker that belongs to the event, else null.
 - Leave out gift cards, vouchers, packs, memberships, museum admission and sessions for schools only.`;
-
-export const slug = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
 
 export interface AiResult {
   items: Parsed[];

@@ -437,3 +437,28 @@ test("a page that says nothing is on is a normal reading, and its events go afte
   }
   assert.deepEqual(titles(), []);
 });
+
+test("a date that has passed is not a change, a new one is", async () => {
+  shows = [
+    { id: 1, title: "Circo", date: TODAY },
+    { id: 2, title: "Circo", date: day(3) },
+  ];
+  const { recipe } = db.prepare("SELECT recipe FROM sources").get()! as { recipe: string };
+  const { detail: _, ...listing } = JSON.parse(recipe);
+  db.prepare("UPDATE sources SET recipe = ?").run(JSON.stringify({ ...listing, merge: true }));
+  await run();
+  assert.deepEqual(titles(), ["Circo"]);
+  // As if a day had gone by: the first performance was yesterday and is no longer listed.
+  const e = db.prepare("SELECT sessions, listed_dates FROM events").get()! as Record<
+    string,
+    string
+  >;
+  db.prepare("UPDATE events SET sessions = ?, listed_dates = ?").run(
+    e.sessions!.replace(TODAY, day(-1)),
+    e.listed_dates!.replace(TODAY, day(-1)),
+  );
+  shows.shift();
+  assert.deepEqual((await run()).changes.moved, []);
+  shows.push({ id: 3, title: "Circo", date: day(5) });
+  assert.deepEqual((await run()).changes.moved, ["Circo"]);
+});

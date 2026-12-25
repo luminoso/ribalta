@@ -326,7 +326,7 @@ test("backups can be downloaded and imported, by the admin only", async () => {
   cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
   assert.equal(
     (await call<SourceRow[]>("/sources")).data.length,
-    8,
+    11,
     "still signed in, and the sources are back",
   );
   assert.match((await log())[0]!.what, /Imported the backup/);

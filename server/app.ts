@@ -45,13 +45,12 @@ import {
   parseWithAi,
   publicAiSettings,
   saveAiSettings,
-  slug,
 } from "./scrape/ai.ts";
 import { generateRules } from "./scrape/generate.ts";
 import { PROVIDERS } from "./providers.ts";
 import { addDays } from "./scrape/dates.ts";
 import { fetchPage } from "./scrape/fetch.ts";
-import { parseListing, Recipe } from "./scrape/recipe.ts";
+import { parseListing, Recipe, slug } from "./scrape/recipe.ts";
 import { closeInterruptedRuns, isRunning, startRun, type SourceRecord } from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
 import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
