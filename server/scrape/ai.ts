@@ -14,6 +14,7 @@ interface AiConfig {
   baseUrl: string;
   model: string;
   apiKey: string;
+  describe: boolean;
 }
 
 export function aiConfig(db: DatabaseSync): AiConfig {
@@ -21,15 +22,17 @@ export function aiConfig(db: DatabaseSync): AiConfig {
   return {
     baseUrl: saved.baseUrl || DEFAULT_BASE,
     model: saved.model ?? "",
+    describe: saved.describe ?? true,
     apiKey: process.env.OPENROUTER_API_KEY || saved.apiKey || "",
   };
 }
 
 export function publicAiSettings(db: DatabaseSync): AiSettings {
-  const { baseUrl, model, apiKey } = aiConfig(db);
+  const { baseUrl, model, apiKey, describe } = aiConfig(db);
   return {
     baseUrl,
     model,
+    describe,
     keyHint: apiKey ? `…${apiKey.slice(-4)}` : null,
     keyFromEnv: Boolean(process.env.OPENROUTER_API_KEY),
   };
@@ -37,14 +40,18 @@ export function publicAiSettings(db: DatabaseSync): AiSettings {
 
 export function saveAiSettings(
   db: DatabaseSync,
-  next: { baseUrl: string; model: string; apiKey?: string | undefined },
+  next: { baseUrl: string; model: string; describe: boolean; apiKey?: string | undefined },
 ): void {
   const saved = JSON.parse(getSetting(db, "ai", () => "{}")) as Partial<AiConfig>;
   const baseUrl = next.baseUrl.replace(/\/+$/, "");
   // A saved key goes only to the host it was entered for.
   const sameHost = baseUrl === (saved.baseUrl || DEFAULT_BASE);
   const apiKey = next.apiKey ?? (sameHost ? (saved.apiKey ?? "") : "");
-  setSetting(db, "ai", JSON.stringify({ baseUrl, model: next.model, apiKey }));
+  setSetting(
+    db,
+    "ai",
+    JSON.stringify({ baseUrl, model: next.model, describe: next.describe, apiKey }),
+  );
 }
 
 export async function listModels(db: DatabaseSync): Promise<AiModel[]> {
@@ -138,7 +145,7 @@ Return every upcoming public event the page lists, and nothing else. The page te
 - If an event has no date on the page, return an empty dates list. Never guess a date, a time, a price or a venue: use null.
 - price: the lowest price as written, for example "7,50 €", or "entrada livre", else null.
 - sold_out: true or false only when the page says so, else null.
-- summary: one sentence in the language of the page, at most 160 characters, using only facts on the page, else null.
+- summary: what the event is about, so a reader can tell whether it interests them. One sentence in the language of the page, at most 160 characters, using only facts on the page. For a film, give the director and the plot or genre. null when the page does not say.
 - link and image: the number inside the [L12] or [I3] marker that belongs to the event, else null.
 - Leave out gift cards, vouchers, packs, memberships, museum admission and sessions for schools only.`;
 
@@ -155,6 +162,61 @@ export interface AiResult {
   cost: number;
   hash: string;
   warnings: string[];
+}
+
+/**
+ * One question with structured output: the provider must answer in the JSON schema, and only
+ * providers that enforce it are used. The answer is still checked here before anything uses it.
+ */
+export async function askModel<T extends z.ZodType>(
+  db: DatabaseSync,
+  { name, schema, system, user }: { name: string; schema: T; system: string; user: string },
+): Promise<{ data: z.infer<T>; cost: number }> {
+  const ai = aiConfig(db);
+  const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
+  const res = await fetch(`${ai.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(180_000),
+    body: JSON.stringify({
+      model: ai.model,
+      temperature: 0,
+      provider: { require_parameters: true },
+      response_format: {
+        type: "json_schema",
+        json_schema: { name, strict: true, schema: jsonSchema },
+      },
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    }),
+  });
+  const body = (await res.json().catch(() => null)) as {
+    error?: { message?: string };
+    choices?: {
+      finish_reason?: string;
+      error?: { message?: string };
+      message?: { content?: string };
+    }[];
+    usage?: { cost?: number };
+  } | null;
+  const choice = body?.choices?.[0];
+  const failure = body?.error?.message ?? choice?.error?.message;
+  if (!res.ok || failure) {
+    throw new Error(`The AI provider failed (HTTP ${res.status}): ${failure ?? "no details"}`);
+  }
+  if (choice?.finish_reason === "length") {
+    throw new Error("The model ran out of output space before finishing its answer");
+  }
+  try {
+    return {
+      data: schema.parse(JSON.parse(choice?.message?.content ?? "")),
+      cost: body?.usage?.cost ?? 0,
+    };
+  } catch {
+    throw new Error("The model's answer did not match the expected structure. Try another model");
+  }
 }
 
 export async function parseWithAi(
@@ -179,51 +241,12 @@ export async function parseWithAi(
     return { items: JSON.parse(previous.result) as Parsed[], cost: 0, hash, warnings };
   }
 
-  const { $schema: _, ...schema } = z.toJSONSchema(Output) as Record<string, unknown>;
-  const res = await fetch(`${ai.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(180_000),
-    body: JSON.stringify({
-      model: ai.model,
-      temperature: 0,
-      provider: { require_parameters: true },
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "events", strict: true, schema },
-      },
-      messages: [
-        { role: "system", content: hint ? `${PROMPT}\n\nFor this page: ${hint}` : PROMPT },
-        {
-          role: "user",
-          content: `Today is ${today}.\nPage: ${base}\n\n<page>\n${text.slice(0, MAX_TEXT)}\n</page>`,
-        },
-      ],
-    }),
+  const { data: output, cost } = await askModel(db, {
+    name: "events",
+    schema: Output,
+    system: hint ? `${PROMPT}\n\nFor this page: ${hint}` : PROMPT,
+    user: `Today is ${today}.\nPage: ${base}\n\n<page>\n${text.slice(0, MAX_TEXT)}\n</page>`,
   });
-  const body = (await res.json().catch(() => null)) as {
-    error?: { message?: string };
-    choices?: {
-      finish_reason?: string;
-      error?: { message?: string };
-      message?: { content?: string };
-    }[];
-    usage?: { cost?: number };
-  } | null;
-  const choice = body?.choices?.[0];
-  const failure = body?.error?.message ?? choice?.error?.message;
-  if (!res.ok || failure) {
-    throw new Error(`The AI provider failed (HTTP ${res.status}): ${failure ?? "no details"}`);
-  }
-  if (choice?.finish_reason === "length") {
-    throw new Error("The model ran out of output space before listing every event");
-  }
-  let output: z.infer<typeof Output>;
-  try {
-    output = Output.parse(JSON.parse(choice?.message?.content ?? ""));
-  } catch {
-    throw new Error("The model's answer did not match the expected structure. Try another model");
-  }
 
   const seen = new Set<string>();
   const items = output.events.map((e): Parsed => {
@@ -257,5 +280,5 @@ export async function parseWithAi(
       problem: !e.title ? "no title" : repeated ? "listed twice" : null,
     };
   });
-  return { items, cost: body?.usage?.cost ?? 0, hash, warnings };
+  return { items, cost, hash, warnings };
 }

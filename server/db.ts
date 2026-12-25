@@ -101,6 +101,11 @@ const MIGRATIONS = [
   // Categories were stored under their Portuguese names.
   `UPDATE events SET category = CASE category WHEN 'Música' THEN 'music' WHEN 'Teatro' THEN 'theatre' WHEN 'Dança' THEN 'dance' WHEN 'Comédia' THEN 'comedy' WHEN 'Cinema' THEN 'cinema' WHEN 'Família' THEN 'family' WHEN 'Exposições' THEN 'exhibitions' WHEN 'Workshops' THEN 'workshops' WHEN 'Conversas' THEN 'talks' WHEN 'Outros' THEN 'other' ELSE category END;
    UPDATE push_subscriptions SET filters = replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(filters, '"Música"', '"music"'), '"Teatro"', '"theatre"'), '"Dança"', '"dance"'), '"Comédia"', '"comedy"'), '"Cinema"', '"cinema"'), '"Família"', '"family"'), '"Exposições"', '"exhibitions"'), '"Workshops"', '"workshops"'), '"Conversas"', '"talks"'), '"Outros"', '"other"');`,
+  `ALTER TABLE events ADD COLUMN summary TEXT;
+   ALTER TABLE events ADD COLUMN about TEXT;
+   ALTER TABLE events ADD COLUMN about_hash TEXT;
+   ALTER TABLE runs ADD COLUMN about_cost REAL NOT NULL DEFAULT 0;
+   CREATE TABLE known_names (key TEXT PRIMARY KEY, data TEXT NOT NULL, checked_at TEXT NOT NULL);`,
 ];
 
 export function openDb(path: string): DatabaseSync {

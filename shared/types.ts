@@ -22,6 +22,17 @@ export interface Session {
   room?: string;
 }
 
+/** 3: a Wikipedia page in many languages. 2: a page many people read. 1: a page. */
+export interface Fame {
+  level: 1 | 2 | 3;
+  name: string;
+  what: { en: string | null; pt: string | null };
+  url: { en: string; pt: string };
+  languages: number;
+  /** Average per month over a year, on the Portuguese and English pages. */
+  views: number;
+}
+
 export interface EventItem {
   id: number;
   title: string;
@@ -29,6 +40,10 @@ export interface EventItem {
   venue: string;
   city: string | null;
   category: Category;
+  /** What it is about, in one or two sentences. The same text twice when only the venue's exists. */
+  brief: { en: string | null; pt: string | null };
+  /** People and works in it that Wikipedia knows, best known first. */
+  known: Fame[];
   description: string | null;
   image: string | null;
   url: string;
@@ -55,6 +70,8 @@ export type Parser = "rules" | "ai";
 export interface AiSettings {
   baseUrl: string;
   model: string;
+  /** Also write a short description of every event. */
+  describe: boolean;
   keyHint: string | null;
   keyFromEnv: boolean;
 }
@@ -114,6 +131,8 @@ export interface Run {
   finishedAt: string | null;
   status: "running" | "ok" | "partial" | "failed";
   notified: number;
+  /** US dollars spent on describing events. */
+  aboutCost: number;
   sources: RunSource[];
 }
 

@@ -2,10 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { groupByDay, isNew, isWeekend, type Entry } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { NewLabel, Poster, SoldOutLabel } from "./event-bits";
+import { FameLine, NewLabel, Poster, SoldOutLabel } from "./event-bits";
 
 function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string }) {
-  const { t, f, category } = useI18n();
+  const { t, f, lang, category } = useI18n();
+  const brief = e.brief[lang];
   const soldOut = e.status === "sold_out";
   const cost = f.price(e);
   const when = session.end ? t.until(f.dayMonth(session.end)) : session.start.slice(11);
@@ -33,6 +34,15 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
           {e.venue}
           {e.city && !e.venue.includes(e.city) && `, ${e.city}`}
         </p>
+        {brief && (
+          <p
+            lang={e.brief.en === e.brief.pt ? "pt-PT" : undefined}
+            className="mt-0.5 line-clamp-3 max-w-[75ch] md:line-clamp-2"
+          >
+            {brief}
+          </p>
+        )}
+        <FameLine event={e} />
         <p className="data mt-0.5 flex flex-wrap items-center gap-x-2 text-[15px] md:hidden">
           <span className="text-muted-foreground">{category(e.category)}</span>
           {soldOut ? <SoldOutLabel /> : cost && <span>{cost}</span>}

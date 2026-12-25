@@ -25,7 +25,7 @@ const TRIGGERS: Record<Run["trigger"], string> = {
 
 export function RunItem({ run, open }: { run: Run; open?: boolean }) {
   const ms = run.finishedAt ? Date.parse(run.finishedAt) - Date.parse(run.startedAt) : null;
-  const cost = run.sources.reduce((n, s) => n + s.cost, 0);
+  const cost = run.aboutCost + run.sources.reduce((n, s) => n + s.cost, 0);
   const failed = run.sources.filter((s) => !s.ok).length;
   return (
     <details open={open} className="group border-t">

@@ -8,7 +8,8 @@ import type {
   RunSource,
 } from "../../shared/types.ts";
 import { config, lisbonNow } from "../env.ts";
-import { MAX_MISSES, toEvent } from "../events.ts";
+import { describeEvents } from "../describe.ts";
+import { MAX_MISSES, toEvent, upcomingEvents } from "../events.ts";
 import { notifyNew } from "../push.ts";
 import { parseWithAi } from "./ai.ts";
 import { addDays, lastDate } from "./dates.ts";
@@ -24,6 +25,7 @@ import {
 } from "./recipe.ts";
 
 const DETAIL_MAX_AGE_DAYS = 7;
+const DESCRIBE_FIRST = 10;
 /** Between requests to one site. Tests set it to 0. */
 const PAUSE_MS = Number(process.env.SCRAPE_PAUSE_MS ?? 700);
 
@@ -212,8 +214,8 @@ async function runSource(
           const inserted = db
             .prepare(
               `INSERT INTO events (key, title, subtitle, venue, city, category, description, image,
-                 url, price, status, sessions, last_date, listed_dates, first_seen, announced_at, detail_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 url, price, status, sessions, last_date, listed_dates, first_seen, announced_at, detail_at, summary)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
               item.key,
@@ -233,6 +235,7 @@ async function runSource(
               today,
               source.baselined ? today : null,
               detail ? today : null,
+              item.summary,
             );
           id = Number(inserted.lastInsertRowid);
         } else {
@@ -245,7 +248,7 @@ async function runSource(
             `UPDATE events SET title = ?, subtitle = ?, venue = ?, city = ?, category = ?,
                description = coalesce(?, description), image = ?, url = ?,
                price = coalesce(?, price), status = ?, listed_dates = ?,
-               detail_at = coalesce(?, detail_at), announced_at = ? WHERE id = ?`,
+               detail_at = coalesce(?, detail_at), announced_at = ?, summary = ? WHERE id = ?`,
           ).run(
             item.title,
             item.subtitle,
@@ -260,6 +263,7 @@ async function runSource(
             listedDates,
             detail ? today : null,
             returned && source.baselined ? today : known.announced_at,
+            item.summary,
             id,
           );
           if (rewrite) {
@@ -389,13 +393,24 @@ export function startRun(
         `${r.sourceId}: ${r.ok ? "ok" : `FAILED ${r.error}`}, ${r.listed} listed, ${r.changes.new.length} new, ${r.ms} ms`,
       );
     }
-    const notified = await notifyNew(db, [...fresh.values()]);
+    // A handful of new events is described first, so a notification can say what they are about.
+    const ids = [...fresh.keys()];
+    let aboutCost = 0;
+    if (ids.length > 0 && ids.length <= DESCRIBE_FIRST) aboutCost = await describeEvents(db, ids);
+    const notified = await notifyNew(
+      db,
+      upcomingEvents(db).filter((e) => fresh.has(e.id)),
+    );
     const status = failed === 0 ? "ok" : failed === sources.length ? "failed" : "partial";
     db.prepare("UPDATE runs SET finished_at = ?, status = ?, notified = ? WHERE id = ?").run(
       new Date().toISOString(),
       status,
       notified,
       runId,
+    );
+    // The others follow in the background: Wikipedia sets the pace, and the site can wait for it.
+    void describeEvents(db).then((cost) =>
+      db.prepare("UPDATE runs SET about_cost = ? WHERE id = ?").run(aboutCost + cost, runId),
     );
   };
   const done = work()

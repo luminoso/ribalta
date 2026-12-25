@@ -19,6 +19,7 @@ import type {
   SourceRow,
 } from "../shared/types.ts";
 import { createSession, isValidSession, login } from "./auth.ts";
+import { describeEvents } from "./describe.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
 import { isPushService, sendTest, Subscription, vapid } from "./push.ts";
@@ -322,6 +323,7 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
           finishedAt: r.finished_at as string | null,
           status: r.status as Run["status"],
           notified: r.notified as number,
+          aboutCost: r.about_cost as number,
           sources,
         };
       }),
@@ -526,11 +528,14 @@ export function createApp(db: DatabaseSync, nextRun: () => Date | null) {
       z.object({
         baseUrl: httpUrl,
         model: z.string().trim().max(200),
+        describe: z.boolean(),
         apiKey: z.string().trim().max(500).optional(),
       }),
     );
     if (!data) return c.json({ error }, 400);
     saveAiSettings(db, data);
+    // Not awaited: with a new model every event is described again, which takes minutes.
+    void describeEvents(db);
     return c.json(publicAiSettings(db));
   });
   admin.get("/ai/models", async (c) => {

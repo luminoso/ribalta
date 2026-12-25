@@ -20,6 +20,8 @@ const event = (over: Partial<EventItem>): EventItem => ({
   venue: "Teatro Aveirense",
   city: "Aveiro",
   category: "music",
+  brief: { en: null, pt: null },
+  known: [],
   description: null,
   image: null,
   url: "https://a.pt",

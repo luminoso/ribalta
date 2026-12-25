@@ -6,6 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 process.env.OPENROUTER_API_KEY = "test-key";
 process.env.SCRAPE_PAUSE_MS = "0";
+process.env.DESCRIBE_EVENTS = "false";
 const { openDb, setSetting } = await import("../server/db.ts");
 const { upcomingEvents } = await import("../server/events.ts");
 const { startRun } = await import("../server/scrape/run.ts");

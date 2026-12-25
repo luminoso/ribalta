@@ -207,7 +207,9 @@ export function FilterBar({
   const { t, category } = useI18n();
   const set = (change: Partial<Filters>) => onChange({ ...filters, ...change });
   const active = activeCount(filters);
-  const shownOnly = Number(filters.hideSoldOut) + Number(filters.onlyNew);
+  const shownOnly = [filters.hideSoldOut, filters.onlyNew, filters.onlyKnown].filter(
+    Boolean,
+  ).length;
   const result = t.events(count);
   const lists = [
     [t.category, "categories"],
@@ -224,6 +226,9 @@ export function FilterBar({
           {t.onlyNew}
         </Check>
       )}
+      <Check checked={filters.onlyKnown} onChange={(onlyKnown) => set({ onlyKnown })}>
+        {t.onlyKnown}
+      </Check>
     </>
   );
 

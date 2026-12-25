@@ -11,6 +11,7 @@ export interface Filters {
   when: When;
   hideSoldOut: boolean;
   onlyNew: boolean;
+  onlyKnown: boolean;
 }
 
 export const NO_FILTERS: Filters = {
@@ -21,6 +22,7 @@ export const NO_FILTERS: Filters = {
   when: "all",
   hideSoldOut: false,
   onlyNew: false,
+  onlyKnown: false,
 };
 
 /** One event on one day of the calendar. */
@@ -45,6 +47,9 @@ export const isWeekend = (day: string) => weekday(day) === 0 || weekday(day) ===
 
 export const isNew = (e: EventItem, now: string) =>
   e.newSince !== null && e.newSince > addDays(now, -NEW_FOR_DAYS);
+
+/** The best known name in it. 2 and up is "well known". */
+export const fameOf = (e: EventItem) => e.known[0]?.level ?? 0;
 
 export function period(when: When, now: string): [string, string] | null {
   if (when === "week") return [now, addDays(now, 6)];
@@ -94,12 +99,16 @@ export function filterEntries(entries: Entry[], f: Filters, now: string): Entry[
     if (!picked(f.venues, e.venue)) return false;
     if (f.hideSoldOut && e.status === "sold_out") return false;
     if (f.onlyNew && !isNew(e, now)) return false;
+    if (f.onlyKnown && fameOf(e) < 2) return false;
     if (range && (day > range[1] || (session.end ?? day) < range[0])) return false;
     if (words.length) {
       const text = fold(
         [
           e.title,
           e.subtitle,
+          e.brief.en,
+          e.brief.pt,
+          ...e.known.map((k) => k.name),
           e.venue,
           e.city,
           CATEGORY_LABELS.en[e.category],
@@ -132,6 +141,7 @@ export const activeCount = (f: Filters) =>
     f.when !== "all",
     f.hideSoldOut,
     f.onlyNew,
+    f.onlyKnown,
   ].filter(Boolean).length;
 
 /** Filters as short URL parameters, leaving out whatever is at its default. */
@@ -143,6 +153,7 @@ export interface Search {
   when?: When;
   available?: 1;
   new?: 1;
+  known?: 1;
   view?: "table";
   event?: number;
 }
@@ -166,6 +177,7 @@ export function parseSearch(raw: Record<string, unknown>): Search {
   );
   set("available", raw.available ? 1 : undefined);
   set("new", raw.new ? 1 : undefined);
+  set("known", raw.known ? 1 : undefined);
   set("view", raw.view === "table" ? "table" : undefined);
   set("event", Number(raw.event) || undefined);
   return s;
@@ -180,6 +192,7 @@ export function toFilters(s: Search): Filters {
     when: s.when ?? "all",
     hideSoldOut: s.available === 1,
     onlyNew: s.new === 1,
+    onlyKnown: s.known === 1,
   };
 }
 
@@ -192,5 +205,6 @@ export function fromFilters(f: Filters): Search {
     when: f.when,
     available: f.hideSoldOut,
     new: f.onlyNew,
+    known: f.onlyKnown,
   });
 }

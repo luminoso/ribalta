@@ -1,11 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { EventItem } from "../shared/types.ts";
+import { briefOf } from "./brief.ts";
+import type { About } from "./describe.ts";
 import { lisbonNow } from "./env.ts";
 
 /** Runs in a row an event may be missing from a source before it counts as withdrawn. */
 export const MAX_MISSES = 4;
 
 export function toEvent(row: Record<string, unknown>): EventItem {
+  const own = briefOf(row.summary as string | null, row.description as string | null);
+  const about = row.about ? (JSON.parse(row.about as string) as About) : null;
   return {
     id: row.id as number,
     title: row.title as string,
@@ -13,6 +17,8 @@ export function toEvent(row: Record<string, unknown>): EventItem {
     venue: row.venue as string,
     city: row.city as string | null,
     category: row.category as EventItem["category"],
+    brief: { en: about?.en ?? own, pt: about?.pt ?? own },
+    known: about?.known ?? [],
     description: row.description as string | null,
     image: row.poster ? `/posters/${row.id as number}?v=${row.poster as number}` : null,
     url: row.url as string,

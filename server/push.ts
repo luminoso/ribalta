@@ -88,7 +88,7 @@ export function digest(events: EventItem[], lang: Lang): Message {
   if (events.length === 1 && first) {
     return {
       title: first.title,
-      body: `${shortDate(first)}, ${first.venue}`,
+      body: [`${shortDate(first)}, ${first.venue}`, first.brief[lang]].filter(Boolean).join("\n"),
       url: `/?event=${first.id}`,
     };
   }

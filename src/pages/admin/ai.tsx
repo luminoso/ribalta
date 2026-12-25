@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { LoadError, PageTitle } from "@/components/admin-bits";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { fold } from "@/lib/events";
@@ -20,7 +21,7 @@ function AiPage() {
   });
   return (
     <>
-      <PageTitle>AI parser</PageTitle>
+      <PageTitle>AI</PageTitle>
       <p className="-mt-3 mb-6 max-w-[70ch] text-muted-foreground">
         For pages that rules cannot follow. The page's text goes to a model, which fills in a fixed
         list of fields. It is called only for sources set to AI, and only when that text changes.
@@ -36,6 +37,7 @@ function Settings({ settings }: { settings: AiSettings }) {
   const [baseUrl, setBaseUrl] = useState(settings.baseUrl);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState(settings.model);
+  const [describe, setDescribe] = useState(settings.describe);
   const [query, setQuery] = useState("");
   const models = useQuery({
     queryKey: ["admin", "ai-models", settings.baseUrl],
@@ -44,7 +46,12 @@ function Settings({ settings }: { settings: AiSettings }) {
   });
   const save = useMutation({
     mutationFn: () =>
-      api<AiSettings>("/admin/ai", "PUT", { baseUrl, model, ...(apiKey ? { apiKey } : {}) }),
+      api<AiSettings>("/admin/ai", "PUT", {
+        baseUrl,
+        model,
+        describe,
+        ...(apiKey ? { apiKey } : {}),
+      }),
     onSuccess: (next) => {
       client.setQueryData(["admin", "ai"], next);
       setApiKey("");
@@ -105,6 +112,20 @@ function Settings({ settings }: { settings: AiSettings }) {
             onChange={(e) => setModel(e.target.value)}
             className="bg-card"
           />
+        </label>
+        <label className="flex items-start gap-2.5">
+          <Checkbox
+            className="mt-1"
+            checked={describe}
+            onCheckedChange={(v) => setDescribe(v === true)}
+          />
+          <span>
+            <span className="font-medium">Describe every event</span>
+            <span className="block text-sm text-muted-foreground">
+              One short sentence in English and Portuguese, and the names to look up on Wikipedia.
+              Each event is sent once, and again only if its text changes.
+            </span>
+          </span>
         </label>
         <p role="alert" className="text-destructive empty:hidden">
           {save.error?.message}

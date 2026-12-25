@@ -17,7 +17,7 @@ export function EventSheet({
   now: string;
   onClose: () => void;
 }) {
-  const { t, f, category } = useI18n();
+  const { t, f, lang, category } = useI18n();
   const wide = matchMedia("(min-width: 640px)").matches;
   const cost = e && f.price(e);
   return (
@@ -74,9 +74,32 @@ export function EventSheet({
                     <dd>{cost}</dd>
                   </>
                 )}
+                {e.known.length > 0 && (
+                  <>
+                    <dt>{t.who}</dt>
+                    <dd>
+                      <ul className="grid gap-2">
+                        {e.known.map((k) => (
+                          <li key={k.name}>
+                            <a href={k.url[lang]} target="_blank" rel="noreferrer" className="link">
+                              {k.name}
+                            </a>
+                            {k.what[lang] && `, ${k.what[lang]}`}
+                            <span className="block text-sm text-muted-foreground">
+                              {t.fame[k.level]}. {t.proof(k.languages, k.views)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </dd>
+                  </>
+                )}
                 <dt>{t.source}</dt>
                 <dd>{e.sources.join(", ")}</dd>
               </dl>
+              {e.brief.en !== e.brief.pt && e.brief[lang] && (
+                <p className="mt-4 max-w-[65ch] text-lg leading-snug">{e.brief[lang]}</p>
+              )}
               {e.description ? (
                 <div lang="pt-PT" className="mt-4 max-w-[65ch] whitespace-pre-line">
                   {e.description}

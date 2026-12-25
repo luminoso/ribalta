@@ -19,6 +19,8 @@ const event = (over: Partial<EventItem>): EventItem => ({
   venue: "Teatro",
   city: "Aveiro",
   category: "music",
+  brief: { en: null, pt: null },
+  known: [],
   description: null,
   image: null,
   url: "https://a.pt",
@@ -51,6 +53,10 @@ test("notifications use the subscriber's language", () => {
   });
   assert.equal(digest(two, "pt").title, "2 novos eventos");
   assert.equal(digest([event({})], "pt").url, "/?event=7");
+  assert.equal(
+    digest([event({ brief: { en: "Uma noite de fado.", pt: null } })], "en").body,
+    "15 Jan, Teatro\nUma noite de fado.",
+  );
 });
 
 test("the page and the feed are rendered in the language asked for", async () => {
@@ -88,7 +94,9 @@ test("an existing database keeps its categories, now under English names", () =>
   db.exec(
     `INSERT INTO push_subscriptions VALUES ('e', 'p', 'a', '{"categories":["Música","Dança"]}', '')`,
   );
-  db.exec("PRAGMA user_version = 2");
+  db.exec("ALTER TABLE events DROP COLUMN summary; ALTER TABLE events DROP COLUMN about");
+  db.exec("ALTER TABLE events DROP COLUMN about_hash; ALTER TABLE runs DROP COLUMN about_cost");
+  db.exec("DROP TABLE known_names; PRAGMA user_version = 2");
   db.close();
   openDb(path).close();
   const after = new DatabaseSync(path);

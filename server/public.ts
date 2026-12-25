@@ -29,7 +29,7 @@ export function renderPage(html: string, db: DatabaseSync, lang: Lang): string {
   const items = upcomingEvents(db)
     .map(
       (e) =>
-        `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e, lang))}</li>`,
+        `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e, lang))}${e.brief[lang] ? `<br>${escape(e.brief[lang])}` : ""}</li>`,
     )
     .join("\n");
   const list = `<noscript><h1>${escape(text.list(config.area))}</h1><ul>${items}</ul></noscript>`;

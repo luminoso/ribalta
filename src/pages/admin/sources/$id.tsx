@@ -237,7 +237,7 @@ function Editor({ source }: { source: SourceRow | null }) {
                   Optional. For example: "Ignore the archive at the bottom". The model is only
                   called when the page's text changes. Choose it in{" "}
                   <Link to="/admin/ai" className="link">
-                    AI parser
+                    AI settings
                   </Link>
                   .
                 </>

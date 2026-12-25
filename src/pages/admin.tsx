@@ -17,7 +17,7 @@ const TABS = [
   ["/admin", "Overview"],
   ["/admin/sources", "Sources"],
   ["/admin/runs", "Activity"],
-  ["/admin/ai", "AI parser"],
+  ["/admin/ai", "AI"],
 ] as const;
 
 function AdminLayout() {

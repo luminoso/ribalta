@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { Cron } from "croner";
 import { createApp } from "./app.ts";
 import { openDataDb } from "./db.ts";
+import { describeEvents } from "./describe.ts";
 import { config, TZ } from "./env.ts";
 import { closeInterruptedRuns, startRun } from "./scrape/run.ts";
 
@@ -34,6 +35,7 @@ const caughtUp = db
   )
   .get((previous ?? new Date(0)).toISOString());
 if (config.scrapeOnStart && !caughtUp) startRun(db, "startup");
+else void describeEvents(db);
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {

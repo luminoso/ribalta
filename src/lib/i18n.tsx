@@ -52,6 +52,7 @@ const en = {
   clear: "Clear",
   hideSoldOut: "Hide sold out",
   onlyNew: "New only",
+  onlyKnown: "Well known only",
   see: (events: string) => `See ${events}`,
   when: {
     all: "Any date",
@@ -73,6 +74,10 @@ const en = {
   whenLabel: "When",
   where: "Where",
   source: "Source",
+  fame: { 3: "Internationally known", 2: "Well known", 1: "On Wikipedia" },
+  who: "Who",
+  proof: (languages: number, views: number) =>
+    `Wikipedia in ${plural(languages, "language", "languages")}, about ${views.toLocaleString("en-GB")} views a month`,
   noDescription: "The source does not publish a description of this event.",
   tickets: "Tickets and information",
   eventPage: "See the event page",
@@ -184,6 +189,7 @@ const pt: typeof en = {
   clear: "Limpar",
   hideSoldOut: "Sem esgotados",
   onlyNew: "Só novidades",
+  onlyKnown: "Só conhecidos",
   see: (events) => `Ver ${events}`,
   when: {
     all: "Todas as datas",
@@ -205,6 +211,10 @@ const pt: typeof en = {
   whenLabel: "Quando",
   where: "Onde",
   source: "Fonte",
+  fame: { 3: "Conhecido internacionalmente", 2: "Conhecido", 1: "Na Wikipédia" },
+  who: "Quem",
+  proof: (languages, views) =>
+    `Wikipédia em ${plural(languages, "língua", "línguas")}, cerca de ${views.toLocaleString("pt-PT")} visitas por mês`,
   noDescription: "A fonte não publica uma descrição deste evento.",
   tickets: "Bilhetes e informações",
   eventPage: "Ver página do evento",
