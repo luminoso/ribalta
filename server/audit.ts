@@ -7,22 +7,37 @@ const KEEP_DAYS = 365;
 
 /** Records what somebody did in the admin area. Never put a password or a key in `what`. */
 export function logAdmin(db: DatabaseSync, entry: Omit<AdminAction, "id" | "at">): void {
-  db.prepare("INSERT INTO admin_log (at, who, ip, kind, what) VALUES (?, ?, ?, ?, ?)").run(
+  db.prepare(
+    "INSERT INTO admin_log (at, who, ip, type, failed, what) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(
     new Date().toISOString(),
     entry.who,
     entry.ip,
-    entry.kind,
+    entry.type,
+    entry.failed ? 1 : 0,
     entry.what,
   );
   db.prepare("DELETE FROM admin_log WHERE at < date('now', ?)").run(`-${KEEP_DAYS} days`);
   db.prepare(
-    `DELETE FROM admin_log WHERE kind = 'refused' AND id NOT IN
-       (SELECT id FROM admin_log WHERE kind = 'refused' ORDER BY id DESC LIMIT ?)`,
+    `DELETE FROM admin_log WHERE type = 'sign-in' AND failed AND id NOT IN
+       (SELECT id FROM admin_log WHERE type = 'sign-in' AND failed ORDER BY id DESC LIMIT ?)`,
   ).run(KEEP_REFUSED);
 }
 
-export function adminLog(db: DatabaseSync, limit: number): AdminAction[] {
-  return db
-    .prepare("SELECT id, at, who, ip, kind, what FROM admin_log ORDER BY id DESC LIMIT ?")
-    .all(limit) as unknown as AdminAction[];
+/** The newest first, older than `before`. */
+export function adminLog(
+  db: DatabaseSync,
+  types: readonly AdminAction["type"][],
+  before: string,
+  limit: number,
+): AdminAction[] {
+  const rows = db
+    .prepare(
+      `SELECT id, at, who, ip, type, failed, what FROM admin_log
+       WHERE at < ? AND type IN (SELECT value FROM json_each(?)) ORDER BY at DESC, id DESC LIMIT ?`,
+    )
+    .all(before, JSON.stringify(types), limit) as unknown as (Omit<AdminAction, "failed"> & {
+    failed: number;
+  })[];
+  return rows.map((r) => ({ ...r, failed: r.failed === 1 }));
 }

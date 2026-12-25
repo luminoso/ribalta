@@ -2,7 +2,13 @@ import * as cheerio from "cheerio";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { CATEGORIES, type AiModel, type AiProvider, type AiSettings } from "../../shared/types.ts";
+import {
+  CATEGORIES,
+  type AiModel,
+  type AiProvider,
+  type AiSettings,
+  type AiTest,
+} from "../../shared/types.ts";
 import { getSetting, setSetting } from "../db.ts";
 import { authorization, PROVIDERS } from "../providers.ts";
 import { calmTitle, parsePrice, slug, type Parsed } from "./recipe.ts";
@@ -52,6 +58,8 @@ export function aiConfig(db: DatabaseSync, id?: AiProvider) {
     ready: Boolean(address && model && (apiKey || !needsKey)),
   };
 }
+
+type AiConfig = ReturnType<typeof aiConfig>;
 
 export function publicAiSettings(db: DatabaseSync): AiSettings {
   const { provider, describe, ready } = aiConfig(db);
@@ -207,8 +215,8 @@ export class AiError extends Error {
 export async function askModel<T extends z.ZodType>(
   db: DatabaseSync,
   { name, schema, system, turns }: { name: string; schema: T; system: string; turns: Turn[] },
-): Promise<{ data: z.infer<T>; cost: number }> {
-  const ai = aiConfig(db);
+  ai: AiConfig = aiConfig(db),
+): Promise<{ data: z.infer<T>; cost: number; model: string }> {
   if (!ai.ready) throw new AiError("No AI model is set up. Choose one in AI settings");
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
   const res = await fetch(`${ai.baseUrl}/chat/completions`, {
@@ -235,6 +243,7 @@ export async function askModel<T extends z.ZodType>(
       message?: { content?: string };
     }[];
     usage?: { cost?: number };
+    model?: string;
   } | null;
   const choice = body?.choices?.[0];
   const failure = body?.error?.message ?? choice?.error?.message;
@@ -252,10 +261,43 @@ export async function askModel<T extends z.ZodType>(
     return {
       data: schema.parse(JSON.parse(choice?.message?.content ?? "")),
       cost: body?.usage?.cost ?? 0,
+      model: body?.model ?? ai.model,
     };
   } catch {
     throw new AiError("The model's answer did not match the expected structure. Try another model");
   }
+}
+
+const TestAnswer = z.object({ title: z.string(), date: z.string() });
+
+/** Asks one small question the way the app does, with settings that may not be saved yet. */
+export async function testModel(
+  db: DatabaseSync,
+  draft: { provider: AiProvider; baseUrl: string; model: string; apiKey?: string | undefined },
+): Promise<AiTest> {
+  const saved = aiConfig(db, draft.provider);
+  const baseUrl = PROVIDERS[draft.provider].baseUrl ?? draft.baseUrl.replace(/\/+$/, "");
+  // A saved key goes only to the address it was entered for.
+  const apiKey = draft.apiKey ?? (baseUrl === saved.baseUrl ? saved.apiKey : "");
+  if (!draft.model) throw new AiError("Choose a model first");
+  if (!apiKey && PROVIDERS[draft.provider].needsKey) throw new AiError("Enter an API key first");
+  const started = Date.now();
+  const { data, cost, model } = await askModel(
+    db,
+    {
+      name: "event",
+      schema: TestAnswer,
+      system: "Read the event. date is YYYY-MM-DD.",
+      turns: [{ role: "user", content: "Noite de Fado. Sexta, 8 de janeiro de 2027, 21h30. 10 €" }],
+    },
+    { ...saved, baseUrl, apiKey, model: draft.model, ready: true },
+  );
+  return {
+    model,
+    ms: Date.now() - started,
+    cost,
+    correct: data.date.startsWith("2027-01-08") && /fado/i.test(data.title),
+  };
 }
 
 export async function parseWithAi(

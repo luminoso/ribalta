@@ -163,7 +163,7 @@ test("a backup from an older version is brought up to date, a newer one is refus
   rename(old, "Old");
   old.exec(`DROP TABLE admin_log; PRAGMA user_version = ${SCHEMA_VERSION}`);
   old.exec(
-    "CREATE TABLE admin_log (id INTEGER PRIMARY KEY, at TEXT, who TEXT, ip TEXT, kind TEXT, what TEXT)",
+    "ALTER TABLE runs DROP COLUMN started_by; CREATE TABLE admin_log (id INTEGER PRIMARY KEY, at TEXT, who TEXT, ip TEXT, kind TEXT NOT NULL, what TEXT)",
   );
   old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
   old.close();

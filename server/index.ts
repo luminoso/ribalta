@@ -63,10 +63,13 @@ const backups = daily(
     try {
       const { name } = backUp(db, timerSettings(db).backups.keep);
       console.log(`backup written: ${name}`);
+      const what = `Made the backup ${name}`;
+      logAdmin(db, { who: "Timer", ip: "local", type: "backup", failed: false, what });
     } catch (e) {
       const why = (e as Error).message;
       console.error(`backup failed: ${why}`);
-      logAdmin(db, { who: "Timer", ip: "local", kind: "refused", what: `Backup failed: ${why}` });
+      const what = `Backup failed: ${why}`;
+      logAdmin(db, { who: "Timer", ip: "local", type: "backup", failed: true, what });
     }
   },
 );

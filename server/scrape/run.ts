@@ -377,6 +377,7 @@ export function startRun(
   db: DatabaseSync,
   trigger: Run["trigger"],
   sourceId?: string,
+  startedBy: string | null = null,
 ): { runId: number; done: Promise<void> } | null {
   if (running) return null;
   const sources = db
@@ -390,9 +391,9 @@ export function startRun(
   const runId = Number(
     db
       .prepare(
-        "INSERT INTO runs (trigger, started_at, status, only_source) VALUES (?, ?, 'running', ?)",
+        "INSERT INTO runs (trigger, started_at, status, only_source, started_by) VALUES (?, ?, 'running', ?, ?)",
       )
-      .run(trigger, new Date().toISOString(), sourceId ?? null).lastInsertRowid,
+      .run(trigger, new Date().toISOString(), sourceId ?? null, startedBy).lastInsertRowid,
   );
 
   const work = async () => {

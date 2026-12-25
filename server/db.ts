@@ -143,6 +143,22 @@ const MIGRATIONS = [
   // The first default was 14.
   `UPDATE settings SET value = json_set(value, '$.backups.keep', 5)
      WHERE key = 'timers' AND json_extract(value, '$.backups.keep') = 14;`,
+  // The admin log gets types, and a reading knows who started it instead of having a line of its own.
+  `ALTER TABLE admin_log RENAME COLUMN kind TO type;
+   ALTER TABLE admin_log ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE runs ADD COLUMN started_by TEXT;
+   UPDATE runs SET started_by = (SELECT who FROM admin_log l
+       WHERE l.what LIKE 'Started a reading%' AND l.at >= runs.started_at ORDER BY l.at LIMIT 1)
+     WHERE trigger = 'manual';
+   DELETE FROM admin_log WHERE what LIKE 'Started a reading%';
+   UPDATE admin_log SET failed = 1 WHERE type = 'refused' OR what LIKE '%which failed';
+   UPDATE admin_log SET type = CASE
+       WHEN what LIKE '%backup%' THEN 'backup'
+       WHEN what LIKE '%AI %' THEN 'ai'
+       WHEN type IN ('refused', 'sign-in') THEN 'sign-in'
+       WHEN what LIKE 'Changed the timers%' OR what LIKE '%notification' THEN 'settings'
+       ELSE 'source' END;
+   CREATE INDEX admin_log_at ON admin_log (at);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -10,8 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `merge`, a rule for pages with one card per performance: cards with the same title become one event with several dates.
 - An event's category can be read from its own page.
 
+- A Test button for the AI settings. It asks one small question before you save.
+
 ### Changed
 
+- Activity is one list with a type for each line: readings, sources, sign-ins, AI, backups and settings.
+- With an OpenRouter key saved, the model list shows only the models that key may use.
 - The project is now called Eventos Lumi. The container, its service, the image and the volume are `eventos-lumi`. Copy the old `local-events_config` volume to `eventos-lumi_config` to keep your data. Old backups still work.
 
 ### Fixed

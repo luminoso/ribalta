@@ -10,6 +10,12 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import {
+  ACTION_TYPES,
+  ACTIVITY_TYPES,
+  type ActivityItem,
+  type ActivityPage,
+} from "../shared/types.ts";
 import type {
   AdminAction,
   AdminStats,
@@ -45,6 +51,7 @@ import {
   parseWithAi,
   publicAiSettings,
   saveAiSettings,
+  testModel,
 } from "./scrape/ai.ts";
 import { generateRules } from "./scrape/generate.ts";
 import { PROVIDERS } from "./providers.ts";
@@ -95,6 +102,13 @@ const SourceInput = z.object({
 });
 
 const AiProviderName = z.enum(Object.keys(PROVIDERS) as [AiProvider, ...AiProvider[]]);
+
+const AiDraft = z.object({
+  provider: AiProviderName,
+  baseUrl: z.union([httpUrl, z.literal("")]),
+  model: z.string().trim().max(200),
+  apiKey: z.string().trim().max(500).optional(),
+});
 
 /** The first language on the browser's list that the site has. Browsers send them in order. */
 export function browserLang(header: string | undefined): Lang {
@@ -318,9 +332,11 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     log(c, who, "sign-in", `Signed in with ${way}`);
   };
 
-  const log = (c: Context, who: string | null, kind: AdminAction["kind"], what: string) =>
-    logAdmin(db, { who, ip: clientIp(c), kind, what });
-  const changed = (c: AdminContext, what: string) => log(c, c.get("who"), "change", what);
+  type ActionType = AdminAction["type"];
+  const log = (c: Context, who: string | null, type: ActionType, what: string, failed = false) =>
+    logAdmin(db, { who, ip: clientIp(c), type, what, failed });
+  const changed = (c: AdminContext, type: ActionType, what: string, failed = false) =>
+    log(c, c.get("who"), type, what, failed);
 
   app.get("/api/admin/session", (c) => {
     c.header("Cache-Control", "no-store");
@@ -342,7 +358,13 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       return c.json({ ok: true });
     }
     if (attempt.tried) {
-      log(c, null, "refused", `Wrong password${attempt.retryAfter ? ", address locked" : ""}`);
+      log(
+        c,
+        null,
+        "sign-in",
+        `Wrong password${attempt.retryAfter ? ", address locked" : ""}`,
+        true,
+      );
     }
     if (attempt.retryAfter === null) return c.json({ error: "Wrong password" }, 401);
     c.header("Retry-After", String(attempt.retryAfter));
@@ -383,7 +405,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     } catch (e) {
       if (e instanceof NotAllowed) {
         console.warn(`refused sign-in: ${JSON.stringify(e.message)} from ${clientIp(c)}`);
-        log(c, e.message, "refused", `Not on the list of admins (${config.oidc.name})`);
+        log(c, e.message, "sign-in", `Not on the list of admins (${config.oidc.name})`, true);
         return c.redirect("/admin?signin=refused");
       }
       console.error(`sign-in through ${config.oidc.name} failed: ${describeError(e)}`);
@@ -449,47 +471,65 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     changes: JSON.parse(r.changes as string),
   });
 
+  const perRun = db.prepare("SELECT * FROM run_sources WHERE run_id = ? ORDER BY started_at");
+  const toRun = (r: Record<string, unknown>, source?: string): Run => ({
+    id: r.id as number,
+    trigger: r.trigger as Run["trigger"],
+    startedBy: r.started_by as string | null,
+    startedAt: r.started_at as string,
+    finishedAt: r.finished_at as string | null,
+    status: r.status as Run["status"],
+    notified: r.notified as number,
+    aboutCost: r.about_cost as number,
+    sources: (perRun.all(r.id as number) as Record<string, unknown>[])
+      .map(toRunSource)
+      .filter((s) => !source || s.sourceId === source),
+  });
   admin.get("/runs", (c) => {
-    const before = Number(c.req.query("before") ?? Number.MAX_SAFE_INTEGER);
     const source = c.req.query("source");
     const runs = db
       .prepare(
-        `SELECT * FROM runs WHERE id < ?
-         ${source ? "AND id IN (SELECT run_id FROM run_sources WHERE source_id = ?)" : ""}
+        `SELECT * FROM runs
+         ${source ? "WHERE id IN (SELECT run_id FROM run_sources WHERE source_id = ?)" : ""}
          ORDER BY id DESC LIMIT 30`,
       )
-      .all(...(source ? [before, source] : [before])) as Record<string, unknown>[];
-    const perRun = db.prepare("SELECT * FROM run_sources WHERE run_id = ? ORDER BY started_at");
-    return c.json(
-      runs.map((r): Run => {
-        const sources = (perRun.all(r.id as number) as Record<string, unknown>[])
-          .map(toRunSource)
-          .filter((s) => !source || s.sourceId === source);
-        return {
-          id: r.id as number,
-          trigger: r.trigger as Run["trigger"],
-          startedAt: r.started_at as string,
-          finishedAt: r.finished_at as string | null,
-          status: r.status as Run["status"],
-          notified: r.notified as number,
-          aboutCost: r.about_cost as number,
-          sources,
-        };
-      }),
-    );
+      .all(...(source ? [source] : [])) as Record<string, unknown>[];
+    return c.json(runs.map((r) => toRun(r, source)));
+  });
+  admin.get("/activity", (c) => {
+    const LIMIT = 50;
+    const before = c.req.query("before") ?? "9999";
+    const only = ACTIVITY_TYPES.find((t) => t === c.req.query("type"));
+    const runs =
+      !only || only === "reading"
+        ? (db
+            .prepare("SELECT * FROM runs WHERE started_at < ? ORDER BY started_at DESC LIMIT ?")
+            .all(before, LIMIT + 1) as Record<string, unknown>[])
+        : [];
+    const types = only ? ACTION_TYPES.filter((t) => t === only) : ACTION_TYPES;
+    const items: ActivityItem[] = [
+      ...runs.map((r) => ({
+        type: "reading" as const,
+        at: r.started_at as string,
+        run: toRun(r),
+      })),
+      ...adminLog(db, types, before, LIMIT + 1),
+    ].sort((a, b) => b.at.localeCompare(a.at));
+    const page = items.slice(0, LIMIT);
+    return c.json({
+      items: page,
+      next: items.length > LIMIT ? page.at(-1)!.at : null,
+    } satisfies ActivityPage);
   });
   admin.post("/runs", async (c) => {
     const { data, error } = await body(c, z.object({ sourceId: z.string().optional() }));
     if (!data) return c.json({ error }, 400);
     if (data.sourceId && !findSource(data.sourceId))
       return c.json({ error: "No such source" }, 404);
-    const run = startRun(db, "manual", data.sourceId);
+    const run = startRun(db, "manual", data.sourceId, c.get("who"));
     if (!run) return c.json({ error: "A reading is already in progress" }, 409);
-    const source = data.sourceId && findSource(data.sourceId);
-    changed(c, `Started a reading of ${source ? source.name : "every source"}`);
     return c.json({ runId: run.runId }, 202);
   });
-  admin.get("/log", (c) => c.json(adminLog(db, 200)));
 
   const toSource = (s: SourceRecord): SourceRow => {
     const today = lisbonNow().slice(0, 10);
@@ -564,7 +604,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       data.recipe,
       data.aiHint,
     );
-    changed(c, `Added the source ${data.name} (${data.url})`);
+    changed(c, "source", `Added the source ${data.name} (${data.url})`);
     return c.json(toSource(findSource(id)!), 201);
   });
   admin.put("/sources/:id", async (c) => {
@@ -593,7 +633,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       id,
     );
     const edits = describeEdits(before, data);
-    if (edits) changed(c, edits);
+    if (edits) changed(c, "source", edits);
     return c.json(toSource(findSource(id)!));
   });
   admin.delete("/sources/:id", (c) => {
@@ -601,7 +641,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const source = findSource(c.req.param("id"));
     if (!source) return c.json({ error: "No such source" }, 404);
     db.prepare("DELETE FROM sources WHERE id = ?").run(source.id);
-    changed(c, `Deleted the source ${source.name} (${source.url})`);
+    changed(c, "source", `Deleted the source ${source.name} (${source.url})`);
     return c.json({ ok: true });
   });
 
@@ -707,10 +747,10 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
         const result = await generateRules(db, data, page.html, today, report);
         jobs.set(id, { state: "done", result });
         const cost = result.cost > 0 ? `, $${result.cost.toFixed(3)}` : "";
-        changed(c, `Had AI write rules for ${data.url} (${result.tries} questions${cost})`);
+        changed(c, "ai", `Had AI write rules for ${data.url} (${result.tries} questions${cost})`);
       } catch (e) {
         jobs.set(id, { state: "failed", error: (e as Error).message });
-        changed(c, `Had AI write rules for ${data.url}, which failed`);
+        changed(c, "ai", `Had AI write rules for ${data.url}, which failed`, true);
       }
     })();
     return c.json({ id }, 202);
@@ -740,6 +780,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       const backups = b.enabled ? `${b.time} + ${b.spread} min, keep ${b.keep}` : "off";
       changed(
         c,
+        "settings",
         `Changed the timers: readings ${r.time} + ${r.spread} min, pauses up to ${r.gap} s. Backups ${backups}`,
       );
     }
@@ -747,7 +788,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   });
   admin.post("/backups", (c) => {
     try {
-      changed(c, `Made the backup ${backUp(db, timerSettings(db).backups.keep).name}`);
+      changed(c, "backup", `Made the backup ${backUp(db, timerSettings(db).backups.keep).name}`);
       return c.json(settingsPage(), 201);
     } catch (e) {
       return c.json({ error: `The backup failed. ${(e as Error).message}` }, 500);
@@ -757,7 +798,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const name = c.req.param("name");
     const file = readBackup(name);
     if (!file) return c.json({ error: "No such backup" }, 404);
-    changed(c, `Downloaded the backup ${name}`);
+    changed(c, "backup", `Downloaded the backup ${name}`);
     return c.body(new Uint8Array(file), 200, {
       "Content-Type": "application/gzip",
       "Content-Disposition": `attachment; filename="${name}"`,
@@ -777,7 +818,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       void describeEvents(db);
       // The secret that signs sessions came with the backup, so this session needs a new signature.
       sendSession(c, renewSession(db, getCookie(c, SESSION_COOKIE)!));
-      changed(c, `Imported the backup ${name}`);
+      changed(c, "backup", `Imported the backup ${name}`);
       return c.json({ page: settingsPage(), envDiffers } satisfies ImportResult);
     } catch (e) {
       return c.json({ error: `Nothing was changed. ${(e as Error).message}` }, 422);
@@ -794,16 +835,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
 
   admin.get("/ai", (c) => c.json(publicAiSettings(db)));
   admin.put("/ai", async (c) => {
-    const { data, error } = await body(
-      c,
-      z.object({
-        provider: AiProviderName,
-        baseUrl: z.union([httpUrl, z.literal("")]),
-        model: z.string().trim().max(200),
-        describe: z.boolean(),
-        apiKey: z.string().trim().max(500).optional(),
-      }),
-    );
+    const { data, error } = await body(c, AiDraft.extend({ describe: z.boolean() }));
     if (!data) return c.json({ error }, 400);
     const before = aiConfig(db);
     saveAiSettings(db, data);
@@ -815,10 +847,24 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       after.describe !== before.describe && `descriptions ${after.describe ? "on" : "off"}`,
       data.apiKey !== undefined && "API key",
     ].filter(Boolean);
-    if (edits.length) changed(c, `Changed the AI settings: ${edits.join(", ")}`);
+    if (edits.length) changed(c, "ai", `Changed the AI settings: ${edits.join(", ")}`);
     // Not awaited: with a new model every event is described again, which takes minutes.
     void describeEvents(db);
     return c.json(publicAiSettings(db));
+  });
+  admin.post("/ai/test", async (c) => {
+    const { data, error } = await body(c, AiDraft);
+    if (!data) return c.json({ error }, 400);
+    const name = `${data.model || "no model"} at ${PROVIDERS[data.provider].name}`;
+    try {
+      const result = await testModel(db, data);
+      const verdict = result.correct ? "it works" : "it misread a simple date";
+      changed(c, "ai", `Tested ${name}: ${verdict}`, !result.correct);
+      return c.json(result);
+    } catch (e) {
+      changed(c, "ai", `Tested ${name}: ${(e as Error).message}`, true);
+      return c.json({ error: (e as Error).message }, 422);
+    }
   });
   admin.get("/ai/models", async (c) => {
     const provider = AiProviderName.safeParse(c.req.query("provider"));
@@ -831,7 +877,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   });
 
   admin.post("/push/test", async (c) => {
-    changed(c, "Sent a test notification");
+    changed(c, "settings", "Sent a test notification");
     return c.json(await sendTest(db));
   });
 

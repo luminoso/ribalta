@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
+import { ACTION_TYPES } from "../shared/types.ts";
 import type {
+  ActivityPage,
   AdminAction,
+  AiTest,
   AiSettings,
   RulesJob,
   SettingsPage,
@@ -36,6 +39,14 @@ let asked: {
   body: { messages: { content: string }[] } & Record<string, unknown>;
 }[] = [];
 const server = createServer(async (req, res) => {
+  if (req.url === "/or/models/user") {
+    res.setHeader("Content-Type", "application/json");
+    if (req.headers.authorization !== "Bearer good") {
+      res.statusCode = 401;
+      return res.end("{}");
+    }
+    return res.end(JSON.stringify({ data: [{ id: "a/flash", canonical_slug: "a/flash-1" }] }));
+  }
   if (req.url === "/or/models") {
     res.setHeader("Content-Type", "application/json");
     const model = (id: string, supported_parameters: string[], prompt = "0.000001") => ({
@@ -46,7 +57,12 @@ const server = createServer(async (req, res) => {
     return res.end(
       JSON.stringify({
         data: [
-          model("~a/flash-latest", ["structured_outputs"]),
+          {
+            ...model("~a/flash-latest", ["structured_outputs"]),
+            alias_target: { slug: "a/flash" },
+          },
+          model("a/flash", ["structured_outputs"]),
+          model("b/other", ["structured_outputs"]),
           model("a/flash:batch", ["structured_outputs"]),
           model("a/old", ["tools"]),
           model("a/router", ["structured_outputs"], "-1"),
@@ -121,7 +137,9 @@ const useService = (change: object = {}) =>
     describe: false,
     ...change,
   });
-const log = async () => (await call<AdminAction[]>("/log")).data;
+const activity = async (query = "") => (await call<ActivityPage>(`/activity${query}`)).data;
+const log = async () =>
+  (await activity()).items.filter((i): i is AdminAction => i.type !== "reading");
 
 // ---- Providers ----
 
@@ -179,26 +197,31 @@ test("sign-ins, wrong passwords and changes are logged with who and what", async
     recipe: "{}",
   });
   await call(`/sources/${source.id}`, "DELETE");
-  assert.deepEqual((await log()).map((a) => [a.who, a.ip, a.kind, a.what]).reverse(), [
-    [null, "10.0.0.9", "refused", "Wrong password"],
-    ["admin", "10.0.0.9", "sign-in", "Signed in with the password"],
-    ["admin", "10.0.0.9", "change", `Turned off ${source.name}`],
+  assert.deepEqual(
+    (await log())
+      .map((a) => [a.who, a.ip, a.failed ? `${a.type} failed` : a.type, a.what])
+      .reverse(),
     [
-      "admin",
-      "10.0.0.9",
-      "change",
-      `Turned on ${source.name}. Edited ${source.name}: name to Outro, rules`,
+      [null, "10.0.0.9", "sign-in failed", "Wrong password"],
+      ["admin", "10.0.0.9", "sign-in", "Signed in with the password"],
+      ["admin", "10.0.0.9", "source", `Turned off ${source.name}`],
+      [
+        "admin",
+        "10.0.0.9",
+        "source",
+        `Turned on ${source.name}. Edited ${source.name}: name to Outro, rules`,
+      ],
+      ["admin", "10.0.0.9", "source", `Deleted the source Outro (${source.url})`],
     ],
-    ["admin", "10.0.0.9", "change", `Deleted the source Outro (${source.url})`],
-  ]);
-  assert.equal((await call("/log", "GET", undefined, false)).status, 401);
+  );
+  assert.equal((await call("/activity", "GET", undefined, false)).status, 401);
 });
 
 test("password guessing cannot push real changes out of the log", () => {
-  logAdmin(db, { who: "admin", ip: "1", kind: "change", what: "Edited" });
+  logAdmin(db, { who: "admin", ip: "1", type: "source", failed: false, what: "Edited" });
   for (let i = 0; i < 510; i++)
-    logAdmin(db, { who: null, ip: "2", kind: "refused", what: "Wrong password" });
-  const all = adminLog(db, 9999);
+    logAdmin(db, { who: null, ip: "2", type: "sign-in", failed: true, what: "Wrong password" });
+  const all = adminLog(db, ACTION_TYPES, "9999", 9999);
   assert.equal(all.length, 501);
   assert.equal(all.at(-1)!.what, "Edited");
 });
@@ -358,12 +381,62 @@ test("backups can be downloaded and imported, by the admin only", async () => {
   assert.equal((await call("/login", "POST", { password: own }, false)).status, 200);
 });
 
-test("OpenRouter's list has its aliases, and only models with structured output", async () => {
+test("OpenRouter's list has its aliases, and with a key only what that key may use", async () => {
+  const fixed = PROVIDERS.openrouter.baseUrl;
   PROVIDERS.openrouter.baseUrl = `${base}/or`;
-  const { data } = await call<{ id: string }[]>("/ai/models?provider=openrouter");
-  PROVIDERS.openrouter.baseUrl = "https://openrouter.ai/api/v1";
+  const list = async (apiKey?: string) => {
+    const draft = { provider: "openrouter", baseUrl: "", model: "", describe: false };
+    if (apiKey) await call("/ai", "PUT", { ...draft, apiKey });
+    return call<{ id: string }[] & { error?: string }>("/ai/models?provider=openrouter");
+  };
+  const ids = (r: { data: { id: string }[] }) => r.data.map((m) => m.id).sort();
+  assert.deepEqual(ids(await list()), ["a/flash", "b/other", "~a/flash-latest"]);
+  assert.deepEqual(ids(await list("good")), ["a/flash", "~a/flash-latest"]);
+  assert.match((await list("bad")).data.error!, /does not accept this key/);
+  PROVIDERS.openrouter.baseUrl = fixed;
+});
+
+test("a model can be tested before anything is saved", async () => {
+  const draft = { provider: "compatible", baseUrl: `${base}/v1`, model: "small", apiKey: "sk-new" };
+  answers = [
+    { title: "Noite de Fado", date: "2027-01-08" },
+    { title: "Fado", date: "2027-08-01" },
+    { x: 1 },
+  ];
+  const right = await call<AiTest>("/ai/test", "POST", draft);
+  assert.deepEqual([right.status, right.data.correct, right.data.model], [200, true, "small"]);
+  assert.equal(asked[0]!.headers.authorization, "Bearer sk-new");
+  assert.equal(aiConfig(db).provider, "openrouter", "nothing was saved");
+  assert.equal((await call<AiTest>("/ai/test", "POST", draft)).data.correct, false);
+  assert.equal((await call("/ai/test", "POST", draft)).status, 422);
+  assert.deepEqual((await log()).map((a) => a.failed).reverse(), [false, true, true]);
+  assert.equal(JSON.stringify(await log()).includes("sk-new"), false);
+});
+
+test("activity is one list by time, with types and older pages", async () => {
+  for (let i = 0; i < 60; i++) {
+    const at = new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString();
+    if (i % 2) {
+      db.prepare(
+        "INSERT INTO runs (trigger, started_at, status, started_by) VALUES ('manual', ?, 'ok', 'ana')",
+      ).run(at);
+    } else {
+      db.prepare(
+        "INSERT INTO admin_log (at, who, ip, type, what) VALUES (?, 'ana', '1', 'backup', 'x')",
+      ).run(at);
+    }
+  }
+  const first = await activity();
+  assert.equal(first.items.length, 50);
   assert.deepEqual(
-    data.map((m) => m.id),
-    ["~a/flash-latest"],
+    first.items.slice(0, 2).map((i) => i.type),
+    ["reading", "backup"],
   );
+  const second = await activity(`?before=${first.next}`);
+  assert.equal(second.items.length, 10);
+  assert.equal(second.next, null);
+  assert.equal(new Set([...first.items, ...second.items].map((i) => i.at)).size, 60);
+  const readings = await activity("?type=reading");
+  assert.equal(readings.items.length, 30);
+  assert.ok(readings.items.every((i) => i.type === "reading" && i.run.startedBy === "ana"));
 });

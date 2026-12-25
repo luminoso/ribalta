@@ -162,8 +162,33 @@ export interface AdminAction {
   /** null when nobody was signed in, as with a wrong password. */
   who: string | null;
   ip: string;
-  kind: "sign-in" | "refused" | "change";
+  type: (typeof ACTION_TYPES)[number];
+  failed: boolean;
   what: string;
+}
+
+export const ACTION_TYPES = ["source", "sign-in", "ai", "backup", "settings"] as const;
+/** Everything the activity log can be filtered by. */
+export const ACTIVITY_TYPES = ["reading", ...ACTION_TYPES] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+
+export type ActivityItem =
+  { type: "reading"; at: string; run: Run } | ({ type: AdminAction["type"] } & AdminAction);
+
+export interface ActivityPage {
+  items: ActivityItem[];
+  /** Pass it as `before` for older ones. null when there are none. */
+  next: string | null;
+}
+
+/** What a model made of a small question. */
+export interface AiTest {
+  /** The one that answered, which is another one for "latest" models. */
+  model: string;
+  ms: number;
+  cost: number;
+  /** It read the question right, not only in the right shape. */
+  correct: boolean;
 }
 
 export interface SourceRow {
@@ -208,6 +233,8 @@ export interface RunSource {
 export interface Run {
   id: number;
   trigger: "schedule" | "manual" | "startup" | "cli";
+  /** Who pressed the button, for a manual one. */
+  startedBy: string | null;
   startedAt: string;
   finishedAt: string | null;
   status: "running" | "ok" | "partial" | "failed";

@@ -24,6 +24,7 @@ async function getModels<T>(url: string, apiKey: string): Promise<T[]> {
     headers: authorization(apiKey),
     signal: AbortSignal.timeout(15_000),
   });
+  if (res.status === 401) throw new Error("The service does not accept this key");
   if (!res.ok) throw new Error(`The service answered HTTP ${res.status}`);
   const body = (await res.json().catch(() => null)) as { data?: T[] } | null;
   if (!Array.isArray(body?.data)) throw new Error("The service did not answer with a model list");
@@ -31,6 +32,16 @@ async function getModels<T>(url: string, apiKey: string): Promise<T[]> {
 }
 
 const byName = (a: AiModel, b: AiModel) => a.name.localeCompare(b.name);
+
+interface Listed {
+  id: string;
+  canonical_slug?: string;
+  name?: string;
+  supported_parameters?: string[];
+  pricing?: { prompt?: string; completion?: string };
+  /** The model behind a name such as "~openai/gpt-mini-latest". */
+  alias_target?: { slug?: string } | null;
+}
 
 export const PROVIDERS: Record<AiProvider, Provider> = {
   openrouter: {
@@ -41,14 +52,13 @@ export const PROVIDERS: Record<AiProvider, Provider> = {
     // Only hosts that enforce the answer's schema may be used.
     extra: { provider: { require_parameters: true } },
     async models(baseUrl, apiKey) {
-      const list = await getModels<{
-        id: string;
-        name?: string;
-        supported_parameters?: string[];
-        pricing?: { prompt?: string; completion?: string };
-      }>(`${baseUrl}/models`, apiKey);
+      const catalog = await getModels<Listed>(`${baseUrl}/models`, "");
+      // With a key: only what its account's privacy, provider and guardrail settings allow.
+      const own = apiKey ? await getModels<Listed>(`${baseUrl}/models/user`, apiKey) : catalog;
+      const allowed = new Set(own.flatMap((m) => [m.id, m.canonical_slug]));
       return (
-        list
+        catalog
+          .filter((m) => allowed.has(m.id) || allowed.has(m.alias_target?.slug))
           // Not with their own filter: it leaves out aliases such as "~openai/gpt-mini-latest".
           .filter((m) => m.supported_parameters?.includes("structured_outputs"))
           .map((m) => ({

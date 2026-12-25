@@ -191,7 +191,7 @@ async function work(db: DatabaseSync, only: number[] | undefined): Promise<numbe
   if (aiProblem) {
     const what = `Describing events with AI failed: ${aiProblem}`;
     console.error(what);
-    logAdmin(db, { who: "AI", ip: "local", kind: "refused", what });
+    logAdmin(db, { who: "AI", ip: "local", type: "ai", failed: true, what });
   }
   return cost;
 }

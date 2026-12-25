@@ -321,7 +321,7 @@ test("AI: a key that stopped working is reported once, and events still get thei
     [1, 1, 0],
   );
   assert.match(only().brief.en!, /noite de jazz/);
-  const lines = adminLog(db, 10);
+  const lines = adminLog(db, ["ai"], "9999", 10);
   assert.equal(lines.length, 1);
   assert.match(lines[0]!.what, /Describing events with AI failed: .*HTTP 401.*User not found/);
 
@@ -329,5 +329,5 @@ test("AI: a key that stopped working is reported once, and events still get thei
   answer = { about_en: "Jazz.", about_pt: "Jazz.", names: [] };
   await describeEvents(db);
   assert.equal(only().brief.en, "Jazz.", "asked again once the key works");
-  assert.equal(adminLog(db, 10).length, 1);
+  assert.equal(adminLog(db, ["ai"], "9999", 10).length, 1);
 });

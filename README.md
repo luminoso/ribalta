@@ -260,8 +260,10 @@ Use rules where they work. They are free and cannot invent a date.
 
 Choose one in `/admin/ai`. Each keeps its own key and model.
 
-- [OpenRouter](https://openrouter.ai). The model list comes from OpenRouter and shows only models with structured output. Requests go only to hosts that support it.
+- [OpenRouter](https://openrouter.ai). The model list comes from OpenRouter and shows only models with structured output. With a key saved, it is limited to what that key may use, by the privacy and provider settings of its account. Requests go only to hosts that support it.
 - Any service with OpenAI's API, such as OpenAI itself or Ollama (`http://<host>:11434/v1`). These do not say which models support structured output. If an answer has the wrong shape, it is refused and the reading fails with an error.
+
+"Test" asks the chosen model one small question in the same format the app uses, before you save. It costs a tiny fraction of a cent.
 
 To add another kind, write an entry in `server/providers.ts`.
 
@@ -269,7 +271,7 @@ To add another kind, write an entry in `server/providers.ts`.
 
 The short text under a title comes from the venue. If the listing only says "Um filme de Marco Martins.", the start of the full description follows it.
 
-With an AI key and model set, the model writes that sentence instead, in English and Portuguese, using only the venue's text. Each event is sent once, and again only if its text changes. To turn this off, clear "Describe every event" in `/admin/ai`. If the key stops working, `/admin/runs` says so under Admin, and the venue's own text is used until it works again.
+With an AI key and model set, the model writes that sentence instead, in English and Portuguese, using only the venue's text. Each event is sent once, and again only if its text changes. To turn this off, clear "Describe every event" in `/admin/ai`. If the key stops working, Activity says so, and the venue's own text is used until it works again.
 
 The line with a star says how well known someone in the event is, going by Wikipedia:
 

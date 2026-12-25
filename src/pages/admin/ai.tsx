@@ -1,4 +1,4 @@
-import type { AiModel, AiProvider, AiSettings } from "@shared/types";
+import type { AiModel, AiProvider, AiSettings, AiTest } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -7,6 +7,7 @@ import { LoadError, PageTitle } from "@/components/admin-bits";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { seconds, usd } from "@/lib/admin";
 import { api } from "@/lib/api";
 import { fold } from "@/lib/events";
 import { cn } from "@/lib/utils";
@@ -70,6 +71,15 @@ function Settings({ settings }: { settings: AiSettings }) {
       setApiKey("");
       toast.success("Saved");
     },
+  });
+  const test = useMutation({
+    mutationFn: () =>
+      api<AiTest>("/admin/ai/test", "POST", {
+        provider,
+        baseUrl,
+        model,
+        ...(apiKey ? { apiKey } : {}),
+      }),
   });
   const priced = models.data?.some((m) => m.promptPrice !== null);
   const found = useMemo(() => {
@@ -164,9 +174,32 @@ function Settings({ settings }: { settings: AiSettings }) {
         <p role="alert" className="text-destructive empty:hidden">
           {save.error?.message}
         </p>
-        <Button type="submit" className="justify-self-start" disabled={save.isPending}>
-          Save
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={save.isPending}>
+            Save
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!model || test.isPending}
+            onClick={() => test.mutate()}
+          >
+            {test.isPending ? "Testing" : "Test"}
+          </Button>
+        </div>
+        <p
+          role="status"
+          className={cn(
+            "[overflow-wrap:anywhere] empty:hidden",
+            test.error || test.data?.correct === false ? "text-destructive" : "text-ok",
+          )}
+        >
+          {test.error
+            ? test.error.message
+            : test.data &&
+              (test.data.correct
+                ? `It works. ${test.data.model} answered in ${seconds(test.data.ms)}${test.data.cost > 0 ? `, for ${usd(test.data.cost)}` : ""}.`
+                : `${test.data.model} answered, but misread a simple date. Choose another model.`)}
+        </p>
       </div>
 
       <section className="min-w-0">
@@ -175,7 +208,9 @@ function Settings({ settings }: { settings: AiSettings }) {
         </h2>
         <p className="mt-1 max-w-[60ch] text-muted-foreground">
           {provider === "openrouter"
-            ? 'OpenRouter\'s public list, the same for every key. Models named "latest" always point to the newest version.'
+            ? current.keyHint
+              ? 'Those your key may use, by the privacy and provider settings of its account. Models named "latest" always point to the newest version.'
+              : "OpenRouter's public list. With a key saved, only the ones it may use are shown."
             : current.baseUrl
               ? `Loaded from ${current.baseUrl}. It does not say which models support structured output. An answer in the wrong shape is refused and nothing is stored.`
               : "Save the address to load its models."}
