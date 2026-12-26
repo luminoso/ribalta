@@ -177,7 +177,7 @@ export interface AdminAction {
   what: string;
 }
 
-export const ACTION_TYPES = ["source", "sign-in", "ai", "backup", "settings"] as const;
+export const ACTION_TYPES = ["source", "sign-in", "ai", "backup", "database", "settings"] as const;
 /** Everything the activity log can be filtered by. */
 export const ACTIVITY_TYPES = ["reading", ...ACTION_TYPES] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];

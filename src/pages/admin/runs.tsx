@@ -124,6 +124,7 @@ const TYPE_NAMES: Record<ActivityType, string> = {
   "sign-in": "Sign-in",
   ai: "AI",
   backup: "Backup",
+  database: "Database",
   settings: "Settings",
 };
 

@@ -2,6 +2,16 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-26
+
+### Added
+
+- Every night the database is checked, and past events, readings and visit counts older than a year are deleted. Activity shows what was deleted and any problem.
+
+### Changed
+
+- `/healthz` reads real tables, and checks that the data folder can be written to and has 50 MB free. It answered `ok` even when none of that was true.
+
 ## [0.8.0] - 2026-12-26
 
 First public version.

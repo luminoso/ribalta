@@ -66,6 +66,7 @@ import {
   type SourceRecord,
 } from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
+import { healthProblem } from "./maintenance.ts";
 import { saveSiteInfo, siteInfo, SiteInput } from "./site.ts";
 import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
 import { isLang, type Lang } from "../shared/i18n.ts";
@@ -239,9 +240,15 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       : { data: null, error: parsed.error.issues[0]?.message ?? "Invalid request" };
   };
 
+  let problem: string | null = null;
   app.get("/healthz", (c) => {
-    db.prepare("SELECT 1").get();
-    return c.text("ok");
+    const now = healthProblem(db);
+    // Asked every 30 seconds, so only a change is worth a line.
+    if (now !== problem) console.error(now ? `unhealthy: ${now}` : "healthy again");
+    problem = now;
+    c.header("Cache-Control", "no-store");
+    // Strangers can read this, and the reason may name a path.
+    return now ? c.text("unhealthy, see the server log", 503) : c.text("ok");
   });
 
   // ---- Public ----

@@ -3,9 +3,10 @@ import { createApp } from "./app.ts";
 import { logAdmin } from "./audit.ts";
 import { methods, newPassword } from "./auth.ts";
 import { backUp, backupsPossible, listBackups } from "./backup.ts";
-import { openDataDb } from "./db.ts";
+import { openDataDb, readSetting } from "./db.ts";
 import { describeEvents } from "./describe.ts";
 import { config } from "./env.ts";
+import { LAST_UPKEEP, upkeep } from "./maintenance.ts";
 import { redirectUri } from "./oidc.ts";
 import { anyEnabled, closeInterruptedRuns, startRun } from "./scrape/run.ts";
 import { daily, timerSettings } from "./timers.ts";
@@ -55,6 +56,12 @@ const readings = daily(
   () => void scheduledReading("schedule"),
 );
 
+// Before the backup, and also when backups are off.
+const nightly = daily(
+  () => ({ time: timerSettings(db).backups.time, spread: 0 }),
+  (since) => (readSetting(db, LAST_UPKEEP) ?? "") >= since.toISOString(),
+  () => upkeep(db),
+);
 const backups = daily(
   () => {
     const { backups: b } = timerSettings(db);
@@ -81,6 +88,7 @@ const app = createApp(db, {
   nextBackup: () => backups.next,
   replan: () => {
     readings.replan();
+    nightly.replan();
     backups.replan();
   },
 });
@@ -110,6 +118,7 @@ else void describeEvents(db);
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     readings.stop();
+    nightly.stop();
     backups.stop();
     server.close();
     db.close();

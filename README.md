@@ -42,7 +42,7 @@ The first reading takes a few minutes: it opens every event's own page and copie
 
 The [`compose.yaml`](compose.yaml) in this repository has every setting. Copy [`.env.example`](.env.example) to `.env` next to it to change them.
 
-To update, run `docker compose pull` and `docker compose up -d`. To stay on one version, use its number instead of `latest`, such as `ghcr.io/luminoso/ribalta:0.8`.
+To update, run `docker compose pull` and `docker compose up -d`. To stay on one version, use its number instead of `latest`, such as `ghcr.io/luminoso/ribalta:0.9`.
 
 ### The admin password
 
@@ -143,6 +143,12 @@ If the site does not start at all, restore from the command line. This stops the
 docker exec ribalta ls /config/backups
 docker exec ribalta restore-backup /config/backups/<file>.tar.gz
 ```
+
+### Health and upkeep
+
+`/healthz` answers `ok` when the tables can be read, the data folder can be written to, and at least 50 MB of disk is free. Otherwise it answers 503, and the reason is in the container's log. `compose.yaml` uses it for the container's health status. Docker Compose only shows that status. A Docker stack restarts an unhealthy container.
+
+Every night, at the time set for the backup and also when backups are off, the whole database is checked. Then past events, readings and visit counts older than a year are deleted. Activity has a line when something was deleted or is wrong. The database needs no compacting: SQLite reuses the space, and each backup is a compact copy.
 
 ### In a Docker stack
 
