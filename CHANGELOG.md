@@ -2,6 +2,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-12-26
+
+### Fixed
+
+- Poster addresses end in the file's extension, such as `/posters/88.jpg`. Without it, CrowdSec took the posters for pages and banned visitors for opening more than 40 of them at once. Old addresses still work.
+- Posters load with `npm run dev`.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added

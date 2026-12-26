@@ -1,6 +1,6 @@
 {
   "name": "ribalta",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Every upcoming event in your area on one page, read daily from the venues' own sites.",
   "private": true,
   "type": "module",

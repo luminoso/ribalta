@@ -272,12 +272,15 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     c.header("Cache-Control", "no-cache");
     return c.json(publicStatus(db, timers.nextReading(), isRunning()));
   });
-  app.get("/posters/:id", (c) => {
+  app.get("/posters/:file", (c) => {
+    // Without an extension too: pages opened before 0.9.1 still ask that way.
+    const id = /^(\d+)(?:\.(?:jpg|png|gif|webp|avif))?$/.exec(c.req.param("file"))?.[1];
+    if (!id) return c.notFound();
     const poster = db
       .prepare("SELECT type, data FROM posters WHERE event_id = ?")
-      .get(Number(c.req.param("id")) || 0) as
-      { type: string; data: Uint8Array<ArrayBuffer> } | undefined;
+      .get(Number(id)) as { type: string; data: Uint8Array<ArrayBuffer> } | undefined;
     if (!poster) return c.notFound();
+    // From the picture itself, whatever the address says.
     c.header("Content-Type", poster.type);
     // The address changes with the picture.
     c.header("Cache-Control", "public, max-age=2592000, immutable");

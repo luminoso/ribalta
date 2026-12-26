@@ -317,7 +317,7 @@ test("posters are copied once, checked, and retried when the site refuses", asyn
   assert.equal(upcomingEvents(db)[0]!.image, null);
   posterStatus = 200;
   await run();
-  assert.match(upcomingEvents(db)[0]!.image!, /^\/posters\/\d+\?v=/);
+  assert.match(upcomingEvents(db)[0]!.image!, /^\/posters\/\d+\.png\?v=\d+$/);
   assert.equal(upcomingEvents(db)[1]!.image, null, "a file that is not an image is refused");
   const before = posterCalls;
   await run();
@@ -461,4 +461,44 @@ test("a date that has passed is not a change, a new one is", async () => {
   assert.deepEqual((await run()).changes.moved, []);
   shows.push({ id: 3, title: "Circo", date: day(5) });
   assert.deepEqual((await run()).changes.moved, ["Circo"]);
+});
+
+test("a poster has its file's extension in the address, and the old address still works", async () => {
+  shows[0]!.img = "/img/1.png";
+  await run();
+  const app = createApp(db);
+  const path = upcomingEvents(db)[0]!.image!;
+  const id = /\d+/.exec(path)![0];
+  for (const address of [path, `/posters/${id}?v=15`, `/posters/${id}`, `/posters/${id}.jpg`]) {
+    const res = await app.request(address);
+    assert.equal(res.status, 200, address);
+    assert.equal(res.headers.get("content-type"), "image/png", "from the file, not the address");
+    assert.equal(res.headers.get("cache-control"), "public, max-age=2592000, immutable");
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), PNG);
+  }
+  const bad = [
+    "999999.png",
+    "999999",
+    `${id}.exe`,
+    `${id}.png.jpg`,
+    `${id}.`,
+    `${id}x`,
+    "x.png",
+    ".png",
+    "0x1",
+  ];
+  for (const file of bad) {
+    assert.equal((await app.request(`/posters/${file}`)).status, 404, file);
+  }
+
+  const types = {
+    "image/jpeg": "jpg",
+    "image/gif": "gif",
+    "image/webp": "webp",
+    "image/avif": "avif",
+  };
+  for (const [type, extension] of Object.entries(types)) {
+    db.prepare("UPDATE posters SET type = ?").run(type);
+    assert.match(upcomingEvents(db)[0]!.image!, new RegExp(`^/posters/${id}\\.${extension}\\?v=`));
+  }
 });

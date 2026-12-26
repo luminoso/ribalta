@@ -22,6 +22,10 @@ export default defineConfig({
   build: { assetsInlineLimit: 0 },
   server: {
     port: 5173,
-    proxy: { "/api": "http://localhost:8080", "/feed.xml": "http://localhost:8080" },
+    proxy: {
+      "/api": "http://localhost:8080",
+      "/feed.xml": "http://localhost:8080",
+      "/posters": "http://localhost:8080",
+    },
   },
 });
