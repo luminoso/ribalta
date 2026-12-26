@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
+import { AUTHOR, REPO_URL } from "@shared/project";
+import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "./theme-toggle";
 import { Button } from "./ui/button";
@@ -45,6 +47,18 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
   );
 }
 
+/** The author is named on other people's installations. On their own, the owner says it. */
+export function Credit({ by }: { by: string }) {
+  return (
+    <>
+      <a href={REPO_URL} target="_blank" rel="noreferrer" className="link">
+        Ribalta
+      </a>
+      {SITE.owner !== AUTHOR && ` ${by} ${AUTHOR}`}
+    </>
+  );
+}
+
 export function SiteFooter({ version }: { version?: string | undefined }) {
   const { t, lang } = useI18n();
   return (
@@ -57,7 +71,9 @@ export function SiteFooter({ version }: { version?: string | undefined }) {
         {t.sourceStatus}
       </Link>
       <span>
-        {t.instance} {version && <span className="data">v{version}</span>}
+        {t.instance[0]}
+        <Credit by={t.by} />
+        {t.instance[1]} {version && <span className="data">v{version}</span>}
       </span>
     </footer>
   );

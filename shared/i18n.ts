@@ -98,9 +98,9 @@ const lisbon = (iso: string) =>
 export const SERVER_TEXT = {
   en: {
     description: (area: string) =>
-      `Concerts, theatre, dance, cinema and workshops in and around ${area}, on one page.`,
-    list: (area: string) => `Events in and around ${area}`,
-    feed: (area: string) => `New events: ${area}`,
+      `Concerts, theatre, dance, cinema and workshops${area && ` in and around ${area}`}, on one page.`,
+    list: (area: string) => (area ? `Events in and around ${area}` : "Upcoming events"),
+    feed: (area: string) => (area ? `New events: ${area}` : "New events"),
     soldOut: "Sold out",
     newEvents: (n: number) => `${n} new events`,
     more: (n: number) => `and ${n} more`,
@@ -109,9 +109,9 @@ export const SERVER_TEXT = {
   },
   pt: {
     description: (area: string) =>
-      `Concertos, teatro, dança, cinema e workshops em ${area} e arredores, numa só página.`,
-    list: (area: string) => `Eventos em ${area} e arredores`,
-    feed: (area: string) => `Novos eventos: ${area}`,
+      `Concertos, teatro, dança, cinema e workshops${area && ` em ${area} e arredores`}, numa só página.`,
+    list: (area: string) => (area ? `Eventos em ${area} e arredores` : "Próximos eventos"),
+    feed: (area: string) => (area ? `Novos eventos: ${area}` : "Novos eventos"),
     soldOut: "Esgotado",
     newEvents: (n: number) => `${n} novos eventos`,
     more: (n: number) => `e mais ${n}`,

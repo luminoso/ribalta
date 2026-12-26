@@ -186,6 +186,7 @@ test("a key stays with the address it was entered for, and each provider keeps i
 test("sign-ins, wrong passwords and changes are logged with who and what", async () => {
   await call("/login", "POST", { password: "guess" }, false);
   await call("/login", "POST", { password: "correct horse" }, false);
+  db.exec("UPDATE sources SET enabled = 1 WHERE id = 'teatroaveirense'");
   const source = (await call<SourceRow[]>("/sources")).data[0]!;
   const edit = { ...source, enabled: false };
   await call(`/sources/${source.id}`, "PUT", edit);
@@ -439,4 +440,11 @@ test("activity is one list by time, with types and older pages", async () => {
   const readings = await activity("?type=reading");
   assert.equal(readings.items.length, 30);
   assert.ok(readings.items.every((i) => i.type === "reading" && i.run.startedBy === "ana"));
+});
+
+test("a new installation reads nothing until a venue is picked", async () => {
+  const { data } = await call<SourceRow[]>("/sources");
+  assert.ok(data.length > 0 && data.every((s) => !s.enabled));
+  const res = await call<{ error: string }>("/runs", "POST", {});
+  assert.deepEqual([res.status, res.data.error], [409, "No source is switched on"]);
 });

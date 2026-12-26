@@ -173,10 +173,10 @@ export function openDb(path: string): DatabaseSync {
   const count = db.prepare("SELECT count(*) AS n FROM sources").get() as { n: number };
   if (count.n === 0) {
     const insert = db.prepare(
-      "INSERT INTO sources (id, name, url, recipe, position, enabled) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO sources (id, name, url, recipe, position, enabled) VALUES (?, ?, ?, ?, ?, 0)",
     );
     DEFAULT_SOURCES.forEach((s, i) =>
-      insert.run(s.id, s.name, s.url, JSON.stringify(s.recipe, null, 2), i, s.off ? 0 : 1),
+      insert.run(s.id, s.name, s.url, JSON.stringify(s.recipe, null, 2), i),
     );
   }
   return db;

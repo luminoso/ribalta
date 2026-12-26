@@ -1,6 +1,6 @@
 ---
 name: Ribalta
-description: Upcoming events around Aveiro, read as a tide table
+description: Upcoming events in an area, read as a tide table
 colors:
   background: "oklch(0.975 0.008 200)"
   card: "oklch(0.995 0.003 200)"

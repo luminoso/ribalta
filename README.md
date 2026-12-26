@@ -1,6 +1,6 @@
 # Ribalta
 
-One page with every upcoming event in your area. Once a day it reads the programme pages of venues in Portugal and stores what it finds in SQLite. It comes set up for Aveiro, and you can point it at any venue. You get a timeline or a table, with filters. Each event says in a sentence or two what it is about, and whether Wikipedia knows the people in it.
+One page with every upcoming event in your area. Once a day it reads the programme pages of venues in Portugal and stores what it finds in SQLite. It understands Portuguese dates and prices, and it can follow any venue with a web page. You get a timeline or a table, with filters. Each event says in a sentence or two what it is about, and whether Wikipedia knows the people in it.
 
 - `/` is the events page, in English or Portuguese.
 - `/added` lists the same events by the day they were found, newest first.
@@ -10,17 +10,39 @@ One page with every upcoming event in your area. Once a day it reads the program
 
 ## Run it
 
+Save this as `compose.yaml`:
+
+```yaml
+services:
+  ribalta:
+    image: ghcr.io/luminoso/ribalta:latest
+    container_name: ribalta
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Lisbon
+    volumes:
+      - config:/config
+    ports:
+      - 8080:8080
+    restart: unless-stopped
+
+volumes:
+  config:
+```
+
 ```bash
-cp .env.example .env    # optional: every setting has a default
-docker compose up -d --build
+docker compose up -d
 docker logs ribalta
 ```
 
-The last command shows the admin password. Open http://localhost:8080, and sign in at http://localhost:8080/admin.
+The last command shows the admin password. Sign in at http://localhost:8080/admin, open Sources, switch on the venues you want and press "Read all now". The site is at http://localhost:8080.
 
-The first reading starts by itself. It takes about six minutes: it opens every event's own page and copies its poster. Later readings are short, apart from a weekly refresh.
+The first reading takes a few minutes: it opens every event's own page and copies its poster. Later readings are short, apart from a weekly refresh.
 
-To update, pull the new code and run `docker compose up -d --build` again. With podman-compose, add `--force-recreate`, or it keeps the old container running.
+The [`compose.yaml`](compose.yaml) in this repository has every setting. Copy [`.env.example`](.env.example) to `.env` next to it to change them.
+
+To update, run `docker compose pull` and `docker compose up -d`. To stay on one version, use its number instead of `latest`, such as `ghcr.io/luminoso/ribalta:0.8`.
 
 ### The admin password
 
@@ -49,12 +71,20 @@ To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d
 Ribalta is the software. Your installation gets its own name in `/admin/settings`, under "This site":
 
 - **Name** is at the top of every page, in the browser tab and on the home screen of a phone.
-- **Area** is where the events are, as in "Upcoming events in and around Aveiro".
+- **Area** is where the events are, as in "Upcoming events in and around Aveiro". It can stay empty.
 - **Run by** is optional. With "Ana" there, the bottom of every page says "Ana's instance of Ribalta".
 
 They are part of the database, so a backup brings them along.
 
-The built-in sources are around Aveiro. For another town, switch them off or delete them, and add your own venues. Dates and prices are read in Portuguese.
+### Venues
+
+Eleven sources are built in, all of them off: venues in and around Aveiro, Super Bock Arena in Porto, and CAE in Figueira da Foz. Switch on the ones you want.
+
+To add a venue, press "Add source" and give the address of its programme. Then use one of these:
+
+- **Copy rules from** a source on the same site. Many Portuguese venues sell through BOL: search for yours on bol.pt, choose the venue, and use the address of the result page with the rules of any BOL source.
+- **Write rules**, which has an AI model write them. See "Let AI write the rules" below.
+- Your own rules, explained in "Sources and rules".
 
 ### Container settings
 
@@ -116,15 +146,14 @@ docker exec ribalta restore-backup /config/backups/<file>.tar.gz
 
 ### In a Docker stack
 
-`docker stack deploy` neither builds images nor reads `.env`. Do both first:
+`docker stack deploy` does not read `.env`. Load it first:
 
 ```bash
-docker build -t localhost/ribalta:latest .
 set -a; . ./.env; set +a
 docker stack deploy -c compose.yaml events
 ```
 
-With more than one node, push the image to a registry and set `IMAGE`. Keep one replica: SQLite allows a single writer, and the volume is local to one node.
+Keep one replica: SQLite allows a single writer, and the volume is local to one node.
 
 ### Notifications need HTTPS
 
@@ -211,8 +240,6 @@ docker compose -f compose.yaml -f compose.byparr.yaml up -d
 Byparr 3.1.1 times out on bol.pt. BOL puts a Cloudflare script on every page, and Byparr takes it for a challenge and waits for it to go away. Leave those sources on automatic.
 
 ## Sources and rules
-
-Eleven sources are built in. The eight around Aveiro are on. Super Bock Arena in Porto and the two CAE pages in Figueira da Foz are off until you switch them on in `/admin/sources`.
 
 A source is a page address plus a way to read it. Edit both in `/admin/sources`. Preview shows what your settings find in a saved copy of the page. Nothing is stored until you save.
 
@@ -320,11 +347,20 @@ npm install
 npm run dev        # site on :5173, API on :8080
 npm run check      # formatting, types and tests
 npm run scrape     # one reading from the command line; add -- <source-id> for one source
-npm run import-state -- <file>   # first-seen dates from the old agent's note
 ```
 
-The server is TypeScript that Node runs directly, in `server/`. The site is React, in `src/`. Types they share are in `shared/`. To release, update `CHANGELOG.md` and run `npm version`.
+The server is TypeScript that Node runs directly, in `server/`. The site is React, in `src/`. Types they share are in `shared/`. To run your own build in Docker, use `docker compose -f compose.yaml -f compose.build.yaml up -d --build`.
+
+GitHub Actions runs the same checks on every push and pull request, and also starts the image and signs in to it.
+
+### Releasing a version
+
+1. Describe it in `CHANGELOG.md` under a new heading, such as `## [1.2.0] - 2027-01-31`, and commit that.
+2. Run `npm version 1.2.0`. It updates `package.json`, commits and makes the tag `v1.2.0`.
+3. Run `git push --follow-tags`.
+
+The tag starts the release: the tests run again, and only if they pass is the image published to `ghcr.io/luminoso/ribalta` for Intel and ARM computers. It gets the tags `1.2.0`, `1.2` and `latest`. Then a GitHub release is made from the changelog. A version such as `1.3.0-beta.1` is marked as a pre-release and does not become `latest`.
 
 ## Licence
 
-MIT
+[GNU AGPL, version 3](LICENSE). You may use, change and share Ribalta, also commercially. If you give a changed version to others, or let them use it over a network, you must offer them its source code under the same licence. The credit to Luminoso at the bottom of the pages must stay, as [NOTICE](NOTICE) explains.

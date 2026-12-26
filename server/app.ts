@@ -58,7 +58,13 @@ import { PROVIDERS } from "./providers.ts";
 import { addDays } from "./scrape/dates.ts";
 import { fetchPage } from "./scrape/fetch.ts";
 import { parseListing, Recipe, slug } from "./scrape/recipe.ts";
-import { closeInterruptedRuns, isRunning, startRun, type SourceRecord } from "./scrape/run.ts";
+import {
+  anyEnabled,
+  closeInterruptedRuns,
+  isRunning,
+  startRun,
+  type SourceRecord,
+} from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
 import { saveSiteInfo, siteInfo, SiteInput } from "./site.ts";
 import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
@@ -348,6 +354,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       password: methods(db).password,
       provider: config.oidc?.name ?? null,
       timeZone: SERVER_TZ,
+      version: config.version,
     });
   });
   app.post("/api/admin/login", async (c) => {
@@ -527,6 +534,9 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     if (!data) return c.json({ error }, 400);
     if (data.sourceId && !findSource(data.sourceId))
       return c.json({ error: "No such source" }, 404);
+    if (!data.sourceId && !anyEnabled(db)) {
+      return c.json({ error: "No source is switched on" }, 409);
+    }
     const run = startRun(db, "manual", data.sourceId, c.get("who"));
     if (!run) return c.json({ error: "A reading is already in progress" }, 409);
     return c.json({ runId: run.runId }, 202);

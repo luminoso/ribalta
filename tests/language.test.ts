@@ -81,10 +81,9 @@ test("the page and the feed are rendered in the language asked for", async () =>
   const pt = renderPage(html, db, "pt");
   assert.match(pt, /<html lang="pt-PT">/);
   assert.match(pt, /<title>Ribalta<\/title>/);
-  assert.match(pt, /content="Concertos.* em Aveiro e arredores/);
+  assert.match(pt, /content="Concertos.* e workshops, numa/);
   assert.ok(
-    pt.includes(SERVER_TEXT.pt.description("Aveiro")) &&
-      !pt.includes(SERVER_TEXT.en.description("Aveiro")),
+    pt.includes(SERVER_TEXT.pt.description("")) && !pt.includes(SERVER_TEXT.en.description("")),
   );
   assert.match(pt, /Esgotado/);
 

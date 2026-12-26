@@ -141,7 +141,7 @@ export interface BackupFile {
 export interface SiteInfo {
   /** Shown at the top of every page. */
   name: string;
-  /** "Upcoming events in and around ..." */
+  /** "Upcoming events in and around ...". Empty for no mention. */
   area: string;
   /** Whose installation this is. Empty for no mention. */
   owner: string;

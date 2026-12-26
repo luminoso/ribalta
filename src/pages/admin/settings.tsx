@@ -338,13 +338,13 @@ function Site({ site }: { site: SiteInfo }) {
       <h2 className="text-lg font-bold">This site</h2>
       <div className="grid gap-4 sm:grid-cols-3">
         {field("name", "Name")}
-        {field("area", "Area")}
+        {field("area", "Area (optional)", false)}
         {field("owner", "Run by (optional)", false)}
       </div>
       <p className="text-muted-foreground">
         The top of every page says "{draft.name}", and the bottom says "
-        {draft.owner ? `${draft.owner}'s instance of Ribalta` : "Powered by Ribalta"}". Readers see
-        events "in and around {draft.area}".
+        {draft.owner ? `${draft.owner}'s instance of Ribalta` : "Powered by Ribalta"}".
+        {draft.area && ` Readers see events "in and around ${draft.area}".`}
       </p>
       <p role="alert" className="text-destructive empty:hidden">
         {save.error?.message}

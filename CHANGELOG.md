@@ -2,6 +2,26 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-26
+
+First public version.
+
+### Added
+
+- Published as a Docker image, `ghcr.io/luminoso/ribalta`, for Intel and ARM computers.
+- A link to the source code on every page.
+- "Copy rules from" another source when adding one.
+
+### Changed
+
+- The licence is AGPL-3.0, with a credit that must stay. It was MIT, and never published under it.
+- A new installation has no town set and no source switched on. Pick your venues in `/admin/sources`. Existing installations keep theirs.
+- `compose.yaml` downloads the image. `compose.build.yaml` builds it.
+
+### Removed
+
+- `import-state`, a one-time import from an earlier tool.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

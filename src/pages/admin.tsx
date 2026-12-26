@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { Credit } from "@/components/site-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ interface Session {
   who: string | null;
   password: boolean;
   timeZone: string;
+  version: string;
   /** Name of the sign-in provider, such as Authelia. */
   provider: string | null;
 }
@@ -90,6 +92,9 @@ function AdminLayout() {
       <main className="shell pt-6 pb-16">
         <Outlet />
       </main>
+      <footer className="shell border-t py-5 text-sm text-muted-foreground">
+        <Credit by="by" /> <span className="data">v{session.data.version}</span>
+      </footer>
     </>
   );
 }

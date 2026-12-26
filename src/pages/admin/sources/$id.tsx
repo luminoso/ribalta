@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { runsQuery, usd, when } from "@/lib/admin";
+import { runsQuery, sourcesQuery, usd, when } from "@/lib/admin";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { RunItem } from "../runs";
@@ -79,6 +79,7 @@ function Editor({ source }: { source: SourceRow | null }) {
   const [parser, setParser] = useState<Parser>(source?.parser ?? "rules");
   const [recipe, setRecipe] = useState((source?.recipe as string | undefined) ?? EMPTY_RECIPE);
   const [aiHint, setAiHint] = useState(source?.aiHint ?? "");
+  const { data: sources } = useQuery({ ...sourcesQuery, enabled: !source });
   const draft = { url, fetchMode, parser, recipe, aiHint };
 
   const preview = useMutation({
@@ -243,6 +244,30 @@ function Editor({ source }: { source: SourceRow | null }) {
               </select>
             </Labelled>
           </div>
+          {!source && parser === "rules" && (
+            <Labelled
+              label="Copy rules from"
+              help="For a venue on a site that is already read, such as another one on BOL. Change the venue and city in the rules afterwards."
+            >
+              <select
+                value=""
+                onChange={(e) => {
+                  const from = sources?.find((s) => s.id === e.target.value);
+                  if (from) setRecipe(from.recipe as string);
+                }}
+                className={select}
+              >
+                <option value="">Choose a source</option>
+                {sources
+                  ?.filter((s) => s.parser === "rules")
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({new URL(s.url).host})
+                    </option>
+                  ))}
+              </select>
+            </Labelled>
+          )}
           {parser === "rules" && (
             <WriteRules
               notes={aiHint}

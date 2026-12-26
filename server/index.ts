@@ -7,7 +7,7 @@ import { openDataDb } from "./db.ts";
 import { describeEvents } from "./describe.ts";
 import { config } from "./env.ts";
 import { redirectUri } from "./oidc.ts";
-import { closeInterruptedRuns, startRun } from "./scrape/run.ts";
+import { anyEnabled, closeInterruptedRuns, startRun } from "./scrape/run.ts";
 import { daily, timerSettings } from "./timers.ts";
 
 const db = openDataDb();
@@ -25,6 +25,8 @@ if (config.passwordLogin && !config.adminPassword && !methods(db).password) {
 
 const RETRY_MS = 3_600_000;
 async function scheduledReading(trigger: "schedule" | "startup"): Promise<void> {
+  // A new installation, before anybody picked a venue.
+  if (!anyEnabled(db)) return;
   const run = startRun(db, trigger);
   if (!run) return console.warn("reading skipped: another one is in progress");
   await run.done;

@@ -64,15 +64,26 @@ function Sources() {
     <>
       <PageTitle
         actions={
-          <Link to="/admin/sources/$id" params={{ id: "new" }} className={buttonVariants()}>
-            <Plus />
-            Add source
-          </Link>
+          <>
+            <RunButton running={running} variant="outline">
+              Read all now
+            </RunButton>
+            <Link to="/admin/sources/$id" params={{ id: "new" }} className={buttonVariants()}>
+              <Plus />
+              Add source
+            </Link>
+          </>
         }
       >
         Sources
       </PageTitle>
       <LoadError error={error} />
+      {data && !data.some((s) => s.enabled) && (
+        <p className="mb-6 max-w-[70ch] rounded-md bg-muted px-4 py-3">
+          Nothing is read yet. Switch on the venues you want, or add your own, then press "Read all
+          now". After that they are read every day.
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-3 md:[&_td]:pr-5 [&_th]:pr-5 [&_th]:pb-2 [&_th]:font-semibold">
           <thead>

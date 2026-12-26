@@ -63,12 +63,11 @@ const cae = (category?: string): RecipeInput => ({
   },
 });
 
+/** Ready to use, but off: whoever installs this picks the venues near them. */
 export const DEFAULT_SOURCES: {
   id: string;
   name: string;
   url: string;
-  /** Off in a new installation: too far from Aveiro for everybody to want them. */
-  off?: true;
   recipe: RecipeInput;
 }[] = [
   {
@@ -164,7 +163,6 @@ export const DEFAULT_SOURCES: {
     id: "super-bock-arena",
     name: "Super Bock Arena",
     url: "https://www.superbockarena.pt/agenda/",
-    off: true,
     recipe: {
       item: ".tribe-events-loop .type-tribe_events",
       merge: true,
@@ -192,14 +190,12 @@ export const DEFAULT_SOURCES: {
     id: "cae-figueira-da-foz-teatro",
     name: "CAE Figueira da Foz: Teatro",
     url: "https://www.cae.pt/programacao/teatro",
-    off: true,
     recipe: cae("Teatro"),
   },
   {
     id: "cae-figueira-da-foz-outros-eventos",
     name: "CAE Figueira da Foz: Outros Eventos",
     url: "https://www.cae.pt/programacao/outros-eventos",
-    off: true,
     recipe: cae(),
   },
 ];

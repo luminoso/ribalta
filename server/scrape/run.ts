@@ -372,6 +372,9 @@ async function runSource(
 let running = false;
 export const isRunning = () => running;
 
+export const anyEnabled = (db: DatabaseSync) =>
+  db.prepare("SELECT 1 FROM sources WHERE enabled = 1").get() !== undefined;
+
 /** Runs every enabled source, or just one. Returns null when a run is already in progress. */
 export function startRun(
   db: DatabaseSync,

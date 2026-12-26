@@ -1,10 +1,9 @@
-# Works with `docker compose up -d --build` and with `docker stack deploy`. See the README.
+# Works with `docker compose up -d` and with `docker stack deploy`. See the README.
 name: ribalta
 
 services:
   ribalta:
-    image: ${IMAGE:-localhost/ribalta:latest}
-    build: .
+    image: ${IMAGE:-ghcr.io/luminoso/ribalta:latest}
     container_name: ribalta
     environment:
       - PUID=${PUID:-1000}

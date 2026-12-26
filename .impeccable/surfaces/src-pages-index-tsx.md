@@ -8,7 +8,7 @@ related_targets: ["src/pages/status.tsx"]
 # Public events page
 
 - Scope: `/` (events), `/status` (public status) and `/admin` share one system. This brief is for `/`.
-- Mode: operate. Audience: people near Aveiro choosing what to do on a date, often on a phone.
+- Mode: operate. Audience: people choosing what to do on a date, often on a phone.
 - Job: see what is on, when and where; narrow it; open the source; opt in to notices of new events.
 - Proof: real scraped events with source links and the time of the last update.
 - Constraints: English first, European Portuguese as a full translation; neutral, and not the reference frontend's theme; posters are garish and mixed ratio; WCAG 2.2 AA.
