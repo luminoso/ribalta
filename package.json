@@ -1,6 +1,6 @@
 {
   "name": "ribalta",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Every upcoming event in your area on one page, read daily from the venues' own sites.",
   "private": true,
   "type": "module",
@@ -26,6 +26,7 @@
     "croner": "11.2.1",
     "hono": "5.0.5",
     "openid-client": "6.9.1",
+    "undici": "7.30.5",
     "web-push": "4.0.0",
     "zod": "4.6.7"
   },
@@ -56,5 +57,9 @@
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite": "8.4.6"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "parse5": "^8.1.1"
   }
 }

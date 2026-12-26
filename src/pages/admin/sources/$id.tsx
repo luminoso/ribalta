@@ -117,7 +117,7 @@ function Editor({ source }: { source: SourceRow | null }) {
   });
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...draft, name, enabled: source?.enabled ?? true };
+      const body = { ...draft, name };
       return source
         ? api<SourceRow>(`/admin/sources/${source.id}`, "PUT", body)
         : api<SourceRow>("/admin/sources", "POST", body);

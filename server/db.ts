@@ -170,6 +170,9 @@ const MIGRATIONS = [
              max(position) + 1, 0 FROM sources HAVING count(*) > 0;`,
     )
     .join("\n"),
+  // An endDate is now the time a show ends, except where the rules say otherwise.
+  `UPDATE sources SET recipe = json_pretty(json_set(recipe, '$.endDateIsShow', json('true')), '  ')
+     WHERE json_valid(recipe) AND (url LIKE '%bol.pt/%' OR json_extract(recipe, '$.key.prefix') = 'bol');`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

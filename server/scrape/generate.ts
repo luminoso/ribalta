@@ -6,7 +6,7 @@ import { z } from "zod";
 import { CATEGORIES, type FetchMode, type GeneratedRules } from "../../shared/types.ts";
 import { DEFAULT_SOURCES } from "../sources.ts";
 import { askModel, type Turn } from "./ai.ts";
-import { fetchPage } from "./fetch.ts";
+import { addressOf, fetchPage, visit } from "./fetch.ts";
 import { parseDetail, parseListing, Recipe, type Parsed } from "./recipe.ts";
 
 const MAX_TRIES = 3;
@@ -114,6 +114,7 @@ const FieldOut = z
 const ListingOut = z.object({
   item: z.string().nullable(),
   jsonld: z.boolean().nullable(),
+  endDateIsShow: z.boolean().nullable(),
   key: z.object({ prefix: z.string(), regex: z.string() }).nullable(),
   fields: z.object({
     title: FieldOut,
@@ -176,6 +177,7 @@ Stable rules matter more than short ones. Prefer class names that describe conte
 const LISTING = `Write the rules for the page that lists the events.
 - item: matches one card per event, all of them, and nothing nested inside a card. Null only when the page has no cards but has schema.org Event data, which is then read by itself.
 - jsonld: true when each card holds its own schema.org Event script. It fills in every field you leave null.
+- endDateIsShow: true only for bol.pt, whose schema.org endDate is the last performance. Null for everyone else: endDate is then the time the show ends.
 - title and url are required unless that data has them. url is the link to the event's own page, usually { sel, attr: "href" }.
 - date: every element with a date. Portuguese and ISO dates are understood, ranges and lists too ("13 e 14 fevereiro", "até 15 dezembro", "sáb, 21 nov 21h30"). If day, month and time are in separate elements, select the element around them. Null if the card has no date: it is then read from the event's own page.
 - venue: from the card, or const when the whole page is one venue. city: the same, as const when you know it.
@@ -350,10 +352,11 @@ export async function generateRules(
   const picks = [...new Set([good[0]!, good.at(-1)!])].filter((e) => e.url);
   const samples: { event: Parsed; html: string }[] = [];
   report("Opening an event's own page");
+  const { links } = visit(await addressOf(input.url));
   for (const event of picks) {
     try {
       if (samples.length) await sleep(1000);
-      samples.push({ event, html: (await fetchPage(event.url!, input.fetchMode)).html });
+      samples.push({ event, html: (await fetchPage(event.url!, input.fetchMode, links)).html });
     } catch (e) {
       problems = [
         ...problems,

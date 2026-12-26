@@ -25,11 +25,17 @@ if (config.passwordLogin && !config.adminPassword && !methods(db).password) {
 }
 
 const RETRY_MS = 3_600_000;
+const BUSY_MS = 5 * 60_000;
 async function scheduledReading(trigger: "schedule" | "startup"): Promise<void> {
   // A new installation, before anybody picked a venue.
   if (!anyEnabled(db)) return;
   const run = startRun(db, trigger);
-  if (!run) return console.warn("reading skipped: another one is in progress");
+  if (!run) {
+    // It may be of one source only, so it does not stand in for the day's reading.
+    console.warn("another reading is in progress, so this one waits five minutes");
+    setTimeout(() => void scheduledReading(trigger), BUSY_MS);
+    return;
+  }
   await run.done;
   const { status } = db.prepare("SELECT status FROM runs WHERE id = ?").get(run.runId) as {
     status: string;

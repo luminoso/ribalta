@@ -1,10 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import * as webpush from "web-push";
 import { z } from "zod";
-import { config } from "./env.ts";
+import { config, lisbonNow } from "./env.ts";
 import { getSetting } from "./db.ts";
 import { createFormat, LANGS, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
-import type { EventItem } from "../shared/types.ts";
+import { nextSession, type EventItem } from "../shared/types.ts";
 
 const list = z.array(z.string().max(120)).max(50).default([]);
 export const PushFilters = z.object({
@@ -13,13 +13,18 @@ export const PushFilters = z.object({
   venues: list,
   lang: z.enum(LANGS).default("en"),
 });
+
+/** From one network in an hour. Changing the filters of a subscription does not count. */
+export const MAX_SIGN_UPS = 30;
+/** With the limit on filters, about 25 MB at the very most. */
+export const MAX_SUBSCRIPTIONS = 2000;
 export const Subscription = z.object({
   subscription: z.object({
     // Browsers only hand out https endpoints on their own push services.
     endpoint: z.url({ protocol: /^https$/ }).max(1000),
     keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
   }),
-  filters: PushFilters,
+  filters: PushFilters.refine((f) => JSON.stringify(f).length <= 4000, "Too many filters"),
 });
 
 const PUSH_HOSTS =
@@ -83,7 +88,9 @@ export function matches(event: EventItem, filters: z.infer<typeof PushFilters>):
 export function digest(events: EventItem[], lang: Lang): Message {
   const text = SERVER_TEXT[lang];
   const { dayMonth } = createFormat(lang);
-  const shortDate = (e: EventItem) => dayMonth(e.sessions[0]!.start);
+  const today = lisbonNow().slice(0, 10);
+  const shortDate = (e: EventItem) =>
+    dayMonth((nextSession(e.sessions, today) ?? e.sessions[0]!).start);
   const [first] = events;
   if (events.length === 1 && first) {
     return {

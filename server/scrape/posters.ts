@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { MAX_MISSES } from "../events.ts";
-import { HEADERS } from "./fetch.ts";
+import { fetch } from "undici";
+import { HEADERS, reasonOf, type Visit } from "./fetch.ts";
 
 const MAX_BYTES = 5_000_000;
 const KEEP_DAYS = 30;
@@ -26,6 +27,7 @@ export async function fetchPosters(
   sourceId: string,
   today: string,
   pauseMs: number,
+  site: Visit,
 ): Promise<string[]> {
   const wanted = db
     .prepare(
@@ -46,6 +48,7 @@ export async function fetchPosters(
       const res = await fetch(image, {
         headers: { ...HEADERS, Accept: "image/*" },
         signal: AbortSignal.timeout(20_000),
+        dispatcher: site.links.agent,
       });
       if (res.status === 429) {
         missed = wanted.length - i;
@@ -61,7 +64,7 @@ export async function fetchPosters(
       save.run(id, image, type, bytes);
     } catch (e) {
       missed++;
-      reason = (e as Error).message;
+      reason = reasonOf(e);
     }
   }
   db.prepare(

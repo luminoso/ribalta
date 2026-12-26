@@ -12,6 +12,9 @@ const { PROVIDERS } = await import("../server/providers.ts");
 const { upcomingEvents } = await import("../server/events.ts");
 const { startRun } = await import("../server/scrape/run.ts");
 const { addDays } = await import("../server/scrape/dates.ts");
+const { isPrivate } = await import("../server/scrape/fetch.ts");
+const { digest } = await import("../server/push.ts");
+const { publicStatus } = await import("../server/public.ts");
 const { lisbonNow } = await import("../server/env.ts");
 
 const TODAY = lisbonNow().slice(0, 10);
@@ -23,9 +26,35 @@ let posterStatus = 200;
 let posterCalls = 0;
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 let status = 200;
+let failing = "";
+const byparrPage = `<li><a href="/e/9">Router</a><time>${day(3)}</time></li>`;
+let latin: { type: string; head: string } | null = null;
 let aiCalls = 0;
 let aiAnswer: unknown;
+/** Reached through another loopback address, it stands for something else in the house. */
+let atHome = "";
+let homeCalls = 0;
+const home = createServer((_, res) => {
+  homeCalls++;
+  res.end(PNG);
+});
 const server = createServer((req, res) => {
+  if (req.url === failing) {
+    res.statusCode = 404;
+    res.end();
+    return;
+  }
+  if (req.url === "/v1") {
+    // Byparr, after a redirect to somewhere else in the house.
+    res.end(JSON.stringify({ solution: { url: atHome, response: `<body>${byparrPage}</body>` } }));
+    return;
+  }
+  if (req.url === "/away") {
+    res.statusCode = 302;
+    res.setHeader("Location", atHome);
+    res.end();
+    return;
+  }
   if (req.url === "/ai/chat/completions") {
     aiCalls++;
     res.setHeader("Content-Type", "application/json");
@@ -49,14 +78,14 @@ const server = createServer((req, res) => {
     return;
   }
   res.statusCode = status;
-  res.end(
-    `<body>${shows
-      .map(
-        (s) =>
-          `<li><a href="/e/${s.id}">${s.title}</a><time>${s.date}</time>${s.soldOut ? "<b>Esgotado</b>" : ""}${s.img ? `<img src="${s.img}">` : ""}</li>`,
-      )
-      .join("")}</body>`,
-  );
+  const page = `${latin?.head ?? ""}<body>${shows
+    .map(
+      (s) =>
+        `<li><a href="/e/${s.id}">${s.title}</a><time>${s.date}</time>${s.soldOut ? "<b>Esgotado</b>" : ""}${s.img ? `<img src="${s.img}">` : ""}</li>`,
+    )
+    .join("")}</body>`;
+  if (latin) res.setHeader("Content-Type", latin.type);
+  res.end(latin ? Buffer.from(page, "latin1") : page);
 });
 
 let db: DatabaseSync;
@@ -73,10 +102,19 @@ before(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(() => server.close());
+before(async () => {
+  await new Promise<void>((r) => home.listen(0, "127.0.0.2", r));
+  atHome = `http://127.0.0.2:${(home.address() as AddressInfo).port}/camera.png`;
+});
+after(() => {
+  server.close();
+  home.close();
+});
 
 beforeEach(() => {
   status = 200;
+  latin = null;
+  failing = "";
   aiCalls = 0;
   details = {};
   posterStatus = 200;
@@ -532,4 +570,85 @@ test("pages the rules follow give the times, the price and the link", async () =
   shows = [{ id: 2, title: "Outra", date: day(3) }];
   details["/e/2"] = Array.from({ length: 6 }, (_, i) => `<a href="/e/2${i}">x</a>`).join("");
   assert.match((await run()).warnings.join(), /follow too many links.*no date found/);
+});
+
+test("a page cannot lead the server into the network it runs in", async () => {
+  homeCalls = 0;
+  shows[0]!.img = atHome;
+  shows[1]!.img = "/away";
+  const { ok, warnings } = await run();
+  assert.equal(ok, true);
+  assert.match(warnings.join(), /2 posters missing.*private address/);
+  assert.equal(homeCalls, 0);
+
+  db.exec(
+    `UPDATE sources SET recipe = json_set(recipe, '$.fields.url', json('{"const":"${atHome}"}'), '$.detail', json('{"date":"i"}'))`,
+  );
+  assert.match((await run()).warnings.join(), /No details.*private address/);
+  assert.equal(homeCalls, 0);
+});
+
+test("private addresses are told from public ones", () => {
+  for (const a of ["127.0.0.1", "10.1.2.3", "172.31.0.1", "192.168.1.1", "169.254.169.254"]) {
+    assert.equal(isPrivate(a), true, a);
+    assert.equal(isPrivate(`::ffff:${a}`), true, `::ffff:${a}`);
+  }
+  for (const a of ["::1", "::", "fd00::1", "fe80::1%eth0", ""]) assert.equal(isPrivate(a), true, a);
+  for (const a of ["1.1.1.1", "172.32.0.1", "::ffff:1.1.1.1", "2606:4700::1111"]) {
+    assert.equal(isPrivate(a), false, a);
+  }
+});
+
+test("a time lost while the event's page fails comes back with the next reading", async () => {
+  db.exec("UPDATE sources SET recipe = json_set(recipe, '$.detail', json('{\"date\":\"i\"}'))");
+  shows = [{ id: 1, title: "Alfa", date: day(5) }];
+  details = { "/e/1": `<i>${day(5)}T21:30</i>` };
+  await run();
+  const starts = () => upcomingEvents(db)[0]!.sessions.map((s) => s.start);
+  assert.deepEqual(starts(), [`${day(5)}T21:30`]);
+  shows[0]!.date = day(8);
+  failing = "/e/1";
+  await run();
+  assert.deepEqual(starts(), [day(8)]);
+  failing = "";
+  details = { "/e/1": `<i>${day(8)}T21:30</i>` };
+  await run();
+  assert.deepEqual(starts(), [`${day(8)}T21:30`]);
+});
+
+test("an event with past dates is placed and announced by its next one", async () => {
+  await run();
+  db.prepare("UPDATE events SET sessions = ?, last_date = ? WHERE title = 'Alfa'").run(
+    JSON.stringify([{ start: `${day(-40)}T21:30` }, { start: `${day(20)}T21:30` }]),
+    day(20),
+  );
+  assert.deepEqual(titles(), ["Beta", "Alfa"]);
+  const alfa = upcomingEvents(db)[1]!;
+  assert.match(digest([alfa], "en").body, new RegExp(`^${Number(day(20).slice(8))} `));
+  const months = publicStatus(db, null, false).byMonth.map((m) => m.month);
+  assert.ok(months.every((m) => m >= TODAY.slice(0, 7)));
+});
+
+test("a page in an older character set is read right", async () => {
+  shows[0]!.title = "Canção";
+  for (const [type, head] of [
+    ["text/html; charset=ISO-8859-1", ""],
+    ["text/html", '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">'],
+  ] as const) {
+    db.exec("DELETE FROM events");
+    latin = { type, head };
+    await run();
+    assert.ok(titles().includes("Canção"), type);
+  }
+});
+
+test("a redirect inside Byparr does not get around that", async () => {
+  const before = config.byparrUrl;
+  config.byparrUrl = base;
+  db.exec("UPDATE sources SET fetch_mode = 'byparr'");
+  const { ok, error } = await run();
+  config.byparrUrl = before;
+  assert.equal(ok, false);
+  assert.match(error!, /private address/);
+  assert.deepEqual(titles(), []);
 });

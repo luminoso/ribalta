@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
+import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import {
@@ -39,12 +40,20 @@ import {
   readSession,
   renewSession,
   tryPassword,
+  network,
 } from "./auth.ts";
 import { describeEvents } from "./describe.ts";
 import { config, lisbonNow, SERVER_TZ } from "./env.ts";
 import { MAX_MISSES, sourceEvents, upcomingEvents } from "./events.ts";
 import { finishSignIn, NotAllowed, startSignIn, type Flow } from "./oidc.ts";
-import { isPushService, sendTest, Subscription, vapid } from "./push.ts";
+import {
+  isPushService,
+  MAX_SIGN_UPS,
+  MAX_SUBSCRIPTIONS,
+  sendTest,
+  Subscription,
+  vapid,
+} from "./push.ts";
 import {
   aiConfig,
   listModels,
@@ -102,7 +111,6 @@ const recipeText = z
 const SourceInput = z.object({
   name: z.string().trim().min(1, "Give the source a name").max(120),
   url: httpUrl,
-  enabled: z.boolean(),
   fetchMode: z.enum(["auto", "direct", "byparr"]),
   parser: z.enum(["rules", "ai"]),
   recipe: recipeText,
@@ -124,7 +132,7 @@ export function browserLang(header: string | undefined): Lang {
   return listed.find(isLang) ?? "en";
 }
 
-/** "Turned off Ticketline. Edited it: name, rules", or null when nothing changed. */
+/** "Edited Ticketline: name, rules", or null when nothing changed. */
 function describeEdits(before: SourceRecord, after: z.infer<typeof SourceInput>): string | null {
   const edits = [
     after.name !== before.name && `name to ${after.name}`,
@@ -134,15 +142,7 @@ function describeEdits(before: SourceRecord, after: z.infer<typeof SourceInput>)
     after.recipe !== before.recipe && "rules",
     after.aiHint !== before.ai_hint && "notes for the AI",
   ].filter(Boolean);
-  const turned = after.enabled !== Boolean(before.enabled) && (after.enabled ? "on" : "off");
-  return (
-    [
-      turned && `Turned ${turned} ${before.name}`,
-      edits.length && `Edited ${before.name}: ${edits.join(", ")}`,
-    ]
-      .filter(Boolean)
-      .join(". ") || null
-  );
+  return edits.length ? `Edited ${before.name}: ${edits.join(", ")}` : null;
 }
 
 const FlowCookie = z.object({ state: z.string(), nonce: z.string(), verifier: z.string() });
@@ -229,6 +229,10 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     c.req.path === IMPORT ? next() : small(c, next),
   );
   app.onError((e, c) => {
+    // Refused on purpose, such as a request that is too large or comes from another site.
+    if (e instanceof HTTPException && e.status < 500) {
+      return c.json({ error: e.message || "The request was refused" }, e.status);
+    }
     console.error(e);
     return c.json({ error: "The server failed. Its log has the details" }, 500);
   });
@@ -309,12 +313,27 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     return c.body(null, 204);
   });
 
+  // Anyone can subscribe, so it must not be a way to fill the disk.
+  let signUps = { hour: 0, by: new Map<string, number>() };
+  const maySignUp = (c: Context) => {
+    const hour = Math.floor(Date.now() / 3_600_000);
+    if (signUps.hour !== hour) signUps = { hour, by: new Map() };
+    const from = network(clientIp(c));
+    const count = (signUps.by.get(from) ?? 0) + 1;
+    signUps.by.set(from, count);
+    const { n } = db.prepare("SELECT count(*) AS n FROM push_subscriptions").get() as { n: number };
+    return count <= MAX_SIGN_UPS && n < MAX_SUBSCRIPTIONS;
+  };
   app.get("/api/push/key", (c) => c.json({ key: vapid(db).publicKey }));
   app.post("/api/push/subscribe", async (c) => {
     const { data, error } = await body(c, Subscription);
     if (!data) return c.json({ error }, 400);
     const { endpoint, keys } = data.subscription;
     if (!isPushService(endpoint)) return c.json({ error: "Unknown push service" }, 400);
+    const known = db.prepare("SELECT 1 FROM push_subscriptions WHERE endpoint = ?").get(endpoint);
+    if (!known && !maySignUp(c)) {
+      return c.json({ error: "Too many new subscriptions. Try again in an hour" }, 429);
+    }
     db.prepare(
       `INSERT INTO push_subscriptions (endpoint, p256dh, auth, filters, created_at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, filters = excluded.filters`,
@@ -618,17 +637,8 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     for (let n = 2; findSource(id); n++) id = `${base}-${n}`;
     db.prepare(
       `INSERT INTO sources (id, name, url, enabled, fetch_mode, parser, recipe, ai_hint, position)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM sources))`,
-    ).run(
-      id,
-      data.name,
-      data.url,
-      data.enabled ? 1 : 0,
-      data.fetchMode,
-      data.parser,
-      data.recipe,
-      data.aiHint,
-    );
+       VALUES (?, ?, ?, 1, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM sources))`,
+    ).run(id, data.name, data.url, data.fetchMode, data.parser, data.recipe, data.aiHint);
     changed(c, "source", `Added the source ${data.name} (${data.url})`);
     return c.json(toSource(findSource(id)!), 201);
   });
@@ -643,13 +653,12 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const newKeys =
       data.parser !== before.parser || keyRule(data.recipe) !== keyRule(before.recipe);
     db.prepare(
-      `UPDATE sources SET name = ?, url = ?, enabled = ?, fetch_mode = ?, parser = ?, recipe = ?, ai_hint = ?,
+      `UPDATE sources SET name = ?, url = ?, fetch_mode = ?, parser = ?, recipe = ?, ai_hint = ?,
          baselined = CASE WHEN ? THEN 0 ELSE baselined END
        WHERE id = ?`,
     ).run(
       data.name,
       data.url,
-      data.enabled ? 1 : 0,
       data.fetchMode,
       data.parser,
       data.recipe,
@@ -660,6 +669,18 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const edits = describeEdits(before, data);
     if (edits) changed(c, "source", edits);
     return c.json(toSource(findSource(id)!));
+  });
+  // Apart from the rest, so that neither can undo the other with what a page still remembers.
+  admin.put("/sources/:id/enabled", async (c) => {
+    const source = findSource(c.req.param("id"));
+    if (!source) return c.json({ error: "No such source" }, 404);
+    const { data, error } = await body(c, z.object({ enabled: z.boolean() }));
+    if (!data) return c.json({ error }, 400);
+    const { changes } = db
+      .prepare("UPDATE sources SET enabled = ?1 WHERE id = ?2 AND enabled <> ?1")
+      .run(data.enabled ? 1 : 0, source.id);
+    if (changes) changed(c, "source", `Turned ${data.enabled ? "on" : "off"} ${source.name}`);
+    return c.json({ ok: true });
   });
   admin.delete("/sources/:id", (c) => {
     if (isRunning()) return c.json({ error: "Wait for the current reading to finish" }, 409);

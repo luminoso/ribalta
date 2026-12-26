@@ -163,6 +163,8 @@ test("provider: everyone else is refused", async () => {
     { preferred_username: "rui", groups: ["family"] },
     { preferred_username: "rui", email: "ana@ex.pt" },
     { preferred_username: "rui", email: "ana@ex.pt", email_verified: false },
+    // A username that looks like a listed address proves nothing.
+    { preferred_username: "ana@ex.pt", email: "rui@ex.pt", email_verified: true },
   ]) {
     user = who;
     assert.deepEqual(await signInWithProvider(), {

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupFile } from "../shared/types.ts";
 import { openDb, SCHEMA_VERSION } from "./db.ts";
-import { config, ENV_NAMES, SERVER_TZ } from "./env.ts";
+import { config, CONTAINER_NAMES, ENV_NAMES, SERVER_TZ } from "./env.ts";
 import { pack, unpack } from "./tar.ts";
 
 /** Only files with exactly this name are ever read by name or deleted. The others are our old names. */
@@ -87,7 +87,11 @@ function envDifferences(file: string): string[] {
       .filter((m) => m !== null)
       .map((m) => [m[1]!, m[2]!.replaceAll("'\\''", "'")]),
   );
-  return ENV_NAMES.filter((n) => (theirs.get(n) ?? "") !== (process.env[n] ?? ""));
+  return ENV_NAMES.filter(
+    (n) =>
+      (theirs.has(n) || !CONTAINER_NAMES.includes(n)) &&
+      (theirs.get(n) ?? "") !== (process.env[n] ?? ""),
+  );
 }
 
 /**

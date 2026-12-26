@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { EventItem, SourceEvent } from "../shared/types.ts";
+import { nextSession, type EventItem, type SourceEvent } from "../shared/types.ts";
 import { briefOf } from "./brief.ts";
 import type { About } from "./describe.ts";
 import { lisbonNow } from "./env.ts";
@@ -41,6 +41,12 @@ export function toEvent(row: Record<string, unknown>): EventItem {
   };
 }
 
+const byNext = (today: string) => {
+  const at = (e: Pick<EventItem, "sessions">) => nextSession(e.sessions, today)?.start ?? "";
+  return (a: Pick<EventItem, "sessions">, b: Pick<EventItem, "sessions">) =>
+    at(a).localeCompare(at(b));
+};
+
 /** Everything still to come that at least one source still lists. */
 export const upcomingEvents = (db: DatabaseSync): EventItem[] => joinedEvents(db).shown;
 
@@ -61,7 +67,7 @@ function joinedEvents(db: DatabaseSync): { shown: EventItem[]; copies: Map<numbe
       .all(MAX_MISSES, today) as Record<string, unknown>[]
   ).map(toEvent);
   const { kept, copies } = withoutCopies(events);
-  kept.sort((a, b) => a.sessions[0]!.start.localeCompare(b.sessions[0]!.start));
+  kept.sort(byNext(today));
   return { shown: kept, copies };
 }
 
@@ -71,13 +77,15 @@ export function sourceEvents(
   source: { id: string; name: string },
 ): SourceEvent[] {
   const { shown, copies } = joinedEvents(db);
+  const today = lisbonNow().slice(0, 10);
+  const soonest = byNext(today);
   const visible = new Map(shown.map((e) => [e.id, e]));
   const rows = db
     .prepare(
       `SELECT e.*, es.misses FROM events e JOIN event_sources es ON es.event_id = e.id
        WHERE es.source_id = ? AND e.last_date >= ?`,
     )
-    .all(source.id, lisbonNow().slice(0, 10)) as Record<string, unknown>[];
+    .all(source.id, today) as Record<string, unknown>[];
   return rows
     .map((row) => {
       const e = toEvent(row);
@@ -103,10 +111,7 @@ export function sourceEvents(
         alsoFrom: (visible.get(e.id)?.sources ?? []).filter((name) => name !== source.name),
       };
     })
-    .sort(
-      (a, b) =>
-        Number(a.gone) - Number(b.gone) || a.sessions[0]!.start.localeCompare(b.sessions[0]!.start),
-    );
+    .sort((a, b) => Number(a.gone) - Number(b.gone) || soonest(a, b));
 }
 
 const FILLER = new Set(

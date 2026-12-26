@@ -22,6 +22,10 @@ export interface Session {
   room?: string;
 }
 
+/** The first one that is not over. A run that has begun counts until its last day. */
+export const nextSession = (sessions: Session[], today: string): Session | undefined =>
+  sessions.find((s) => (s.end ?? s.start).slice(0, 10) >= today);
+
 /** 1: has a Wikipedia page. One more for many languages, and one more for many readers. */
 export interface Fame {
   level: 1 | 2 | 3;

@@ -231,3 +231,25 @@ test("Ticketline tour: only this venue's date, and the link to its page here", (
     { start: "2027-05-22T15:30" },
   ]);
 });
+
+test("schema.org's endDate is when a show ends, unless the rules say it is the last one", () => {
+  const sessions = (startDate: string, endDate: string, endDateIsShow?: boolean) =>
+    parseListing(
+      `<script type="application/ld+json">${JSON.stringify({ "@type": "Event", name: "X", url: "/x", startDate, endDate })}</script>`,
+      Recipe.parse({ jsonld: true, endDateIsShow }),
+      "https://venue.test",
+      "2026-12-26",
+    )[0]!.sessions;
+  const start = "2027-01-15T21:30";
+  assert.deepEqual(sessions(start, "2027-01-15T23:30"), [{ start }]);
+  assert.deepEqual(sessions(start, "2027-01-16T00:45"), [{ start }], "after midnight");
+  assert.deepEqual(sessions(start, "2027-01-15"), [{ start }]);
+  assert.deepEqual(sessions("2027-01-15", "2027-01-16"), [
+    { start: "2027-01-15", end: "2027-01-16" },
+  ]);
+  assert.deepEqual(sessions(start, "2027-01-20T21:30"), [{ start, end: "2027-01-20" }]);
+  assert.deepEqual(sessions("2027-01-15T16:00", start, true), [
+    { start: "2027-01-15T16:00" },
+    { start },
+  ]);
+});

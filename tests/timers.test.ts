@@ -166,8 +166,8 @@ test("a backup from an older version is brought up to date, a newer one is refus
   old.exec(
     "ALTER TABLE runs DROP COLUMN started_by; CREATE TABLE admin_log (id INTEGER PRIMARY KEY, at TEXT, who TEXT, ip TEXT, kind TEXT NOT NULL, what TEXT)",
   );
-  // The two latest changes run again.
-  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 2}`);
+  // The three latest changes run again.
+  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 3}`);
   old.close();
   const db = openDb(":memory:");
   importBackup(db, pack({ "events.db": readFileSync(path) }), () => {});
@@ -223,12 +223,17 @@ test("an existing installation gets the new built-in sources, switched off, and 
   const venues = "url LIKE 'https://www.ticketline.pt/salas/%'";
   assert.equal(count(db, venues), 5);
   db.exec(`UPDATE sources SET enabled = 1; DELETE FROM sources WHERE ${venues}`);
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
+  // Rules saved before endDate meant the end of a show.
+  db.exec("UPDATE sources SET recipe = json_remove(recipe, '$.endDateIsShow')");
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 2}`);
   db.close();
   const upgraded = openDb(join(dir, "events.db"));
   assert.deepEqual(
     [count(upgraded, "true"), count(upgraded, `${venues} AND NOT enabled`)],
     [all, 5],
   );
+  const lastShow = "json_extract(recipe, '$.endDateIsShow')";
+  assert.equal(count(upgraded, lastShow), count(upgraded, "url LIKE '%bol.pt/%'"));
+  assert.ok(count(upgraded, lastShow) > 0);
   upgraded.close();
 });

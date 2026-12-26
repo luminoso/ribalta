@@ -55,6 +55,8 @@ export const Recipe = z.strictObject({
   item: z.string().min(1).optional(),
   /** Read schema.org Event JSON-LD inside each card for anything `fields` does not set. */
   jsonld: z.boolean().optional(),
+  /** The site puts the last performance in schema.org's endDate, not the time the show ends. */
+  endDateIsShow: z.boolean().optional(),
   /**
    * For a page with one card per performance: cards with the same title are one event with several
    * dates, and the title becomes its permanent key.
@@ -259,6 +261,8 @@ interface JsonLdEvent {
   offers?: unknown;
 }
 
+const DAY_MS = 86_400_000;
+
 function jsonLdEvents($: Doc, root: Node): JsonLdEvent[] {
   const found: JsonLdEvent[] = [];
   const visit = (node: unknown): void => {
@@ -287,16 +291,23 @@ function jsonLdEvents($: Doc, root: Node): JsonLdEvent[] {
   return found;
 }
 
-function jsonLdSessions(ev: JsonLdEvent, today: string): Session[] {
+function jsonLdSessions(ev: JsonLdEvent, today: string, endDateIsShow = false): Session[] {
   const first = parseDates(ev.startDate ?? "", today)[0];
   const last = parseDates(ev.endDate ?? "", today)[0];
   if (!first) return [];
   if (!last || last.start <= first.start) return [first];
   const [a, b] = [first.start.slice(0, 10), last.start.slice(0, 10)];
-  const nights = (Date.parse(b) - Date.parse(a)) / 86_400_000;
-  // Ticket sites put the last performance in endDate, so two close dates are two sessions. Over a
-  // longer span there may be more in between, which only a range can say honestly.
-  if (nights <= 1) return [first, last];
+  if (endDateIsShow) {
+    // Two close dates are two sessions. Over a longer span there may be more in between, which only
+    // a range can say honestly.
+    if (Date.parse(b) - Date.parse(a) <= DAY_MS) return [first, last];
+  } else {
+    const timed = first.start.length > 10 && last.start.length > 10;
+    // The time it ends, that evening or after midnight.
+    if (a === b || (timed && Date.parse(last.start) - Date.parse(first.start) < DAY_MS)) {
+      return [first];
+    }
+  }
   return [{ start: first.start, end: b }];
 }
 
@@ -365,7 +376,9 @@ export function parseListing(html: string, recipe: Recipe, base: string, today: 
     const category = get(f.category);
     const venue = get(f.venue) ?? text(ld?.location?.name);
     const dated = readAll($, node, f.date).flatMap((d) => parseDates(d, today));
-    const sessions = mergeSessions(dated.length ? dated : ld ? jsonLdSessions(ld, today) : []);
+    const sessions = mergeSessions(
+      dated.length ? dated : ld ? jsonLdSessions(ld, today, recipe.endDateIsShow) : [],
+    );
     const key = keyOf(recipe, url);
     if (key && seen.has(key)) return [];
     if (key) seen.add(key);

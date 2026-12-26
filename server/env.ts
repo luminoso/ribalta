@@ -14,7 +14,7 @@ export interface Oidc {
   issuer: string;
   clientId: string;
   clientSecret: string;
-  /** Usernames or verified email addresses. */
+  /** Usernames, or email addresses the provider has verified. */
   users: string[];
   groups: string[];
   /** Shown on the button. */
@@ -77,6 +77,9 @@ export const config = {
   vapidSubject: env.VAPID_SUBJECT ?? "https://github.com",
 };
 
+/** What the image reads by itself. Backups have these since 0.10.1. */
+export const CONTAINER_NAMES = ["TZ", "PUID", "PGID", "UMASK"];
+
 /** Everything an admin sets in .env, for the copy that goes with each backup. */
 export const ENV_NAMES = [
   "ADMIN_PASSWORD",
@@ -94,6 +97,7 @@ export const ENV_NAMES = [
   "TRUST_PROXY",
   "VAPID_SUBJECT",
   "OPENROUTER_API_KEY",
+  ...CONTAINER_NAMES,
 ];
 
 /** Where the venues are. Event times and "today" are always in this zone. */

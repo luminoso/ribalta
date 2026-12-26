@@ -66,14 +66,13 @@ export async function finishSignIn(query: string, flow: Flow): Promise<string> {
   // Authelia gives names and groups here, not in the ID token.
   const user = await client.fetchUserInfo(settings, tokens.access_token, subject);
   const name = user.preferred_username ?? user.email ?? subject;
-  const known = [
-    user.preferred_username,
-    // An address its owner has not proved could belong to anyone.
-    user.email_verified === true ? user.email : undefined,
-  ].map((v) => v?.toLowerCase());
+  const username = user.preferred_username?.toLowerCase();
+  // An address its owner has not proved could belong to anyone.
+  const email = user.email_verified === true ? user.email?.toLowerCase() : undefined;
   const groups = Array.isArray(user.groups) ? user.groups : [];
   const allowed =
-    oidc.users.some((u) => known.includes(u.toLowerCase())) ||
+    // Some providers let people choose a username that looks like someone else's address.
+    oidc.users.some((u) => u.toLowerCase() === (u.includes("@") ? email : username)) ||
     oidc.groups.some((g) => groups.includes(g));
   if (!allowed) throw new NotAllowed(name);
   return name;

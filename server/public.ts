@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { siteInfo } from "./site.ts";
 import { CATEGORY_LABELS, createFormat, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
-import { CHANGE_KINDS } from "../shared/types.ts";
+import { CHANGE_KINDS, nextSession } from "../shared/types.ts";
 import type { ChangeLog, EventItem, PublicStatus } from "../shared/types.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
@@ -93,6 +93,11 @@ export function publicStatus(
   running: boolean,
 ): PublicStatus {
   const today = lisbonNow().slice(0, 10);
+  // A run that began in an earlier month is on now.
+  const monthOf = ({ sessions }: EventItem) => {
+    const { start } = nextSession(sessions, today) ?? sessions[0]!;
+    return (start < today ? today : start).slice(0, 7);
+  };
   const events = upcomingEvents(db);
   const sources = db
     .prepare("SELECT id, name, url, enabled FROM sources ORDER BY position, id")
@@ -149,12 +154,10 @@ export function publicStatus(
           .reverse(),
       };
     }),
-    byMonth: [...tally(events.map((e) => e.sessions[0]!.start.slice(0, 7)))].map(
-      ([month, count]) => ({
-        month,
-        count,
-      }),
-    ),
+    byMonth: [...tally(events.map(monthOf))].map(([month, count]) => ({
+      month,
+      count,
+    })),
     byCategory: [...tally(events.map((e) => e.category))]
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count),

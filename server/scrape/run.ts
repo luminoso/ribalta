@@ -14,7 +14,7 @@ import { MAX_MISSES, toEvent, upcomingEvents } from "../events.ts";
 import { notifyNew } from "../push.ts";
 import { parseWithAi } from "./ai.ts";
 import { addDays, lastDate, mergeSessions } from "./dates.ts";
-import { fetchPage } from "./fetch.ts";
+import { fetchPage, visit, type Visit } from "./fetch.ts";
 import { fetchPosters } from "./posters.ts";
 import {
   categorize,
@@ -94,9 +94,10 @@ async function readDetail(
   mode: SourceRecord["fetch_mode"],
   recipe: Recipe,
   today: string,
+  site: Visit,
 ): Promise<Detail & { url: string }> {
   const page = async (at: string) =>
-    parseDetail((await fetchPage(at, mode)).html, recipe, today, at);
+    parseDetail((await fetchPage(at, mode, site.links)).html, recipe, today, at);
   const first = await page(url);
   if (first.follow.length > MAX_FOLLOWED) throw new Error("its rules follow too many links");
   const more: Detail[] = [];
@@ -120,7 +121,7 @@ async function readDetail(
   };
 }
 
-async function readListing(db: DatabaseSync, source: SourceRecord, today: string) {
+async function readListing(db: DatabaseSync, source: SourceRecord, today: string, site: Visit) {
   const recipe = Recipe.parse(JSON.parse(source.recipe));
   const parse = async (html: string) => {
     if (source.parser === "ai") {
@@ -142,7 +143,7 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
     };
   };
 
-  let page = await fetchPage(source.url, source.fetch_mode);
+  let page = await fetchPage(source.url, source.fetch_mode, site.listing);
   let parsed = await parse(page.html);
   let empty = source.parser === "rules" && !parsed.items.length && saysEmpty(page.html, recipe);
   // Some sites answer 200 with an empty shell, which only a real browser fills in.
@@ -154,7 +155,7 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
     config.byparrUrl
   ) {
     try {
-      const rendered = await fetchPage(source.url, "byparr");
+      const rendered = await fetchPage(source.url, "byparr", site.listing);
       const again = await parse(rendered.html);
       parsed = { ...again, cost: again.cost + parsed.cost };
       page = rendered;
@@ -189,6 +190,7 @@ async function runSource(
     gone: [],
   };
   const fresh: EventItem[] = [];
+  const site = visit();
   const result: RunSource = {
     runId,
     sourceId: source.id,
@@ -206,7 +208,12 @@ async function runSource(
   };
 
   try {
-    const { items, via, cost, warnings, recipe, empty } = await readListing(db, source, today);
+    const { items, via, cost, warnings, recipe, empty } = await readListing(
+      db,
+      source,
+      today,
+      site,
+    );
     result.via = via;
     result.cost = cost;
     result.warnings.push(...warnings);
@@ -242,7 +249,7 @@ async function runSource(
       if (recipe.detail && source.parser === "rules" && !over && (stale || relisted)) {
         await pause(roughly(PAUSE_MS));
         try {
-          detail = await readDetail(item.url!, source.fetch_mode, recipe, today);
+          detail = await readDetail(item.url!, source.fetch_mode, recipe, today, site);
         } catch (e) {
           result.warnings.push(`No details for "${item.title}": ${(e as Error).message}`);
         }
@@ -312,7 +319,7 @@ async function runSource(
             `UPDATE events SET title = ?, subtitle = ?, venue = ?, city = ?, category = ?,
                description = coalesce(?, description), image = ?, url = ?,
                price = coalesce(?, price), status = ?, listed_dates = ?,
-               detail_at = coalesce(?, detail_at), announced_at = ?, summary = ? WHERE id = ?`,
+               detail_at = ?, announced_at = ?, summary = ? WHERE id = ?`,
           ).run(
             item.title,
             item.subtitle,
@@ -325,7 +332,8 @@ async function runSource(
             detail?.price ?? item.price,
             item.status,
             listedDates,
-            detail ? today : null,
+            // Dates that changed without their times are asked for again next time.
+            detail ? today : relisted ? null : known.detail_at,
             returned && source.baselined ? today : known.announced_at,
             item.summary,
             id,
@@ -395,7 +403,7 @@ async function runSource(
       source.recipe,
     );
     result.ok = true;
-    result.warnings.push(...(await fetchPosters(db, source.id, today, PAUSE_MS * 2)));
+    result.warnings.push(...(await fetchPosters(db, source.id, today, PAUSE_MS * 2, site)));
   } catch (e) {
     result.error = (e as Error).message;
   }
@@ -415,7 +423,7 @@ export function startRun(
   trigger: Run["trigger"],
   sourceId?: string,
   startedBy: string | null = null,
-): { runId: number; done: Promise<void> } | null {
+): { runId: number; done: Promise<void>; described: Promise<void> } | null {
   if (running) return null;
   const sources = db
     .prepare(
@@ -433,6 +441,7 @@ export function startRun(
       .run(trigger, new Date().toISOString(), sourceId ?? null, startedBy).lastInsertRowid,
   );
 
+  let background: Promise<unknown> = Promise.resolve();
   const work = async () => {
     const fresh = new Map<number, EventItem>();
     let failed = 0;
@@ -483,7 +492,7 @@ export function startRun(
       runId,
     );
     // The others follow in the background: Wikipedia sets the pace, and the site can wait for it.
-    void describeEvents(db).then((cost) =>
+    background = describeEvents(db).then((cost) =>
       db.prepare("UPDATE runs SET about_cost = ? WHERE id = ?").run(aboutCost + cost, runId),
     );
   };
@@ -498,7 +507,7 @@ export function startRun(
     .finally(() => {
       running = false;
     });
-  return { runId, done };
+  return { runId, done, described: done.then(() => background).then(() => {}) };
 }
 
 /** A run that a restart cut short would otherwise look like it never ends. */

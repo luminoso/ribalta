@@ -46,16 +46,8 @@ function Sources() {
   const aiReady = ai.data?.ready ?? true;
   const running = useQuery(runsQuery()).data?.[0]?.status === "running";
   const toggle = useMutation({
-    mutationFn: ({ source: s, enabled }: { source: SourceRow; enabled: boolean }) =>
-      api(`/admin/sources/${s.id}`, "PUT", {
-        name: s.name,
-        url: s.url,
-        enabled,
-        fetchMode: s.fetchMode,
-        parser: s.parser,
-        recipe: s.recipe,
-        aiHint: s.aiHint,
-      }),
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      api(`/admin/sources/${id}/enabled`, "PUT", { enabled }),
     onSettled: () => client.invalidateQueries({ queryKey: ["admin", "sources"] }),
     onError: (e) => toast.error(e.message),
   });
@@ -123,7 +115,7 @@ function Sources() {
                   <Switch
                     checked={s.enabled}
                     aria-label={`Read ${s.name} every day`}
-                    onCheckedChange={(enabled) => toggle.mutate({ source: s, enabled })}
+                    onCheckedChange={(enabled) => toggle.mutate({ id: s.id, enabled })}
                   />
                 </td>
                 <td>

@@ -10,6 +10,7 @@ const NOT_EVENTS =
 const bol = (city: string): RecipeInput => ({
   item: ".montra-itens.eventos .item-montra.evento",
   jsonld: true,
+  endDateIsShow: true,
   key: { prefix: "bol", regex: "/Bilhetes/(\\d+)" },
   fields: {
     title: ".overlay a.nome",

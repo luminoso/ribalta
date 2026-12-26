@@ -1,4 +1,4 @@
-import type { EventsResponse } from "@shared/types";
+import { nextSession, type EventsResponse } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -45,7 +45,7 @@ function AddedPage() {
             </h2>
             <ul>
               {events.map((e) => {
-                const next = e.sessions.find((s) => (s.end ?? s.start).slice(0, 10) >= now);
+                const next = nextSession(e.sessions, now);
                 return (
                   <li
                     key={e.id}

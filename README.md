@@ -167,7 +167,7 @@ Keep one replica: SQLite allows a single writer, and the volume is local to one 
 
 Browsers allow push notifications only on `https://` addresses and `localhost`. Put the app behind your reverse proxy with a certificate, and pass the original `Host` header.
 
-Then set `TRUST_PROXY=true`. Without it every visitor looks like the same one, and five wrong passwords from anybody lock everyone out of the password sign-in for 15 minutes.
+Then set `TRUST_PROXY=true`. Without it every visitor looks like the same one, and five wrong passwords from anybody lock everyone out of the password sign-in for 15 minutes. New notification subscriptions are then limited to 30 an hour for everyone together.
 
 On iPhone and iPad, notifications work only after the reader adds the page to the home screen.
 
@@ -216,6 +216,8 @@ OIDC_CLIENT_ID=ribalta
 OIDC_CLIENT_SECRET='the password from the first step'
 OIDC_ADMIN_USERS=your-username    # or OIDC_ADMIN_GROUPS=admins
 ```
+
+An email address works in `OIDC_ADMIN_USERS` too, if the provider says it is verified.
 
 An account that is not listed is refused, even after Authelia lets it in. Once the button works for you, set `PASSWORD_LOGIN=false`. That also ends every session opened with the password. If you are ever locked out, set it back to `true` and recreate the container.
 
@@ -268,17 +270,18 @@ Rules are JSON:
 }
 ```
 
-| Setting   | Meaning                                                                                                                                                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `item`    | CSS selector for one event card. Leave it out to read schema.org event data from the whole page.                                                                                                                               |
-| `jsonld`  | `true` reads schema.org data inside each card for anything `fields` does not set.                                                                                                                                              |
-| `merge`   | `true` for pages with one card per performance. Cards with the same title become one event with several dates.                                                                                                                 |
-| `key`     | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key.                                                                   |
-| `fields`  | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                                                                                       |
-| `exclude` | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                                                                                           |
-| `detail`  | `date`, `description`, `price`, `image` and `category` from the event's own page. `date` can be a list of fields. `follow` finds links on that page to up to five more pages, which are read the same way. What they say wins. |
-| `single`  | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                                                                                      |
-| `empty`   | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                                                                                  |
+| Setting         | Meaning                                                                                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `item`          | CSS selector for one event card. Leave it out to read schema.org event data from the whole page.                                                                                                                               |
+| `jsonld`        | `true` reads schema.org data inside each card for anything `fields` does not set.                                                                                                                                              |
+| `endDateIsShow` | `true` for sites that put the last performance in schema.org's `endDate`, as bol.pt does. Otherwise it is the time the show ends.                                                                                              |
+| `merge`         | `true` for pages with one card per performance. Cards with the same title become one event with several dates.                                                                                                                 |
+| `key`           | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key.                                                                   |
+| `fields`        | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                                                                                       |
+| `exclude`       | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                                                                                           |
+| `detail`        | `date`, `description`, `price`, `image` and `category` from the event's own page. `date` can be a list of fields. `follow` finds links on that page to up to five more pages, which are read the same way. What they say wins. |
+| `single`        | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                                                                                      |
+| `empty`         | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                                                                                  |
 
 A field is a CSS selector, or an object with `sel` and any of: `attr` (read an attribute), `regex` (keep the first group), `all` (keep every match of `regex`), `const` (a fixed value), `own` (ignore child elements), `until` (read what follows, up to the next match).
 

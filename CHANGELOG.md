@@ -2,6 +2,27 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] - 2026-12-26
+
+### Security
+
+- Links and redirects on a venue's page can no longer make the server open private addresses, such as a camera or router on the same network. A source you add at a private address still works if its events and posters are at that same address, and it is not set to Byparr.
+- `OIDC_ADMIN_USERS`: an entry with `@` is compared only with the email address the provider has verified. A username that looked like the address was accepted before. If your provider uses addresses as usernames and does not send `email_verified`, list the people in a group and use `OIDC_ADMIN_GROUPS`.
+- One network can add 30 subscriptions to notifications in an hour, and the site holds 2,000. There was no limit.
+- `parse5` and `css-what`, which read the pages, are newer than `cheerio` asks for. This closes four known problems. Six in `domutils` stay open until `cheerio` has a new release.
+
+### Fixed
+
+- Saving a source could switch it off again, if its page had been opened just before it was switched on.
+- When an event moved to another day and its page could not be read, its time was missing for a week. The page is now read again the next day.
+- The daily reading was skipped when another one was in progress at that moment. It now starts five minutes later.
+- An event with past dates was placed and announced by its first date. The next one is used.
+- A schema.org `endDate` was shown as a second performance. It is now the time the show ends. Rules for sites that put the last performance there need `"endDateIsShow": true`, which rules for bol.pt get by themselves.
+- Pages that are not in UTF-8 lost their accents.
+- `npm run scrape` stopped with an error while it was looking up what the events are about. It now finishes that first.
+- Requests that are refused for their size or origin get 413 or 403. They got 500, and filled the log.
+- Backups include `TZ`, `PUID`, `PGID` and `UMASK`.
+
 ## [0.10.0] - 2026-12-26
 
 ### Changed

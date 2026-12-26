@@ -189,15 +189,10 @@ test("sign-ins, wrong passwords and changes are logged with who and what", async
   await call("/login", "POST", { password: "correct horse" }, false);
   db.exec("UPDATE sources SET enabled = 1 WHERE id = 'teatroaveirense'");
   const source = (await call<SourceRow[]>("/sources")).data[0]!;
-  const edit = { ...source, enabled: false };
-  await call(`/sources/${source.id}`, "PUT", edit);
-  await call(`/sources/${source.id}`, "PUT", edit);
-  await call(`/sources/${source.id}`, "PUT", {
-    ...edit,
-    enabled: true,
-    name: "Outro",
-    recipe: "{}",
-  });
+  await call(`/sources/${source.id}/enabled`, "PUT", { enabled: false });
+  await call(`/sources/${source.id}/enabled`, "PUT", { enabled: false });
+  await call(`/sources/${source.id}`, "PUT", source);
+  await call(`/sources/${source.id}`, "PUT", { ...source, name: "Outro", recipe: "{}" });
   await call(`/sources/${source.id}`, "DELETE");
   assert.deepEqual(
     (await log())
@@ -207,12 +202,7 @@ test("sign-ins, wrong passwords and changes are logged with who and what", async
       [null, "10.0.0.9", "sign-in failed", "Wrong password"],
       ["admin", "10.0.0.9", "sign-in", "Signed in with the password"],
       ["admin", "10.0.0.9", "source", `Turned off ${source.name}`],
-      [
-        "admin",
-        "10.0.0.9",
-        "source",
-        `Turned on ${source.name}. Edited ${source.name}: name to Outro, rules`,
-      ],
+      ["admin", "10.0.0.9", "source", `Edited ${source.name}: name to Outro, rules`],
       ["admin", "10.0.0.9", "source", `Deleted the source Outro (${source.url})`],
     ],
   );
@@ -257,6 +247,7 @@ const none = {
 const rules = (item: string) => ({
   item,
   jsonld: null,
+  endDateIsShow: null,
   key: null,
   fields: {
     ...none,
@@ -448,4 +439,57 @@ test("a new installation reads nothing until a venue is picked", async () => {
   assert.ok(data.length > 0 && data.every((s) => !s.enabled));
   const res = await call<{ error: string }>("/runs", "POST", {});
   assert.deepEqual([res.status, res.data.error], [409, "No source is switched on"]);
+});
+
+test("the switch and the editor do not undo each other", async () => {
+  const id = DEFAULT_SOURCES[0]!.id;
+  const { data: old } = await call<SourceRow>(`/sources/${id}`);
+  assert.equal((await call(`/sources/${id}/enabled`, "PUT", { enabled: true })).status, 200);
+  // The editor was opened before the switch was used, and still says it is off.
+  await call(`/sources/${id}`, "PUT", { ...old, name: "Renamed" });
+  await call(`/sources/${id}/enabled`, "PUT", { enabled: true });
+  const { data } = await call<SourceRow>(`/sources/${id}`);
+  assert.deepEqual([data.enabled, data.name], [true, "Renamed"]);
+  assert.deepEqual(
+    (await log()).map((l) => l.what),
+    [`Edited ${old.name}: name to Renamed`, `Turned on ${old.name}`],
+  );
+});
+
+const subscribe = (n: number, from: string, categories: string[] = []) =>
+  app.request("/api/push/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": from },
+    body: JSON.stringify({
+      subscription: {
+        endpoint: `https://fcm.googleapis.com/fcm/send/${n}`,
+        keys: { p256dh: "x", auth: "y" },
+      },
+      filters: { categories, cities: [], venues: [], lang: "en" },
+    }),
+  });
+
+test("subscribing cannot fill the disk", async () => {
+  for (let n = 0; n < 30; n++) assert.equal((await subscribe(n, "10.0.0.1")).status, 200);
+  assert.equal((await subscribe(30, "10.0.0.1")).status, 429);
+  assert.equal((await subscribe(29, "10.0.0.1", ["music"])).status, 200, "filters can change");
+  assert.equal((await subscribe(30, "10.0.0.2")).status, 200, "others still can");
+  const long = Array.from({ length: 50 }, () => "x".repeat(120));
+  assert.equal((await subscribe(31, "10.0.0.3", long)).status, 400);
+  db.exec(`WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 2100)
+    INSERT INTO push_subscriptions SELECT 'https://x.test/' || i, '', '', '{}', '' FROM n`);
+  assert.equal((await subscribe(32, "10.0.0.4")).status, 429);
+});
+
+test("a refused request says so, and is not a failure of the server", async () => {
+  const post = (headers: Record<string, string>, body = "") =>
+    app.request("/api/visit", { method: "POST", headers, body });
+  assert.equal(
+    (await post({ Origin: "https://evil.test", "Content-Type": "text/plain" })).status,
+    403,
+  );
+  assert.equal(
+    (await post({ "Content-Type": "application/json", "Content-Length": "200000" }, "x")).status,
+    413,
+  );
 });
