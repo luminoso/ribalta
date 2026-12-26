@@ -175,7 +175,7 @@ If the site is open to the internet, limit `/admin` and `/api/admin` to your own
 
 ### Link previews
 
-A link to an event, such as `https://events.example.com/?event=123`, shows its title, next date, venue and poster when somebody shares it in a chat app. Other links show the name of the site and its icon.
+A link to an event, such as `https://events.example.com/?event=123`, shows its title, next date, venue and poster when somebody shares it in a chat app. Other links show the name of the site and a picture of footlights, which is what "ribalta" means.
 
 Set `PUBLIC_URL` to the address readers use, because the picture needs a full address. The app that makes the preview must be able to open the site, so there is none when the site is only on your home network or behind a login.
 

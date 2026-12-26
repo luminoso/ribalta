@@ -154,6 +154,6 @@ test("a link to an event previews that event, any other link the site", () => {
     const site = renderPage(page, db, "en", "https://x.pt", id);
     assert.equal(tag(site, "title"), "Lumi");
     assert.match(tag(site, "description")!, /in and around Aveiro, on one page/);
-    assert.equal(tag(site, "image"), "https://x.pt/icon-512.png");
+    assert.equal(tag(site, "image"), "https://x.pt/share.jpg");
   }
 });

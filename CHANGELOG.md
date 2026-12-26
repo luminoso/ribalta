@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - A shared link has a preview (Open Graph). A link to an event shows its title, next date, venue and poster, and other links show the site. Set `PUBLIC_URL` for the picture to work.
 
+### Changed
+
+- A new icon: five footlights.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

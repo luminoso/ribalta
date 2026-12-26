@@ -40,12 +40,17 @@ function linkPreview(db: DatabaseSync, event: EventItem | undefined, lang: Lang,
           .join(" · ")
       : SERVER_TEXT[lang].description(site.area),
     // Previews need the whole address.
-    "og:image": `${origin}${event?.image ?? "/icon-512.png"}`,
+    "og:image": `${origin}${event?.image ?? "/share.jpg"}`,
   };
-  return Object.entries(tags)
-    .map(([name, value]) => `<meta property="${name}" content="${escape(value)}" />`)
-    .concat('<meta name="twitter:card" content="summary" />')
-    .join("\n    ");
+  return (
+    Object.entries(tags)
+      .map(([name, value]) => `<meta property="${name}" content="${escape(value)}" />`)
+      // Posters are tall, and the large kind would cut them.
+      .concat(
+        `<meta name="twitter:card" content="${event?.image ? "summary" : "summary_large_image"}" />`,
+      )
+      .join("\n    ")
+  );
 }
 
 /**
