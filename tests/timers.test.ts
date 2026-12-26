@@ -166,8 +166,8 @@ test("a backup from an older version is brought up to date, a newer one is refus
   old.exec(
     "ALTER TABLE runs DROP COLUMN started_by; CREATE TABLE admin_log (id INTEGER PRIMARY KEY, at TEXT, who TEXT, ip TEXT, kind TEXT NOT NULL, what TEXT)",
   );
-  // The three latest changes run again.
-  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 3}`);
+  // The four latest changes run again.
+  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 4}`);
   old.close();
   const db = openDb(":memory:");
   importBackup(db, pack({ "events.db": readFileSync(path) }), () => {});
@@ -225,7 +225,7 @@ test("an existing installation gets the new built-in sources, switched off, and 
   db.exec(`UPDATE sources SET enabled = 1; DELETE FROM sources WHERE ${venues}`);
   // Rules saved before endDate meant the end of a show.
   db.exec("UPDATE sources SET recipe = json_remove(recipe, '$.endDateIsShow')");
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 2}`);
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 3}`);
   db.close();
   const upgraded = openDb(join(dir, "events.db"));
   assert.deepEqual(

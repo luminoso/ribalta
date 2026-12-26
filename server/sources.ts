@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { Parser } from "../shared/types.ts";
 import type { Recipe } from "./scrape/recipe.ts";
 
 type RecipeInput = z.input<typeof Recipe>;
@@ -116,6 +117,7 @@ export const DEFAULT_SOURCES: {
   name: string;
   url: string;
   recipe: RecipeInput;
+  parser?: Parser;
 }[] = [
   {
     id: "teatroaveirense",
@@ -279,5 +281,42 @@ export const DEFAULT_SOURCES: {
     name: "CAE Figueira da Foz: Outros Eventos",
     url: "https://www.cae.pt/programacao/outros-eventos",
     recipe: cae(),
+  },
+  {
+    id: "cm-ilhavo",
+    name: "Município de Ílhavo: Agenda",
+    url: "https://www.cm-ilhavo.pt/municipio/comunicacao/eventos",
+    recipe: {
+      item: 'li:has(> .linl_block a[href*="/eventos/evento/"])',
+      key: { prefix: "cm-ilhavo", regex: "/evento/([^/?]+)" },
+      next: { sel: ".pagination .next_page a", attr: "href" },
+      fields: {
+        title: ".linl_hidden",
+        url: { sel: "a.linl_overlay", attr: "href" },
+        city: { const: "Ílhavo" },
+        date: ".dates",
+        summary: ".summary",
+        image: { sel: ".thumbnail img", attr: "src" },
+      },
+      // Museum and lighthouse visits every week or month of the year, 139 of them.
+      exclude: [
+        { field: "title", regex: "^(visita (à casa gafanhoa|ao farol da barra)|dia aberto no )" },
+      ],
+      detail: {
+        // Midnight stands for no time.
+        date: { sel: "var.atc_date_start", regex: "^(\\S+(?: (?!00:00:00)\\S+)?)" },
+        venue: "var.atc_location",
+        description: ".text.widget_field",
+        // Smaller than the one in og:image, which can be 10 MB.
+        image: { sel: ".image.widget_field img", attr: "src" },
+      },
+    },
+  },
+  {
+    id: "o-ilhavense",
+    name: "O Ilhavense",
+    url: "https://oilhavense.com/feed/",
+    parser: "ai",
+    recipe: {},
   },
 ];

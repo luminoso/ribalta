@@ -173,6 +173,15 @@ const MIGRATIONS = [
   // An endDate is now the time a show ends, except where the rules say otherwise.
   `UPDATE sources SET recipe = json_pretty(json_set(recipe, '$.endDateIsShow', json('true')), '  ')
      WHERE json_valid(recipe) AND (url LIKE '%bol.pt/%' OR json_extract(recipe, '$.key.prefix') = 'bol');`,
+  // Ílhavo's town hall and newspaper, off as well.
+  DEFAULT_SOURCES.filter((s) => ["cm-ilhavo", "o-ilhavense"].includes(s.id))
+    .map(
+      (s) =>
+        `INSERT OR IGNORE INTO sources (id, name, url, recipe, parser, position, enabled)
+           SELECT ${[s.id, s.name, s.url, JSON.stringify(s.recipe, null, 2), s.parser ?? "rules"].map(quote).join(", ")},
+             max(position) + 1, 0 FROM sources HAVING count(*) > 0;`,
+    )
+    .join("\n"),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -187,10 +196,10 @@ export function openDb(path: string): DatabaseSync {
   const count = db.prepare("SELECT count(*) AS n FROM sources").get() as { n: number };
   if (count.n === 0) {
     const insert = db.prepare(
-      "INSERT INTO sources (id, name, url, recipe, position, enabled) VALUES (?, ?, ?, ?, ?, 0)",
+      "INSERT INTO sources (id, name, url, recipe, parser, position, enabled) VALUES (?, ?, ?, ?, ?, ?, 0)",
     );
     DEFAULT_SOURCES.forEach((s, i) =>
-      insert.run(s.id, s.name, s.url, JSON.stringify(s.recipe, null, 2), i),
+      insert.run(s.id, s.name, s.url, JSON.stringify(s.recipe, null, 2), s.parser ?? "rules", i),
     );
   }
   return db;

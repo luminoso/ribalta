@@ -2,6 +2,18 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-26
+
+### Added
+
+- Two sources for Ílhavo: the town hall's agenda and the newspaper O Ilhavense, which needs an AI model. Existing installations get them too, switched off.
+- The AI parser reads RSS and Atom feeds. Each article is read once, and its events stay until they are over.
+- Rules can read a listing with several pages (`next`), and take the venue from the event's page (`detail.venue`).
+
+### Changed
+
+- A show in two sources is recognised when a word in the venue is cut short, or when most of the title and the hour are the same.
+
 ## [0.12.0] - 2026-12-26
 
 ### Added

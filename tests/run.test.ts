@@ -31,6 +31,7 @@ const byparrPage = `<li><a href="/e/9">Router</a><time>${day(3)}</time></li>`;
 let latin: { type: string; head: string } | null = null;
 let aiCalls = 0;
 let aiAnswer: unknown;
+let aiAsked = "";
 /** Reached through another loopback address, it stands for something else in the house. */
 let atHome = "";
 let homeCalls = 0;
@@ -57,6 +58,9 @@ const server = createServer((req, res) => {
   }
   if (req.url === "/ai/chat/completions") {
     aiCalls++;
+    let question = "";
+    req.on("data", (part) => (question += part));
+    req.on("end", () => (aiAsked = question));
     res.setHeader("Content-Type", "application/json");
     res.end(
       JSON.stringify({
@@ -715,4 +719,81 @@ test("dates that only the event's page gives are not added ones when it is first
   details["/e/1"] += `<i>${day(7)}T21:30</i>`;
   await run();
   assert.deepEqual(added(), [`Alfa ${day(7)}T21:30 since ${TODAY}`]);
+});
+
+test("a listing on several pages is read to the end, and a page that fails removes nothing", async () => {
+  db.exec(`UPDATE sources SET url = url || '/list',
+             recipe = json_set(recipe, '$.next', json('{"sel":"a.next","attr":"href"}'))`);
+  const item = (n: number, title: string) =>
+    `<li><a href="/e/${n}">${title}</a><time>${day(n)}</time></li>`;
+  details = {
+    "/list": `${item(1, "Um")}<a class="next" href="/list?p=2">2</a>`,
+    "/list?p=2": `${item(1, "Um")}${item(2, "Dois")}<a class="next" href="/list?p=3">3</a>`,
+    "/list?p=3": `${item(3, "Três")}<a class="next" href="/list?p=2">back</a>`,
+  };
+  assert.equal((await run()).ok, true);
+  assert.deepEqual(titles(), ["Um", "Dois", "Três"]);
+  failing = "/list?p=3";
+  for (let i = 0; i < 5; i++) assert.equal((await run()).ok, false);
+  assert.deepEqual(titles(), ["Um", "Dois", "Três"]);
+});
+
+test("the place comes from the event's page when the listing does not say", async () => {
+  db.exec(`UPDATE sources SET recipe = json_set(recipe, '$.detail', json('{"venue":"var"}'))`);
+  details = { "/e/1": "<var>Igreja Matriz</var>" };
+  const venues = () => upcomingEvents(db).map((e) => e.venue);
+  await run();
+  assert.deepEqual(venues(), ["Igreja Matriz", "Sala"]);
+  await run();
+  assert.deepEqual(venues(), ["Igreja Matriz", "Sala"], "it stays while the page is not read");
+});
+
+test("AI parser: each article of a feed is read once, and its events stay until they are over", async () => {
+  useTestModel();
+  db.exec("UPDATE sources SET parser = 'ai', url = url || '/feed'");
+  const article = (n: number, title: string) => `<item><title>${title}</title>
+    <link>${base}/news/${n}?utm_source=rss&#038;id=${n}</link><pubDate>Fri, 18 Dec 2026</pubDate>
+    <content:encoded><![CDATA[<p>Texto ${n} <a href="/other">ligação</a><img src="/img/x.png"></p>]]></content:encoded></item>`;
+  const feed = (...items: string[]) =>
+    `<?xml version="1.0"?><rss xmlns:content="x"><channel><link>${base}</link>${items.join("")}</channel></rss>`;
+  const event = (title: string, link: number, start: string, venue: string | null = null) => ({
+    title,
+    subtitle: null,
+    venue,
+    city: "Ílhavo",
+    category: "other",
+    dates: [{ start, end: null }],
+    price: null,
+    sold_out: null,
+    summary: null,
+    link,
+    image: null,
+  });
+
+  details = { "/feed": feed(article(1, "Política"), article(2, "Mercado de Natal")) };
+  aiAnswer = { events: [event("Mercado", 2, day(5)), event("Inventado", 9, day(5))] };
+  const first = await run();
+  assert.equal(first.ok, true);
+  assert.match(first.warnings.join(), /"Inventado": the model did not say which article/);
+  const [market] = upcomingEvents(db);
+  assert.deepEqual([market!.title, market!.venue, market!.image], ["Mercado", "Ílhavo", null]);
+  assert.equal(market!.url, `${base}/news/2?id=2`);
+  assert.match(aiAsked, /Texto 1 ligação/);
+  await run();
+  assert.equal(aiCalls, 1, "nothing new to read");
+
+  // Only the new article is sent, with what is known, and nothing in it is a normal answer.
+  details["/feed"] = feed(article(3, "Desporto"));
+  aiAnswer = { events: [] };
+  for (let i = 0; i < 6; i++) assert.equal((await run()).ok, true);
+  assert.equal(aiCalls, 2);
+  assert.ok(aiAsked.includes("Texto 3") && !aiAsked.includes("Texto 2"));
+  assert.match(aiAsked, new RegExp(`- Mercado \\| ${day(5)}`));
+  assert.deepEqual(titles(), ["Mercado"], "its article left the feed long ago");
+
+  // Once it is over, it is forgotten.
+  db.prepare("UPDATE sources SET ai_result = replace(ai_result, ?, ?)").run(day(5), day(-1));
+  await run();
+  const saved = db.prepare("SELECT ai_result AS r FROM sources").get() as { r: string };
+  assert.deepEqual(Object.keys(JSON.parse(saved.r).articles), [`${base}/news/3?id=3`]);
 });

@@ -48,6 +48,12 @@ test("one show from two sources is shown once, with what the other knew", () => 
     assert.deepEqual([e!.title, e!.price, e!.sources], [a, "9", ["one", "two"]]);
     assert.match(e!.brief.pt!, /jazz/);
   }
+  const morto = "Daqui Fala o morto–Teatro Ribalta[Espetáculo Solidário] Rotary Ílhavo";
+  const group = '"Daqui Fala o Morto" Grupo de Teatro Ribalta';
+  assert.equal(shown([morto, TA, NIGHT, "one"], [group, TA, NIGHT, "two"]).length, 1);
+  assert.equal(shown([morto, TA, NIGHT, "one"], [group, TA, "2099-01-20", "two"]).length, 2);
+  const [ideas, cut] = ["Fábrica Ideias Gafanha Nazaré", "Fábrica Ideias Gaf.Nazaré"];
+  assert.equal(shown(["Novelaço", ideas, NIGHT, "one"], ["Novelaço", cut, NIGHT, "two"]).length, 1);
   assert.equal(
     shown(["Lan Trio", TA, "2099-01-20", "one"], ["Lan Trio", TA, NIGHT, "two"]).length,
     1,
@@ -62,6 +68,7 @@ test("shows that only look alike stay apart", () => {
     ["another venue", ["Concerto de Ano Novo", "Igreja das Carmelitas", NIGHT, "two"]],
     ["another city", ["Concerto de Ano Novo", TA, NIGHT, "two", "Porto"]],
     ["another title", ["Concerto de Natal", TA, NIGHT, "two"]],
+    ["another title, mostly alike", ["Concerto de Ano Bom", TA, NIGHT, "two"]],
     ["one source lists both", ["Concerto de Ano Novo", TA, NIGHT, "one"]],
   ];
   for (const [why, other] of others) assert.equal(shown(first, other).length, 2, why);

@@ -122,11 +122,28 @@ const words = (s: string) =>
   new Set(
     (fold(s).match(/[\p{L}\d]+/gu) ?? []).filter((w) => !FILLER.has(w) && !/^20\d\d$/.test(w)),
   );
-/** "Andy Sheppard" and "Andy Sheppard Trio": every word of the shorter is in the longer. */
-function sameName(a: string, b: string): boolean {
+function shared(a: string, b: string) {
   const [x, y] = [words(a), words(b)];
   const [short, long] = x.size <= y.size ? [x, y] : [y, x];
-  return short.size > 0 && [...short].every((w) => long.has(w));
+  return { short: [...short], long: [...long] };
+}
+/** "Andy Sheppard" and "Andy Sheppard Trio": every word of the shorter is in the longer. */
+function sameTitle(a: EventItem, b: EventItem): boolean {
+  const { short, long } = shared(a.title, b.title);
+  const n = short.filter((w) => long.includes(w)).length;
+  if (short.length > 0 && n === short.length) return true;
+  // Most of them will do when the hour is the same too: "Daqui Fala o Morto" by a "Grupo de Teatro".
+  const hour = a.sessions.some(
+    (s) => s.start.length > 10 && b.sessions.some((t) => t.start === s.start),
+  );
+  return hour && n >= 3 && n >= short.length * 0.75;
+}
+/** The same, and a word may be cut short: "Fábrica Ideias Gaf.Nazaré". */
+function sameVenue(a: string, b: string): boolean {
+  const { short, long } = shared(a, b);
+  const alike = (v: string, w: string) =>
+    v === w || (Math.min(v.length, w.length) >= 3 && (v.startsWith(w) || w.startsWith(v)));
+  return short.length > 0 && short.every((w) => long.some((v) => alike(v, w)));
 }
 const sharesSession = (a: EventItem, b: EventItem) =>
   a.sessions.some((s) => b.sessions.some((t) => sameStart(s, t)));
@@ -147,8 +164,8 @@ function withoutCopies(events: EventItem[]) {
         // A source that lists two shows means two shows.
         !k.sources.some((s) => e.sources.includes(s)) &&
         sharesSession(k, e) &&
-        sameName(k.venue, e.venue) &&
-        sameName(k.title, e.title),
+        sameVenue(k.venue, e.venue) &&
+        sameTitle(k, e),
     );
     if (!first) {
       kept.push(e);

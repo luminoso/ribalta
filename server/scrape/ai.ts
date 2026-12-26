@@ -10,11 +10,14 @@ import {
   type AiTest,
 } from "../../shared/types.ts";
 import { getSetting, setSetting } from "../db.ts";
+import { upcomingEvents } from "../events.ts";
 import { authorization, PROVIDERS } from "../providers.ts";
 import { calmTitle, parsePrice, slug, type Parsed } from "./recipe.ts";
-import { mergeSessions, parseDates } from "./dates.ts";
+import { lastDate, mergeSessions, parseDates } from "./dates.ts";
 
 const MAX_TEXT = 200_000;
+/** The newest ones. The rest wait for the next reading. */
+const MAX_ARTICLES = 30;
 
 interface Saved {
   provider?: AiProvider;
@@ -186,8 +189,18 @@ Return every upcoming public event the page lists, and nothing else. The page te
 - link and image: the number inside the [L12] or [I3] marker that belongs to the event, else null.
 - Leave out gift cards, vouchers, packs, memberships, museum admission and sessions for schools only.`;
 
+const FEED_PROMPT = `The page is a feed of news articles, and most of them are not about an event. Return only events that anyone can attend and that are still to come. Leave out reports of what has happened, politics, appeals, registrations and courses.
+- Each article starts with its title, link and date. "Next Friday" counts from the date of its article.
+- title: the event's own name, not the headline. A programme with several acts at one place is one event.
+- link: the one after the title of the article. image: null.
+- Leave out events in the list of those already known, also when the article names them a little differently.`;
+
 export interface AiResult {
   items: Parsed[];
+  /** What to give back as `previous.result` next time. */
+  saved: string;
+  /** No events is a normal answer. */
+  mayBeEmpty: boolean;
   cost: number;
   hash: string;
   warnings: string[];
@@ -300,6 +313,113 @@ export async function testModel(
   };
 }
 
+interface Article {
+  link: string;
+  title: string;
+  at: string;
+  html: string;
+}
+
+/** The articles of an RSS or Atom feed, or null for any other page. */
+export function readFeed(text: string, base: string): Article[] | null {
+  if (!/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<(rss|feed|rdf:RDF)\b/i.test(text)) return null;
+  const $ = cheerio.load(text, { xml: true });
+  return $("item, entry")
+    .toArray()
+    .flatMap((el) => {
+      const get = (name: string) => $(el).children(name).first().text().trim();
+      const atom = $(el).children('link[rel="alternate"], link:not([rel])').first().attr("href");
+      const link = get("link") || atom;
+      if (!link || !URL.canParse(link, base)) return [];
+      const url = new URL(link, base);
+      if (!/^https?:$/.test(url.protocol)) return [];
+      for (const name of [...url.searchParams.keys()]) {
+        if (name.startsWith("utm_")) url.searchParams.delete(name);
+      }
+      return {
+        link: url.href,
+        title: get("title"),
+        at: get("pubDate") || get("published") || get("updated") || get("dc\\:date"),
+        html: get("content\\:encoded") || get("content") || get("description") || get("summary"),
+      };
+    });
+}
+
+interface ReadArticles {
+  feed: string;
+  /** The events of each article that was read, by its link. */
+  articles: Record<string, Parsed[]>;
+}
+
+/**
+ * An article is read once. Asked again, a model would name its events a little differently, and they
+ * would count as new. Its events stay until they are over, long after it has left the feed.
+ */
+async function parseFeed(
+  db: DatabaseSync,
+  feed: Article[],
+  base: string,
+  hint: string,
+  today: string,
+  previous?: { hash: string | null; result: string | null },
+): Promise<AiResult> {
+  const hash = createHash("sha256").update(hint).digest("hex");
+  const before = JSON.parse(previous?.result ?? "null") as ReadArticles | Parsed[] | null;
+  const old = before && !Array.isArray(before) && before.feed === base ? before.articles : {};
+  const inFeed = new Set(feed.map((a) => a.link));
+  const articles = Object.fromEntries(
+    Object.entries(old).filter(([link, events]) =>
+      inFeed.has(link)
+        ? // Another note asks for another answer.
+          previous?.hash === hash
+        : events.some((e) => e.sessions.length && lastDate(e.sessions) >= today),
+    ),
+  );
+  const unread = feed.filter((a) => !articles[a.link]).slice(0, MAX_ARTICLES);
+
+  let cost = 0;
+  const warnings: string[] = [];
+  if (unread.length) {
+    const $ = cheerio.load("<body></body>");
+    for (const a of unread) {
+      const words = $("<div>").html(a.html);
+      // The model can cite the article only, and a newspaper's photo is not a poster.
+      words.find("img, figure").remove();
+      words.find("a").removeAttr("href");
+      $("body").append(
+        $("<article>").append(
+          $("<h2>").append($("<a>").attr("href", a.link).text(a.title)),
+          $("<p>").text(`Published: ${a.at || "unknown"}`),
+          words,
+        ),
+      );
+    }
+    // A preview has nothing before it, and shows all there is.
+    const known = (previous ? [...upcomingEvents(db), ...Object.values(articles).flat()] : []).map(
+      (e) => `- ${e.title} | ${e.sessions[0]?.start ?? ""} | ${e.venue ?? ""}`,
+    );
+    const asked = await ask(
+      db,
+      $.html(),
+      base,
+      [FEED_PROMPT, hint].filter(Boolean).join("\n\n"),
+      today,
+      `\n\nAlready known:\n${[...new Set(known)].join("\n") || "none"}`,
+    );
+    cost = asked.cost;
+    warnings.push(...asked.warnings);
+    for (const a of unread) articles[a.link] = [];
+    for (const e of asked.items) {
+      if (e.problem || !e.sessions.length) continue;
+      // Not the newspaper's name, which is what a missing venue becomes.
+      if (e.url && articles[e.url]) articles[e.url]!.push({ ...e, venue: e.venue ?? e.city });
+      else warnings.push(`Skipped "${e.title}": the model did not say which article it is from`);
+    }
+  }
+  const saved = JSON.stringify({ feed: base, articles } satisfies ReadArticles);
+  return { items: Object.values(articles).flat(), saved, mayBeEmpty: true, cost, hash, warnings };
+}
+
 export async function parseWithAi(
   db: DatabaseSync,
   html: string,
@@ -308,25 +428,49 @@ export async function parseWithAi(
   today: string,
   previous?: { hash: string | null; result: string | null },
 ): Promise<AiResult> {
+  const feed = readFeed(html, base);
+  if (feed) return parseFeed(db, feed, base, hint, today, previous);
   const ai = aiConfig(db);
-  const { text, links, images } = pageToText(html, base);
-  const warnings = text.length > MAX_TEXT ? ["The page is long, so its end was not read"] : [];
+  const { text, links } = pageToText(html, base);
   const hash = createHash("sha256")
     .update(JSON.stringify([text, links, ai.model, hint]))
     .digest("hex");
   // An empty answer may have been a slip, so it is asked again.
   if (previous?.result && previous.result !== "[]" && previous.hash === hash) {
-    return { items: JSON.parse(previous.result) as Parsed[], cost: 0, hash, warnings };
+    const items = JSON.parse(previous.result) as Parsed[];
+    return {
+      items,
+      saved: previous.result,
+      mayBeEmpty: false,
+      cost: 0,
+      hash,
+      warnings: tooLong(text),
+    };
   }
+  const answer = await ask(db, html, base, hint && `For this page: ${hint}`, today);
+  return { ...answer, saved: JSON.stringify(answer.items), mayBeEmpty: false, hash };
+}
 
+const tooLong = (text: string) =>
+  text.length > MAX_TEXT ? ["The page is long, so its end was not read"] : [];
+
+async function ask(
+  db: DatabaseSync,
+  html: string,
+  base: string,
+  more: string,
+  today: string,
+  after = "",
+): Promise<Pick<AiResult, "items" | "cost" | "warnings">> {
+  const { text, links, images } = pageToText(html, base);
   const { data: output, cost } = await askModel(db, {
     name: "events",
     schema: Output,
-    system: hint ? `${PROMPT}\n\nFor this page: ${hint}` : PROMPT,
+    system: more ? `${PROMPT}\n\n${more}` : PROMPT,
     turns: [
       {
         role: "user",
-        content: `Today is ${today}.\nPage: ${base}\n\n<page>\n${text.slice(0, MAX_TEXT)}\n</page>`,
+        content: `Today is ${today}.\nPage: ${base}\n\n<page>\n${text.slice(0, MAX_TEXT)}\n</page>${after}`,
       },
     ],
   });
@@ -363,5 +507,5 @@ export async function parseWithAi(
       problem: !e.title ? "no title" : repeated ? "listed twice" : null,
     };
   });
-  return { items, cost, hash, warnings };
+  return { items, cost, warnings: tooLong(text) };
 }

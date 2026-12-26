@@ -78,7 +78,7 @@ They are part of the database, so a backup brings them along.
 
 ### Venues
 
-Sixteen sources are built in, all of them off: venues in and around Aveiro, Super Bock Arena in Porto, and CAE in Figueira da Foz. Switch on the ones you want.
+Eighteen sources are built in, all of them off: venues in and around Aveiro, the agenda and the newspaper of Ílhavo, Super Bock Arena in Porto, and CAE in Figueira da Foz. Switch on the ones you want.
 
 To add a venue, press "Add source" and give the address of its programme. Then use one of these:
 
@@ -278,18 +278,19 @@ Rules are JSON:
 }
 ```
 
-| Setting         | Meaning                                                                                                                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `item`          | CSS selector for one event card. Leave it out to read schema.org event data from the whole page.                                                                                                                               |
-| `jsonld`        | `true` reads schema.org data inside each card for anything `fields` does not set.                                                                                                                                              |
-| `endDateIsShow` | `true` for sites that put the last performance in schema.org's `endDate`, as bol.pt does. Otherwise it is the time the show ends.                                                                                              |
-| `merge`         | `true` for pages with one card per performance. Cards with the same title become one event with several dates.                                                                                                                 |
-| `key`           | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key.                                                                   |
-| `fields`        | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                                                                                       |
-| `exclude`       | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                                                                                           |
-| `detail`        | `date`, `description`, `price`, `image` and `category` from the event's own page. `date` can be a list of fields. `follow` finds links on that page to up to five more pages, which are read the same way. What they say wins. |
-| `single`        | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                                                                                      |
-| `empty`         | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                                                                                  |
+| Setting         | Meaning                                                                                                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `item`          | CSS selector for one event card. Leave it out to read schema.org event data from the whole page.                                                                                                                                        |
+| `jsonld`        | `true` reads schema.org data inside each card for anything `fields` does not set.                                                                                                                                                       |
+| `endDateIsShow` | `true` for sites that put the last performance in schema.org's `endDate`, as bol.pt does. Otherwise it is the time the show ends.                                                                                                       |
+| `merge`         | `true` for pages with one card per performance. Cards with the same title become one event with several dates.                                                                                                                          |
+| `key`           | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key.                                                                            |
+| `fields`        | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                                                                                                |
+| `exclude`       | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                                                                                                    |
+| `detail`        | `date`, `description`, `price`, `image`, `category` and `venue` from the event's own page. `date` can be a list of fields. `follow` finds links on that page to up to five more pages, which are read the same way. What they say wins. |
+| `next`          | The link to the next page, for a listing that has several. Up to 40 are read. Preview shows the first one only.                                                                                                                         |
+| `single`        | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                                                                                               |
+| `empty`         | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                                                                                           |
 
 A field is a CSS selector, or an object with `sel` and any of: `attr` (read an attribute), `regex` (keep the first group), `all` (keep every match of `regex`), `const` (a fixed value), `own` (ignore child elements), `until` (read what follows, up to the next match).
 
@@ -301,7 +302,7 @@ A theatre's own site and a ticket site often list the same show, with slightly d
 
 - the city and the venue
 - a date, with its time if both sources give one
-- the title: every word of the shorter one is in the longer one, as in "Andy Sheppard" and "Andy Sheppard Trio"
+- the title: every word of the shorter one is in the longer one, as in "Andy Sheppard" and "Andy Sheppard Trio". When both give the same hour, three quarters of the words are enough, if that is at least three.
 
 The one found first is shown. A missing price, picture or description is filled in from the other, and "Source" names both. Both stay in the database, so if one source drops the show, the other takes over. Two shows from one source are never joined.
 
@@ -324,7 +325,13 @@ You then see the preview, what the event pages gave, and anything still wrong. N
 
 Some pages have no structure that rules can follow. Set those sources to AI. The page's text goes to a model and comes back as structured output: the request carries a strict JSON schema, and the answer is checked against it again before anything is stored.
 
-The model is called only when the page's text changes, and the activity log shows what each call cost. It can link only to addresses that are on the page.
+The address can also be an RSS or Atom feed, such as a local newspaper's. Then the model picks the events out of the news:
+
+- Each article is sent once, so a day with nothing new costs nothing.
+- An event stays until it is over, also after its article has left the feed. If it is cancelled, nothing removes it.
+- The model gets the list of upcoming events, and leaves out what is already there.
+
+For any other page, the model is called only when the text changes. The activity log shows what each call cost. The model can link only to addresses that are on the page.
 
 Use rules where they work. They are free and cannot invent a date.
 

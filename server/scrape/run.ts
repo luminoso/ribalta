@@ -19,6 +19,7 @@ import { fetchPage, visit, type Visit } from "./fetch.ts";
 import { fetchPosters } from "./posters.ts";
 import {
   categorize,
+  nextPage,
   parseDetail,
   parseListing,
   saysEmpty,
@@ -60,6 +61,7 @@ interface EventRecord {
   announced_at: string | null;
   image: string | null;
   category: string;
+  venue: string;
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -120,7 +122,7 @@ async function readDetail(
   }
   const sessions = mergeSessions(more.flatMap((d) => d.sessions));
   const prices = more.flatMap((d) => (d.price === null ? [] : [Number(d.price)]));
-  const best = (key: "description" | "image" | "category") =>
+  const best = (key: "description" | "image" | "category" | "venue") =>
     more.find((d) => d[key])?.[key] ?? first[key];
   return {
     sessions: sessions.length ? sessions : first.sessions,
@@ -128,10 +130,30 @@ async function readDetail(
     price: prices.length ? String(Math.min(...prices)) : first.price,
     image: best("image"),
     category: best("category"),
+    venue: best("venue"),
     follow: first.follow,
     // With several, only the first page leads to all of them.
     url: first.follow.length === 1 ? first.follow[0]! : url,
   };
+}
+
+/** More than this means that the rule for the next page is wrong. */
+const MAX_PAGES = 40;
+
+/** One that fails is an error: its events would look withdrawn. */
+async function otherPages(first: string, source: SourceRecord, recipe: Recipe, site: Visit) {
+  const pages: string[] = [];
+  const seen = new Set([source.url]);
+  let next = nextPage(first, recipe, source.url);
+  while (next && !seen.has(next)) {
+    if (seen.size >= MAX_PAGES) throw new Error(`The listing has more than ${MAX_PAGES} pages`);
+    seen.add(next);
+    await pause(roughly(PAUSE_MS));
+    const { html } = await fetchPage(next, source.fetch_mode, site.links);
+    pages.push(html);
+    next = nextPage(html, recipe, next);
+  }
+  return pages;
 }
 
 async function readListing(db: DatabaseSync, source: SourceRecord, today: string, site: Visit) {
@@ -144,7 +166,7 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
       });
       db.prepare("UPDATE sources SET ai_hash = ?, ai_result = ? WHERE id = ?").run(
         r.hash,
-        JSON.stringify(r.items),
+        r.saved,
         source.id,
       );
       return r;
@@ -153,16 +175,16 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
       items: parseListing(html, recipe, source.url, today),
       cost: 0,
       warnings: [] as string[],
+      mayBeEmpty: saysEmpty(html, recipe),
     };
   };
 
   let page = await fetchPage(source.url, source.fetch_mode, site.listing);
   let parsed = await parse(page.html);
-  let empty = source.parser === "rules" && !parsed.items.length && saysEmpty(page.html, recipe);
   // Some sites answer 200 with an empty shell, which only a real browser fills in.
   if (
     !parsed.items.length &&
-    !empty &&
+    !parsed.mayBeEmpty &&
     source.fetch_mode === "auto" &&
     page.via === "direct" &&
     config.byparrUrl
@@ -172,7 +194,6 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
       const again = await parse(rendered.html);
       parsed = { ...again, cost: again.cost + parsed.cost };
       page = rendered;
-      empty = source.parser === "rules" && !parsed.items.length && saysEmpty(rendered.html, recipe);
     } catch (e) {
       // The page itself did load, so "no events found" stays the headline.
       parsed.warnings.push(`Byparr did not help: ${(e as Error).message}`);
@@ -184,7 +205,13 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
     page.via,
     source.id,
   );
-  return { ...parsed, via: page.via, recipe, empty };
+  if (source.parser === "rules") {
+    const pages = await otherPages(page.html, source, recipe, site);
+    if (pages.length) {
+      parsed.items = parseListing([page.html, ...pages], recipe, source.url, today);
+    }
+  }
+  return { ...parsed, via: page.via, recipe };
 }
 
 async function runSource(
@@ -221,7 +248,7 @@ async function runSource(
   };
 
   try {
-    const { items, via, cost, warnings, recipe, empty } = await readListing(
+    const { items, via, cost, warnings, recipe, mayBeEmpty } = await readListing(
       db,
       source,
       today,
@@ -233,7 +260,7 @@ async function runSource(
     result.listed = items.length;
     result.excluded = items.filter((i) => i.excludedBy).length;
     // Never read an empty page as "everything was cancelled", unless it says so itself.
-    if (!items.length && !empty) {
+    if (!items.length && !mayBeEmpty) {
       throw new Error(
         "The page loaded but no events were found. The layout may have changed, or nothing is listed",
       );
@@ -280,6 +307,10 @@ async function runSource(
       const url =
         (recipe.detail?.follow && source.parser === "rules" && (detail?.url ?? known?.url)) ||
         item.url!;
+      const venue =
+        (recipe.detail?.venue && source.parser === "rules" && (detail?.venue ?? known?.venue)) ||
+        item.venue ||
+        source.name;
       const sessions = chooseSessions(item.sessions, detail?.sessions ?? []);
       if (!known && !sessions.length) {
         result.warnings.push(`Skipped "${item.title}": no date found`);
@@ -320,7 +351,7 @@ async function runSource(
               item.key,
               item.title,
               item.subtitle,
-              item.venue ?? source.name,
+              venue,
               item.city,
               categorize(category, item.title),
               detail?.description ?? item.summary,
@@ -351,7 +382,7 @@ async function runSource(
           ).run(
             item.title,
             item.subtitle,
-            item.venue ?? source.name,
+            venue,
             item.city,
             categorize(category, item.title),
             detail?.description ?? (recipe.detail ? null : item.summary),

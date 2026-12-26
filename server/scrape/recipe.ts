@@ -70,6 +70,8 @@ export const Recipe = z.strictObject({
    * found. The page's schema.org Event fills in what is not set here.
    */
   single: Fields.optional(),
+  /** The link to the next page, for a listing that has several. All of them are read. */
+  next: Field.optional(),
   /** Something found only on a page that says it has no events. Such a page is not a failure. */
   empty: z.string().min(1).optional(),
   exclude: z
@@ -81,6 +83,8 @@ export const Recipe = z.strictObject({
       /** Several when a site shows its dates in more than one way. */
       date: z.union([Field, z.array(Field)]).optional(),
       description: Field.optional(),
+      /** When the listing does not say where. */
+      venue: Field.optional(),
       price: Field.optional(),
       /** When this page says more about it than the listing. */
       category: Field.optional(),
@@ -345,7 +349,31 @@ function keyOf(recipe: Recipe, url: string | null): string | null {
   return m ? `${recipe.key.prefix}:${m[1] ?? m[0]}` : null;
 }
 
-export function parseListing(html: string, recipe: Recipe, base: string, today: string): Parsed[] {
+/** Several when the listing has several pages. */
+export function parseListing(
+  html: string | string[],
+  recipe: Recipe,
+  base: string,
+  today: string,
+): Parsed[] {
+  const seen = new Set<string>();
+  const items = [html].flat().flatMap((page) => parseCards(page, recipe, base, today, seen));
+  return recipe.merge ? mergeByTitle(items, new URL(base).host) : items;
+}
+
+export function nextPage(html: string, recipe: Recipe, base: string): string | null {
+  if (!recipe.next) return null;
+  const $ = cheerio.load(html);
+  return absolute(read($, $.root() as unknown as Node, recipe.next), base);
+}
+
+function parseCards(
+  html: string,
+  recipe: Recipe,
+  base: string,
+  today: string,
+  seen: Set<string>,
+): Parsed[] {
   const $ = cheerio.load(html);
   const body = $.root() as unknown as Node;
   const cards: { node: Node; ld: JsonLdEvent | undefined }[] = recipe.item
@@ -367,8 +395,7 @@ export function parseListing(html: string, recipe: Recipe, base: string, today: 
     }
   }
 
-  const seen = new Set<string>();
-  const items = cards.flatMap(({ node, ld }) => {
+  return cards.flatMap(({ node, ld }) => {
     const get = (field: Field | undefined) => read($, node, field);
     const title = get(f.title) ?? text(ld?.name) ?? "";
     const url = absolute(get(f.url) ?? ld?.url ?? null, base);
@@ -414,7 +441,6 @@ export function parseListing(html: string, recipe: Recipe, base: string, today: 
       } satisfies Parsed,
     ];
   });
-  return recipe.merge ? mergeByTitle(items, new URL(base).host) : items;
 }
 
 /** The first card stands for all: its link is the next performance. */
@@ -444,6 +470,7 @@ export interface Detail {
   price: string | null;
   image: string | null;
   category: string | null;
+  venue: string | null;
   follow: string[];
 }
 
@@ -463,6 +490,7 @@ export function parseDetail(html: string, recipe: Recipe, today: string, url: st
     price: parsePrice(readAll($, body, d.price).join(" ")),
     image: absolute(read($, body, d.image), url),
     category: read($, body, d.category),
+    venue: read($, body, d.venue),
     follow: [...new Set(readAll($, body, d.follow).map((link) => absolute(link, url)))].filter(
       (link) => link !== null && link !== url,
     ) as string[],
