@@ -179,7 +179,11 @@ function withoutCopies(events: EventItem[]) {
       first.description = e.description;
       first.brief = e.brief;
     }
-    if (first.status === "unknown") first.status = e.status;
+    // Whoever knows if there are tickets left is the one that sells them.
+    if (first.status === "unknown" && e.status !== "unknown") {
+      first.status = e.status;
+      first.url = e.url;
+    }
   }
   return { kept, copies };
 }

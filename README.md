@@ -304,7 +304,7 @@ A theatre's own site and a ticket site often list the same show, with slightly d
 - a date, with its time if both sources give one
 - the title: every word of the shorter one is in the longer one, as in "Andy Sheppard" and "Andy Sheppard Trio". When both give the same hour, three quarters of the words are enough, if that is at least three.
 
-The one found first is shown. A missing price, picture or description is filled in from the other, and "Source" names both. Both stay in the database, so if one source drops the show, the other takes over. Two shows from one source are never joined.
+The one found first is shown. A missing price, picture or description is filled in from the other, the link goes to the one that says whether tickets are left, and "Source" names both. Both stay in the database, so if one source drops the show, the other takes over. Two shows from one source are never joined.
 
 To check this, open a source in `/admin/sources`. "Events from this source" lists what it gave, and says which event each copy was joined with.
 

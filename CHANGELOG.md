@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- A show in two sources is recognised when a word in the venue is cut short, or when most of the title and the hour are the same.
+- A show in two sources is recognised when a word in the venue is cut short, or when most of the title and the hour are the same. Its link goes to the source that says whether tickets are left.
 
 ## [0.12.0] - 2026-12-26
 

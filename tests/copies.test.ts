@@ -94,3 +94,12 @@ test("a source's own events are listed as it gave them, with what became of each
   const [kept] = from("one");
   assert.deepEqual([kept!.alsoFrom, kept!.price], [["two"], null], "nothing borrowed in this view");
 });
+
+test("a joined show links to the source that sells the tickets", () => {
+  const db = stored(["Lan Trio", TA, NIGHT, "town"], ["Lan Trio", TA, NIGHT, "shop"]);
+  const link = () => upcomingEvents(db).map((e) => [e.url, e.status]);
+  db.exec("UPDATE events SET url = 'https://shop.pt', status = 'sold_out' WHERE id = 2");
+  assert.deepEqual(link(), [["https://shop.pt", "sold_out"]]);
+  db.exec("UPDATE events SET status = 'on_sale' WHERE id = 1");
+  assert.deepEqual(link(), [["https://a.pt", "on_sale"]]);
+});
