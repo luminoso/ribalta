@@ -2,6 +2,12 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-26
+
+### Added
+
+- A shared link has a preview (Open Graph). A link to an event shows its title, next date, venue and poster, and other links show the site. Set `PUBLIC_URL` for the picture to work.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

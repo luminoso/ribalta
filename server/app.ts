@@ -971,7 +971,8 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   const index = (c: Context) => {
     if (!existsSync("./dist/index.html")) return c.text("Run npm run build first", 503);
     c.header("Vary", "Accept-Language, Cookie");
-    return c.html(renderPage(readFileSync("./dist/index.html", "utf8"), db, pageLang(c)));
+    const html = readFileSync("./dist/index.html", "utf8");
+    return c.html(renderPage(html, db, pageLang(c), origin(c), Number(c.req.query("event"))));
   };
   app.get("/", index);
   app.get("/manifest.webmanifest", async (c) => {

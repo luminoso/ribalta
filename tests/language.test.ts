@@ -74,11 +74,11 @@ test("the page and the feed are rendered in the language asked for", async () =>
     "utf8",
   );
 
-  const en = renderPage(html, db, "en");
+  const en = renderPage(html, db, "en", "https://x.pt");
   assert.match(en, /<html lang="en">/);
   assert.match(en, /Sold out/);
   assert.ok(en.includes("&#60;Fado&#62;"));
-  const pt = renderPage(html, db, "pt");
+  const pt = renderPage(html, db, "pt", "https://x.pt");
   assert.match(pt, /<html lang="pt-PT">/);
   assert.match(pt, /<title>Ribalta<\/title>/);
   assert.match(pt, /content="Concertos.* e workshops, numa/);
@@ -120,10 +120,40 @@ test("an installation's own name is on the page, and cannot break out of it", ()
     readFileSync(new URL("../index.html", import.meta.url), "utf8"),
     db,
     "en",
+    "https://x.pt",
   );
   assert.doesNotMatch(html, /<\/title><script>/);
   assert.match(html, /<title>Lumi &#34;\$&#38;&#34; /);
   assert.match(html, /in and around Ovar, on one page/);
   assert.match(html, /name="site" content="\{&#34;name&#34;/);
   assert.match(atomFeed(db, "https://a.pt", "en"), /New events: Ovar/);
+});
+
+test("a link to an event previews that event, any other link the site", () => {
+  const db = openDb(":memory:");
+  saveSiteInfo(db, { name: "Lumi", area: "Aveiro", owner: "" });
+  db.prepare(
+    `INSERT INTO events (id, key, title, venue, city, category, url, status, sessions, last_date, listed_dates, first_seen, summary)
+     VALUES (7, 'k', 'O "$&" <Fado>', 'Teatro', 'Aveiro', 'music', 'https://a.pt', 'on_sale', ?, '2099-01-16', '', '2026-12-01', 'Uma noite de fado.')`,
+  ).run(JSON.stringify([{ start: "2020-01-01" }, { start: "2099-01-16T21:30" }]));
+  db.exec(`INSERT INTO event_sources (event_id, source_id) VALUES (7, 'bol_agueda');
+           INSERT INTO posters (event_id, source_url, type, data) VALUES (7, 'u', 'image/png', x'0102')`);
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const tag = (html: string, name: string) =>
+    new RegExp(`<meta property="og:${name}" content="([^"]*)" />`).exec(html)?.[1];
+
+  const event = renderPage(page, db, "pt", "https://x.pt", 7);
+  assert.equal(tag(event, "title"), "O &#34;$&#38;&#34; &#60;Fado&#62;");
+  assert.equal(
+    tag(event, "description"),
+    "sexta-feira, 16 de janeiro de 2099, 21:30 · Teatro, Aveiro · Uma noite de fado.",
+  );
+  assert.equal(tag(event, "image"), "https://x.pt/posters/7.png?v=2");
+  // One that is over or never was, and no event at all.
+  for (const id of [8, NaN, undefined]) {
+    const site = renderPage(page, db, "en", "https://x.pt", id);
+    assert.equal(tag(site, "title"), "Lumi");
+    assert.match(tag(site, "description")!, /in and around Aveiro, on one page/);
+    assert.equal(tag(site, "image"), "https://x.pt/icon-512.png");
+  }
 });

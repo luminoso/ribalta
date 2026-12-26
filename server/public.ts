@@ -21,13 +21,47 @@ const line = (e: EventItem, lang: Lang) =>
     .filter(Boolean)
     .join(" · ");
 
+/** What chat apps and social sites show for a link: the event it opens, or the site. */
+function linkPreview(db: DatabaseSync, event: EventItem | undefined, lang: Lang, origin: string) {
+  const site = siteInfo(db);
+  const next = event && nextSession(event.sessions, lisbonNow().slice(0, 10));
+  const place =
+    event?.city && !event.venue.includes(event.city)
+      ? `${event.venue}, ${event.city}`
+      : event?.venue;
+  const tags = {
+    "og:type": "website",
+    "og:site_name": site.name,
+    "og:locale": lang === "pt" ? "pt_PT" : "en_GB",
+    "og:title": event?.title ?? site.name,
+    "og:description": event
+      ? [next && createFormat(lang).sessionText(next), place, event.brief[lang]]
+          .filter(Boolean)
+          .join(" · ")
+      : SERVER_TEXT[lang].description(site.area),
+    // Previews need the whole address.
+    "og:image": `${origin}${event?.image ?? "/icon-512.png"}`,
+  };
+  return Object.entries(tags)
+    .map(([name, value]) => `<meta property="${name}" content="${escape(value)}" />`)
+    .concat('<meta name="twitter:card" content="summary" />')
+    .join("\n    ");
+}
+
 /**
  * The page is drawn by JavaScript. This gives everything else (feed readers, search engines,
  * changedetection.io) the same list in plain HTML, and sets the head in the reader's language.
  */
-export function renderPage(html: string, db: DatabaseSync, lang: Lang): string {
+export function renderPage(
+  html: string,
+  db: DatabaseSync,
+  lang: Lang,
+  origin: string,
+  eventId?: number,
+): string {
   const text = SERVER_TEXT[lang];
-  const items = upcomingEvents(db)
+  const events = upcomingEvents(db);
+  const items = events
     .map(
       (e) =>
         `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e, lang))}${e.brief[lang] ? `<br>${escape(e.brief[lang])}` : ""}</li>`,
@@ -46,6 +80,14 @@ export function renderPage(html: string, db: DatabaseSync, lang: Lang): string {
     .replace(
       '<meta name="site" content=""',
       () => `<meta name="site" content="${escape(JSON.stringify(site))}"`,
+    )
+    .replace("<!--link-preview-->", () =>
+      linkPreview(
+        db,
+        events.find((e) => e.id === eventId),
+        lang,
+        origin,
+      ),
     )
     .replace("<!--event-list-->", () => list);
 }
