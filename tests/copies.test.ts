@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDb } from "../server/db.ts";
-import { upcomingEvents } from "../server/events.ts";
+import { sourceEvents, upcomingEvents } from "../server/events.ts";
 
 type Show = [title: string, venue: string, start: string, source?: string, city?: string];
 
 /** What readers see when the sources list these, in this order. */
 function shown(...shows: Show[]) {
+  return upcomingEvents(stored(...shows));
+}
+function stored(...shows: Show[]) {
   const db = openDb(":memory:");
   shows.forEach(([title, venue, start, source = `s${shows.length}`, city = "Aveiro"], i) => {
     db.prepare(
@@ -27,7 +30,7 @@ function shown(...shows: Show[]) {
     );
     db.prepare("INSERT INTO event_sources (event_id, source_id) VALUES (?, ?)").run(i + 1, source);
   });
-  return upcomingEvents(db);
+  return db;
 }
 const NIGHT = "2099-01-20T21:30";
 const TA = "Teatro Aveirense";
@@ -62,4 +65,25 @@ test("shows that only look alike stay apart", () => {
     ["one source lists both", ["Concerto de Ano Novo", TA, NIGHT, "one"]],
   ];
   for (const [why, other] of others) assert.equal(shown(first, other).length, 2, why);
+});
+
+test("a source's own events are listed as it gave them, with what became of each", () => {
+  const db = stored(
+    ["Lan Trio", TA, NIGHT, "one"],
+    ["Lan Trio ao vivo", TA, NIGHT, "two"],
+    ["Só aqui", TA, "2099-01-05T21:30", "two"],
+    ["Retirado", TA, "2099-01-01T21:30", "two"],
+  );
+  db.exec("UPDATE event_sources SET misses = 4 WHERE event_id = 4");
+  const from = (id: string) => sourceEvents(db, { id, name: id });
+  assert.deepEqual(
+    from("two").map((e) => [e.title, e.shownAs?.title ?? null, e.alsoFrom, e.gone]),
+    [
+      ["Só aqui", null, [], false],
+      ["Lan Trio ao vivo", "Lan Trio", [], false],
+      ["Retirado", null, [], true],
+    ],
+  );
+  const [kept] = from("one");
+  assert.deepEqual([kept!.alsoFrom, kept!.price], [["two"], null], "nothing borrowed in this view");
 });

@@ -5,11 +5,12 @@ import type {
   Parser,
   PreviewResult,
   RulesJob,
+  SourceEvent,
   SourceRow,
 } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { LoadError, PageTitle, RunButton } from "@/components/admin-bits";
 import { Button } from "@/components/ui/button";
@@ -347,6 +348,7 @@ function Editor({ source }: { source: SourceRow | null }) {
           onRefetch={() => preview.mutate({ refetch: true })}
         />
       </div>
+      {source && <Events id={source.id} />}
       {source && <History id={source.id} />}
     </>
   );
@@ -549,6 +551,97 @@ function Preview({
       )}
     </section>
   );
+}
+
+/** Everything stored from this source that is still to come, for finding out why something is off. */
+function Events({ id }: { id: string }) {
+  const { data, error } = useQuery({
+    queryKey: ["admin", "source", id, "events"],
+    queryFn: () => api<SourceEvent[]>(`/admin/sources/${id}/events`),
+    refetchInterval: 30_000,
+  });
+  const section = useRef<HTMLElement>(null);
+  const ready = data !== undefined;
+  // The list comes after the page, too late for the browser to scroll to it.
+  useEffect(() => {
+    if (ready && location.hash === "#events") section.current?.scrollIntoView();
+  }, [ready]);
+  const upcoming = data?.filter((e) => !e.gone).length ?? 0;
+  return (
+    <section ref={section} id="events" className="mt-12 scroll-mt-4">
+      <h2 className="text-lg font-bold">Events from this source</h2>
+      <LoadError error={error} />
+      {data && (
+        <p className="mt-1 mb-3 max-w-[70ch] text-muted-foreground">
+          {data.length === 0
+            ? "Nothing upcoming is stored. The history below says what the last reading did."
+            : `${upcoming} upcoming, as stored from this source.`}
+        </p>
+      )}
+      <ul className="border-b">
+        {data?.map((e) => (
+          <li
+            key={e.id}
+            className={cn(
+              "grid grid-cols-[7.5rem_1fr] gap-x-4 gap-y-1 border-t py-2 lg:grid-cols-[9rem_1fr_22rem]",
+              e.gone && "text-muted-foreground",
+            )}
+          >
+            <span className="data tabular-nums">
+              {e.sessions.slice(0, 5).map((s) => (
+                <span key={s.start} className="block">
+                  {s.start.replace("T", " ")}
+                  {s.end && ` to ${s.end}`}
+                </span>
+              ))}
+              {e.sessions.length > 5 && <span>and {e.sessions.length - 5} more</span>}
+            </span>
+            <div className="min-w-0">
+              <a
+                href={e.url}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold hover:underline"
+              >
+                {e.title}
+              </a>
+              <span className="block text-sm">
+                {[
+                  e.venue,
+                  e.city,
+                  e.category,
+                  e.price === null ? "no price" : e.price === "0" ? "free" : `${e.price} €`,
+                  e.status === "sold_out" && "sold out",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+              <span className="block text-sm break-all text-muted-foreground">{e.key}</span>
+            </div>
+            <div className="text-sm max-lg:col-start-2">
+              <span className="block">{onSite(e)}</span>
+              <span className="block text-muted-foreground">
+                First seen {e.firstSeen}
+                {e.detailAt && `, its own page read ${e.detailAt}`}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function onSite(e: SourceEvent): string {
+  if (e.gone) return `Not from this source any more: missing from ${e.misses} readings in a row`;
+  const missing =
+    e.misses > 0
+      ? `. Missing from the last ${e.misses === 1 ? "reading" : `${e.misses} readings`}`
+      : "";
+  if (e.shownAs) {
+    return `Joined with "${e.shownAs.title}", shown from ${e.shownAs.sources[0]}${missing}`;
+  }
+  return `On the site${e.alsoFrom.length ? `, also from ${e.alsoFrom.join(", ")}` : ""}${missing}`;
 }
 
 function History({ id }: { id: string }) {

@@ -292,6 +292,8 @@ A theatre's own site and a ticket site often list the same show, with slightly d
 
 The one found first is shown. A missing price, picture or description is filled in from the other, and "Source" names both. Both stay in the database, so if one source drops the show, the other takes over. Two shows from one source are never joined.
 
+To check this, open a source in `/admin/sources`. "Events from this source" lists what it gave, and says which event each copy was joined with.
+
 For this to work, sources for one venue need the same `venue` and `city` in their rules.
 
 ### Let AI write the rules

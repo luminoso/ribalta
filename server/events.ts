@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { EventItem } from "../shared/types.ts";
+import type { EventItem, SourceEvent } from "../shared/types.ts";
 import { briefOf } from "./brief.ts";
 import type { About } from "./describe.ts";
 import { lisbonNow } from "./env.ts";
@@ -42,7 +42,9 @@ export function toEvent(row: Record<string, unknown>): EventItem {
 }
 
 /** Everything still to come that at least one source still lists. */
-export function upcomingEvents(db: DatabaseSync): EventItem[] {
+export const upcomingEvents = (db: DatabaseSync): EventItem[] => joinedEvents(db).shown;
+
+function joinedEvents(db: DatabaseSync): { shown: EventItem[]; copies: Map<number, EventItem> } {
   const today = lisbonNow().slice(0, 10);
   const events = (
     db
@@ -58,9 +60,53 @@ export function upcomingEvents(db: DatabaseSync): EventItem[] {
       )
       .all(MAX_MISSES, today) as Record<string, unknown>[]
   ).map(toEvent);
-  return withoutCopies(events).sort((a, b) =>
-    a.sessions[0]!.start.localeCompare(b.sessions[0]!.start),
-  );
+  const { kept, copies } = withoutCopies(events);
+  kept.sort((a, b) => a.sessions[0]!.start.localeCompare(b.sessions[0]!.start));
+  return { shown: kept, copies };
+}
+
+/** What one source gave, as stored, and what became of it on the site. */
+export function sourceEvents(
+  db: DatabaseSync,
+  source: { id: string; name: string },
+): SourceEvent[] {
+  const { shown, copies } = joinedEvents(db);
+  const visible = new Map(shown.map((e) => [e.id, e]));
+  const rows = db
+    .prepare(
+      `SELECT e.*, es.misses FROM events e JOIN event_sources es ON es.event_id = e.id
+       WHERE es.source_id = ? AND e.last_date >= ?`,
+    )
+    .all(source.id, lisbonNow().slice(0, 10)) as Record<string, unknown>[];
+  return rows
+    .map((row) => {
+      const e = toEvent(row);
+      const misses = row.misses as number;
+      const gone = misses >= MAX_MISSES;
+      const other = gone ? undefined : copies.get(e.id);
+      return {
+        id: e.id,
+        key: row.key as string,
+        title: e.title,
+        url: e.url,
+        venue: e.venue,
+        city: e.city,
+        category: e.category,
+        price: e.price,
+        status: e.status,
+        sessions: e.sessions,
+        firstSeen: e.firstSeen,
+        detailAt: row.detail_at as string | null,
+        misses,
+        gone,
+        shownAs: other ? { title: other.title, sources: other.sources } : null,
+        alsoFrom: (visible.get(e.id)?.sources ?? []).filter((name) => name !== source.name),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.gone) - Number(b.gone) || a.sessions[0]!.start.localeCompare(b.sessions[0]!.start),
+    );
 }
 
 const FILLER = new Set(
@@ -92,8 +138,10 @@ const sharesSession = (a: EventItem, b: EventItem) =>
  * and the title. A show listed twice is a smaller mistake than one that is hidden. The first one
  * found stays, so its link keeps working and nobody is told about it twice.
  */
-function withoutCopies(events: EventItem[]): EventItem[] {
+function withoutCopies(events: EventItem[]) {
   const kept: EventItem[] = [];
+  /** By the hidden one's id, the one shown instead. */
+  const copies = new Map<number, EventItem>();
   for (const e of events.sort((a, b) => a.id - b.id)) {
     const first = kept.find(
       (k) =>
@@ -108,6 +156,7 @@ function withoutCopies(events: EventItem[]): EventItem[] {
       kept.push(e);
       continue;
     }
+    copies.set(e.id, first);
     first.sources.push(...e.sources);
     first.price ??= e.price;
     first.image ??= e.image;
@@ -117,5 +166,5 @@ function withoutCopies(events: EventItem[]): EventItem[] {
     }
     if (first.status === "unknown") first.status = e.status;
   }
-  return kept;
+  return { kept, copies };
 }

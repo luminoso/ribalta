@@ -160,7 +160,17 @@ function Sources() {
                 <td className="data whitespace-nowrap max-md:hidden">
                   {s.lastChange ? when(s.lastChange) : ""}
                 </td>
-                <td className="data text-right">{s.upcoming}</td>
+                <td className="data text-right">
+                  <Link
+                    to="/admin/sources/$id"
+                    params={{ id: s.id }}
+                    hash="events"
+                    aria-label={`${s.upcoming} upcoming events from ${s.name}`}
+                    className="link"
+                  >
+                    {s.upcoming}
+                  </Link>
+                </td>
                 <td className="data text-right text-muted-foreground max-md:hidden">{s.tracked}</td>
                 <td className="max-md:hidden">
                   <HistoryStrip

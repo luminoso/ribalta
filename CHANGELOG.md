@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Five venues on Ticketline: TEMA in Oliveira de Azeméis, Cineteatro Messias in Mealhada, Quartel das Artes in Oliveira do Bairro, Estaleiro Teatral de Aveiro and Teatro Aveirense. Existing installations get them too, switched off.
 - A show that two sources list is shown once.
+- A source's page in the admin area lists the events it gave, and says which are joined with another source or no longer listed.
 - Rules can follow links from an event's page (`detail.follow`), read dates from several places, and keep every match of a pattern (`all`).
 
 ## [0.9.1] - 2026-12-26

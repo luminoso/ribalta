@@ -42,7 +42,7 @@ import {
 } from "./auth.ts";
 import { describeEvents } from "./describe.ts";
 import { config, lisbonNow, SERVER_TZ } from "./env.ts";
-import { MAX_MISSES, upcomingEvents } from "./events.ts";
+import { MAX_MISSES, sourceEvents, upcomingEvents } from "./events.ts";
 import { finishSignIn, NotAllowed, startSignIn, type Flow } from "./oidc.ts";
 import { isPushService, sendTest, Subscription, vapid } from "./push.ts";
 import {
@@ -599,6 +599,10 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   admin.get("/sources/:id", (c) => {
     const source = findSource(c.req.param("id"));
     return source ? c.json(toSource(source)) : c.json({ error: "No such source" }, 404);
+  });
+  admin.get("/sources/:id/events", (c) => {
+    const source = findSource(c.req.param("id"));
+    return source ? c.json(sourceEvents(db, source)) : c.json({ error: "No such source" }, 404);
   });
   admin.get("/sources/:id/default", (c) => {
     const source = DEFAULT_SOURCES.find((d) => d.id === c.req.param("id"));

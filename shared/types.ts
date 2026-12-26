@@ -218,6 +218,30 @@ export interface SourceRow {
   history: { runId: number; listed: number; ok: boolean }[];
 }
 
+/** An event as one source gave it, before copies are joined. */
+export interface SourceEvent {
+  id: number;
+  key: string;
+  title: string;
+  url: string;
+  venue: string;
+  city: string | null;
+  category: Category;
+  price: string | null;
+  status: Status;
+  sessions: Session[];
+  firstSeen: string;
+  /** When the event's own page was last read. */
+  detailAt: string | null;
+  /** Readings in a row that did not list it. */
+  misses: number;
+  gone: boolean;
+  /** Joined with this one from another source, which is what readers see. */
+  shownAs: { title: string; sources: string[] } | null;
+  /** The other sources that list it too. */
+  alsoFrom: string[];
+}
+
 export const CHANGE_KINDS = ["new", "returned", "soldOut", "onSale", "moved", "gone"] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 /** Event titles by what happened to them. */
