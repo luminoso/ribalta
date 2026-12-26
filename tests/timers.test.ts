@@ -11,6 +11,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { backUp, importBackup, restore } from "../server/backup.ts";
 import { openDb, SCHEMA_VERSION } from "../server/db.ts";
@@ -165,7 +166,8 @@ test("a backup from an older version is brought up to date, a newer one is refus
   old.exec(
     "ALTER TABLE runs DROP COLUMN started_by; CREATE TABLE admin_log (id INTEGER PRIMARY KEY, at TEXT, who TEXT, ip TEXT, kind TEXT NOT NULL, what TEXT)",
   );
-  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
+  // The two latest changes run again.
+  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 2}`);
   old.close();
   const db = openDb(":memory:");
   importBackup(db, pack({ "events.db": readFileSync(path) }), () => {});
@@ -210,4 +212,23 @@ test("saving other settings does not move a run that is still due today", () => 
   timer.replan();
   assert.notEqual(timer.next, due);
   timer.stop();
+});
+
+test("an existing installation gets the new built-in sources, switched off, and a new one no copies", () => {
+  const dir = mkdtempSync(join(tmpdir(), "le-"));
+  const count = (db: DatabaseSync, where: string) =>
+    (db.prepare(`SELECT count(*) AS n FROM sources WHERE ${where}`).get() as { n: number }).n;
+  const db = openDb(join(dir, "events.db"));
+  const all = count(db, "true");
+  const venues = "url LIKE 'https://www.ticketline.pt/salas/%'";
+  assert.equal(count(db, venues), 5);
+  db.exec(`UPDATE sources SET enabled = 1; DELETE FROM sources WHERE ${venues}`);
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
+  db.close();
+  const upgraded = openDb(join(dir, "events.db"));
+  assert.deepEqual(
+    [count(upgraded, "true"), count(upgraded, `${venues} AND NOT enabled`)],
+    [all, 5],
+  );
+  upgraded.close();
 });

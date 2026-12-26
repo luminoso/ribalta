@@ -3,6 +3,7 @@ import type { EventItem } from "../shared/types.ts";
 import { briefOf } from "./brief.ts";
 import type { About } from "./describe.ts";
 import { lisbonNow } from "./env.ts";
+import { fold } from "./wiki.ts";
 
 /** Runs in a row an event may be missing from a source before it counts as withdrawn. */
 export const MAX_MISSES = 4;
@@ -43,7 +44,7 @@ export function toEvent(row: Record<string, unknown>): EventItem {
 /** Everything still to come that at least one source still lists. */
 export function upcomingEvents(db: DatabaseSync): EventItem[] {
   const today = lisbonNow().slice(0, 10);
-  return (
+  const events = (
     db
       .prepare(
         `SELECT e.*, group_concat(s.name) AS sources, p.type AS poster_type,
@@ -56,7 +57,65 @@ export function upcomingEvents(db: DatabaseSync): EventItem[] {
          GROUP BY e.id`,
       )
       .all(MAX_MISSES, today) as Record<string, unknown>[]
-  )
-    .map(toEvent)
-    .sort((a, b) => a.sessions[0]!.start.localeCompare(b.sessions[0]!.start));
+  ).map(toEvent);
+  return withoutCopies(events).sort((a, b) =>
+    a.sessions[0]!.start.localeCompare(b.sessions[0]!.start),
+  );
+}
+
+const FILLER = new Set(
+  "a ao aos as com da das de do dos e em na nas no nos o os para por the".split(" "),
+);
+const words = (s: string) =>
+  new Set(
+    (fold(s).match(/[\p{L}\d]+/gu) ?? []).filter((w) => !FILLER.has(w) && !/^20\d\d$/.test(w)),
+  );
+/** "Andy Sheppard" and "Andy Sheppard Trio": every word of the shorter is in the longer. */
+function sameName(a: string, b: string): boolean {
+  const [x, y] = [words(a), words(b)];
+  const [short, long] = x.size <= y.size ? [x, y] : [y, x];
+  return short.size > 0 && [...short].every((w) => long.has(w));
+}
+const sharesSession = (a: EventItem, b: EventItem) =>
+  a.sessions.some((s) =>
+    b.sessions.some(
+      (t) =>
+        s.start === t.start ||
+        // One of them may not know the time.
+        ((s.start.length === 10 || t.start.length === 10) &&
+          s.start.slice(0, 10) === t.start.slice(0, 10)),
+    ),
+  );
+
+/**
+ * One show that two sources list is shown once. All must agree: city, venue, a date with its time,
+ * and the title. A show listed twice is a smaller mistake than one that is hidden. The first one
+ * found stays, so its link keeps working and nobody is told about it twice.
+ */
+function withoutCopies(events: EventItem[]): EventItem[] {
+  const kept: EventItem[] = [];
+  for (const e of events.sort((a, b) => a.id - b.id)) {
+    const first = kept.find(
+      (k) =>
+        fold(k.city ?? "") === fold(e.city ?? "") &&
+        // A source that lists two shows means two shows.
+        !k.sources.some((s) => e.sources.includes(s)) &&
+        sharesSession(k, e) &&
+        sameName(k.venue, e.venue) &&
+        sameName(k.title, e.title),
+    );
+    if (!first) {
+      kept.push(e);
+      continue;
+    }
+    first.sources.push(...e.sources);
+    first.price ??= e.price;
+    first.image ??= e.image;
+    if (!first.description) {
+      first.description = e.description;
+      first.brief = e.brief;
+    }
+    if (first.status === "unknown") first.status = e.status;
+  }
+  return kept;
 }

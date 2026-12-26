@@ -17,6 +17,7 @@ import type {
 } from "../shared/types.ts";
 
 delete process.env.OPENROUTER_API_KEY;
+const { DEFAULT_SOURCES } = await import("../server/sources.ts");
 const { config } = await import("../server/env.ts");
 const { openDb } = await import("../server/db.ts");
 const { browserLang, createApp } = await import("../server/app.ts");
@@ -369,7 +370,7 @@ test("backups can be downloaded and imported, by the admin only", async () => {
   cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
   assert.equal(
     (await call<SourceRow[]>("/sources")).data.length,
-    11,
+    DEFAULT_SOURCES.length,
     "still signed in, and the sources are back",
   );
   assert.match((await log())[0]!.what, /Imported the backup/);

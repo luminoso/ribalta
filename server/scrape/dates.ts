@@ -87,8 +87,10 @@ function range(start: string, end: string): Session[] {
   return [{ start, end }];
 }
 
-/** Reads the dates in one piece of text, in ISO or Portuguese. Returns [] when there are none. */
+/** Reads the dates in one piece of text, in ISO or Portuguese, or a timestamp. Returns [] when there are none. */
 export function parseDates(input: string, today: string): Session[] {
+  // Seconds since 1970, which is how scripts keep them.
+  if (/^[12]\d{9}$/.test(input)) return [{ start: lisbonNow(new Date(Number(input) * 1000)) }];
   const raw = input.replace(/\b(20\d{2})\/(\d{2})\/(\d{2})\b/g, "$1-$2-$3");
   const run = /^\s*(20\d{2}-\d{2}-\d{2})\s*(?:a|até|-|–)\s*(20\d{2}-\d{2}-\d{2})\s*$/i.exec(raw);
   if (run) return range(run[1]!, run[2]!);

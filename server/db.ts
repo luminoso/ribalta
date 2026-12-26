@@ -4,6 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { config } from "./env.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
 
+const quote = (s: string) => `'${s.replaceAll("'", "''")}'`;
+
 /** Each entry runs once, in order. Append only: PRAGMA user_version counts how many have run. */
 const MIGRATIONS = [
   `CREATE TABLE sources (
@@ -159,6 +161,15 @@ const MIGRATIONS = [
        WHEN what LIKE 'Changed the timers%' OR what LIKE '%notification' THEN 'settings'
        ELSE 'source' END;
    CREATE INDEX admin_log_at ON admin_log (at);`,
+  // The venues on Ticketline, off like all built-in ones. A new installation gets them below.
+  DEFAULT_SOURCES.filter((s) => s.url.startsWith("https://www.ticketline.pt/salas/"))
+    .map(
+      (s) =>
+        `INSERT OR IGNORE INTO sources (id, name, url, recipe, position, enabled)
+           SELECT ${[s.id, s.name, s.url, JSON.stringify(s.recipe, null, 2)].map(quote).join(", ")},
+             max(position) + 1, 0 FROM sources HAVING count(*) > 0;`,
+    )
+    .join("\n"),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

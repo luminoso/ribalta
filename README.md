@@ -78,11 +78,11 @@ They are part of the database, so a backup brings them along.
 
 ### Venues
 
-Eleven sources are built in, all of them off: venues in and around Aveiro, Super Bock Arena in Porto, and CAE in Figueira da Foz. Switch on the ones you want.
+Sixteen sources are built in, all of them off: venues in and around Aveiro, Super Bock Arena in Porto, and CAE in Figueira da Foz. Switch on the ones you want.
 
 To add a venue, press "Add source" and give the address of its programme. Then use one of these:
 
-- **Copy rules from** a source on the same site. Many Portuguese venues sell through BOL: search for yours on bol.pt, choose the venue, and use the address of the result page with the rules of any BOL source.
+- **Copy rules from** a source on the same site. Many Portuguese venues sell through BOL: search for yours on bol.pt, choose the venue, and use the address of the result page with the rules of any BOL source. For a venue on Ticketline, use the address of its page (`ticketline.pt/salas/sala/...`) with the rules of any venue there. Then change the name and city, the number in `key`, and the name in each `li:contains("...")`, spelled as Ticketline spells it.
 - **Write rules**, which has an AI model write them. See "Let AI write the rules" below.
 - Your own rules, explained in "Sources and rules".
 
@@ -235,7 +235,7 @@ The event list is also in the page's plain HTML, so changedetection.io and simil
 
 ## Sites that block bots
 
-Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All eleven built-in sources answered plain requests on 25 December 2026.
+Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All sixteen built-in sources answered plain requests in December 2026.
 
 `BYPARR_URL` can point at an instance you already run. If you have none, add one:
 
@@ -266,21 +266,33 @@ Rules are JSON:
 }
 ```
 
-| Setting   | Meaning                                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `item`    | CSS selector for one event card. Leave it out to read schema.org event data from the whole page.                                                             |
-| `jsonld`  | `true` reads schema.org data inside each card for anything `fields` does not set.                                                                            |
-| `merge`   | `true` for pages with one card per performance. Cards with the same title become one event with several dates.                                               |
-| `key`     | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key. |
-| `fields`  | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                     |
-| `exclude` | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                         |
-| `detail`  | `date`, `description`, `price`, `image` and `category` from the event's own page.                                                                            |
-| `single`  | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                    |
-| `empty`   | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                |
+| Setting   | Meaning                                                                                                                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `item`    | CSS selector for one event card. Leave it out to read schema.org event data from the whole page.                                                                                                                               |
+| `jsonld`  | `true` reads schema.org data inside each card for anything `fields` does not set.                                                                                                                                              |
+| `merge`   | `true` for pages with one card per performance. Cards with the same title become one event with several dates.                                                                                                                 |
+| `key`     | `{ "prefix", "regex" }`. Builds the event's permanent key from its link, so two sources that list one event share it. By default the link itself is the key.                                                                   |
+| `fields`  | `title`, `subtitle`, `url`, `venue`, `city`, `category`, `date`, `image`, `summary`, `price`, `soldOut`.                                                                                                                       |
+| `exclude` | Drops cards whose `title`, `category`, `summary` or `venue` matches.                                                                                                                                                           |
+| `detail`  | `date`, `description`, `price`, `image` and `category` from the event's own page. `date` can be a list of fields. `follow` finds links on that page to up to five more pages, which are read the same way. What they say wins. |
+| `single`  | The same settings as `fields`, for an address that leads straight to the event when there is only one. schema.org data fills in the rest.                                                                                      |
+| `empty`   | CSS selector for something found only when the page says it has no events. Such a reading counts as normal instead of failed.                                                                                                  |
 
-A field is a CSS selector, or an object with `sel` and any of: `attr` (read an attribute), `regex` (keep the first group), `const` (a fixed value), `own` (ignore child elements), `until` (read what follows, up to the next match).
+A field is a CSS selector, or an object with `sel` and any of: `attr` (read an attribute), `regex` (keep the first group), `all` (keep every match of `regex`), `const` (a fixed value), `own` (ignore child elements), `until` (read what follows, up to the next match).
 
-Dates are understood in ISO and in Portuguese: `16 janeiro`, `13 e 14 fevereiro`, `23 - 26 de março`, `até 15 dezembro`, `sáb, 21 nov 21h30`. A date with no year gets the one that makes it upcoming.
+Dates are understood in ISO, as Unix timestamps and in Portuguese: `16 janeiro`, `13 e 14 fevereiro`, `23 - 26 de março`, `até 15 dezembro`, `sáb, 21 nov 21h30`. A date with no year gets the one that makes it upcoming.
+
+### The same show in two sources
+
+A theatre's own site and a ticket site often list the same show, with slightly different titles. It is shown once when all of these agree:
+
+- the city and the venue
+- a date, with its time if both sources give one
+- the title: every word of the shorter one is in the longer one, as in "Andy Sheppard" and "Andy Sheppard Trio"
+
+The one found first is shown. A missing price, picture or description is filled in from the other, and "Source" names both. Both stay in the database, so if one source drops the show, the other takes over. Two shows from one source are never joined.
+
+For this to work, sources for one venue need the same `venue` and `city` in their rules.
 
 ### Let AI write the rules
 

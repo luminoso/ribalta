@@ -110,6 +110,7 @@ const run = async () => {
     ok: r.ok === 1,
     error: r.error as string | null,
     changes: JSON.parse(r.changes as string),
+    warnings: JSON.parse(r.warnings as string) as string[],
   };
 };
 const titles = () => upcomingEvents(db).map((e) => e.title);
@@ -501,4 +502,34 @@ test("a poster has its file's extension in the address, and the old address stil
     db.prepare("UPDATE posters SET type = ?").run(type);
     assert.match(upcomingEvents(db)[0]!.image!, new RegExp(`^/posters/${id}\\.${extension}\\?v=`));
   }
+});
+
+test("pages the rules follow give the times, the price and the link", async () => {
+  const { recipe } = db.prepare("SELECT recipe FROM sources WHERE id = 's'").get() as {
+    recipe: string;
+  };
+  const rules = JSON.parse(recipe);
+  delete rules.fields.date;
+  rules.detail = { date: "i", price: "u", description: "p", follow: { sel: "a", attr: "href" } };
+  db.prepare("UPDATE sources SET recipe = ? WHERE id = 's'").run(JSON.stringify(rules));
+  shows = [{ id: 1, title: "Digressão", date: day(3) }];
+  details = {
+    "/e/1": `<i>${day(9)}</i><p>Sobre</p><a href="/e/1b">Aqui</a><a href="/e/1b">Aqui</a>`,
+    "/e/1b": `<i>${day(9)}T21:30</i><u>12,50 €</u>`,
+  };
+  assert.deepEqual((await run()).warnings, []);
+  const check = () => {
+    const [e] = upcomingEvents(db);
+    assert.deepEqual(e!.sessions, [{ start: `${day(9)}T21:30` }]);
+    assert.deepEqual([e!.price, e!.description, e!.url], ["12.5", "Sobre", `${base}/e/1b`]);
+  };
+  check();
+  // The next reading does not open the pages, and must keep what they said.
+  details = {};
+  await run();
+  check();
+
+  shows = [{ id: 2, title: "Outra", date: day(3) }];
+  details["/e/2"] = Array.from({ length: 6 }, (_, i) => `<a href="/e/2${i}">x</a>`).join("");
+  assert.match((await run()).warnings.join(), /follow too many links.*no date found/);
 });

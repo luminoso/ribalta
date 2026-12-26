@@ -13,7 +13,7 @@ import { timerSettings } from "../timers.ts";
 import { MAX_MISSES, toEvent, upcomingEvents } from "../events.ts";
 import { notifyNew } from "../push.ts";
 import { parseWithAi } from "./ai.ts";
-import { addDays, lastDate } from "./dates.ts";
+import { addDays, lastDate, mergeSessions } from "./dates.ts";
 import { fetchPage } from "./fetch.ts";
 import { fetchPosters } from "./posters.ts";
 import {
@@ -47,6 +47,7 @@ export interface SourceRecord {
 
 interface EventRecord {
   id: number;
+  url: string;
   key: string;
   title: string;
   status: string;
@@ -82,6 +83,41 @@ function daysDiffer(before: string, after: string, today: string): boolean {
   const coming = (days: string) =>
     JSON.stringify((JSON.parse(days || "[]") as string[]).filter((d) => d >= today));
   return coming(before) !== coming(after);
+}
+
+/** One tour can come to a venue a few times. More links than this means the rule is wrong. */
+const MAX_FOLLOWED = 5;
+
+/** The event's own page, and the pages its rules say to follow from there. */
+async function readDetail(
+  url: string,
+  mode: SourceRecord["fetch_mode"],
+  recipe: Recipe,
+  today: string,
+): Promise<Detail & { url: string }> {
+  const page = async (at: string) =>
+    parseDetail((await fetchPage(at, mode)).html, recipe, today, at);
+  const first = await page(url);
+  if (first.follow.length > MAX_FOLLOWED) throw new Error("its rules follow too many links");
+  const more: Detail[] = [];
+  for (const link of first.follow) {
+    await pause(roughly(PAUSE_MS));
+    more.push(await page(link));
+  }
+  const sessions = mergeSessions(more.flatMap((d) => d.sessions));
+  const prices = more.flatMap((d) => (d.price === null ? [] : [Number(d.price)]));
+  const best = (key: "description" | "image" | "category") =>
+    more.find((d) => d[key])?.[key] ?? first[key];
+  return {
+    sessions: sessions.length ? sessions : first.sessions,
+    description: best("description"),
+    price: prices.length ? String(Math.min(...prices)) : first.price,
+    image: best("image"),
+    category: best("category"),
+    follow: first.follow,
+    // With several, only the first page leads to all of them.
+    url: first.follow.length === 1 ? first.follow[0]! : url,
+  };
 }
 
 async function readListing(db: DatabaseSync, source: SourceRecord, today: string) {
@@ -199,19 +235,14 @@ async function runSource(
       const listedDates = daysOf(item.sessions);
       const relisted = known !== undefined && daysDiffer(known.listed_dates, listedDates, today);
 
-      let detail: Detail | null = null;
+      let detail: Awaited<ReturnType<typeof readDetail>> | null = null;
       const stale = !known?.detail_at || known.detail_at < addDays(today, -DETAIL_MAX_AGE_DAYS);
       const over = item.sessions.length > 0 && lastDate(item.sessions) < today;
       if (over && !known) continue;
       if (recipe.detail && source.parser === "rules" && !over && (stale || relisted)) {
         await pause(roughly(PAUSE_MS));
         try {
-          detail = parseDetail(
-            (await fetchPage(item.url!, source.fetch_mode)).html,
-            recipe,
-            today,
-            item.url!,
-          );
+          detail = await readDetail(item.url!, source.fetch_mode, recipe, today);
         } catch (e) {
           result.warnings.push(`No details for "${item.title}": ${(e as Error).message}`);
         }
@@ -226,6 +257,9 @@ async function runSource(
           source.parser === "rules" &&
           (detail?.category ?? known?.category)) ||
         item.category;
+      const url =
+        (recipe.detail?.follow && source.parser === "rules" && (detail?.url ?? known?.url)) ||
+        item.url!;
       const sessions = chooseSessions(item.sessions, detail?.sessions ?? []);
       if (!known && !sessions.length) {
         result.warnings.push(`Skipped "${item.title}": no date found`);
@@ -256,7 +290,7 @@ async function runSource(
               categorize(category, item.title),
               detail?.description ?? item.summary,
               image,
-              item.url!,
+              url,
               detail?.price ?? item.price,
               item.status,
               JSON.stringify(sessions),
@@ -287,7 +321,7 @@ async function runSource(
             categorize(category, item.title),
             detail?.description ?? (recipe.detail ? null : item.summary),
             image,
-            item.url!,
+            url,
             detail?.price ?? item.price,
             item.status,
             listedDates,

@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { openDb } from "../server/db.ts";
+import { upcomingEvents } from "../server/events.ts";
+
+type Show = [title: string, venue: string, start: string, source?: string, city?: string];
+
+/** What readers see when the sources list these, in this order. */
+function shown(...shows: Show[]) {
+  const db = openDb(":memory:");
+  shows.forEach(([title, venue, start, source = `s${shows.length}`, city = "Aveiro"], i) => {
+    db.prepare(
+      "INSERT OR IGNORE INTO sources (id, name, url, recipe) VALUES (?, ?, 'u', '{}')",
+    ).run(source, source);
+    db.prepare(
+      `INSERT INTO events (key, title, venue, city, category, url, status, sessions, last_date,
+         listed_dates, first_seen, price, description)
+       VALUES (?, ?, ?, ?, 'music', 'https://a.pt', 'unknown', ?, '2099-12-31', '[]', '2026-01-01', ?, ?)`,
+    ).run(
+      String(i),
+      title,
+      venue,
+      city,
+      JSON.stringify([{ start }]),
+      i ? "9" : null,
+      i ? "Um concerto de jazz com o trio." : null,
+    );
+    db.prepare("INSERT INTO event_sources (event_id, source_id) VALUES (?, ?)").run(i + 1, source);
+  });
+  return upcomingEvents(db);
+}
+const NIGHT = "2099-01-20T21:30";
+const TA = "Teatro Aveirense";
+
+test("one show from two sources is shown once, with what the other knew", () => {
+  for (const [a, b] of [
+    ["Andy Sheppard Trio", "Andy Sheppard"],
+    ["A Re(invenção) dos GNR", "A Re (Invenção) dos Gnr"],
+    ["Música na Escola 2027", "Música na Escola"],
+    ["Optimista Céptico", "Oliv. Azeméis | Optimista Céptico - Diogo Batáguas"],
+  ]) {
+    const events = shown([a!, TA, NIGHT, "one"], [b!, `${TA} - Sala Principal`, NIGHT, "two"]);
+    assert.equal(events.length, 1, a);
+    const [e] = events;
+    assert.deepEqual([e!.title, e!.price, e!.sources], [a, "9", ["one", "two"]]);
+    assert.match(e!.brief.pt!, /jazz/);
+  }
+  assert.equal(
+    shown(["Lan Trio", TA, "2099-01-20", "one"], ["Lan Trio", TA, NIGHT, "two"]).length,
+    1,
+  );
+});
+
+test("shows that only look alike stay apart", () => {
+  const first: Show = ["Concerto de Ano Novo", TA, NIGHT, "one"];
+  const others: [string, Show][] = [
+    ["another hour", ["Concerto de Ano Novo", TA, "2099-01-20T18:00", "two"]],
+    ["another day", ["Concerto de Ano Novo", TA, "2099-01-21T21:30", "two"]],
+    ["another venue", ["Concerto de Ano Novo", "Igreja das Carmelitas", NIGHT, "two"]],
+    ["another city", ["Concerto de Ano Novo", TA, NIGHT, "two", "Porto"]],
+    ["another title", ["Concerto de Natal", TA, NIGHT, "two"]],
+    ["one source lists both", ["Concerto de Ano Novo", TA, NIGHT, "one"]],
+  ];
+  for (const [why, other] of others) assert.equal(shown(first, other).length, 2, why);
+});

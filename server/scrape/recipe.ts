@@ -24,6 +24,8 @@ const Field = z.union([
       sel: z.string().optional(),
       attr: z.string().optional(),
       regex: regex.optional(),
+      /** Keep every match of the pattern, not only the first. For data inside a script. */
+      all: z.boolean().optional(),
       const: z.string().optional(),
       /** Ignore text that sits in child elements. */
       own: z.boolean().optional(),
@@ -74,13 +76,19 @@ export const Recipe = z.strictObject({
   /** Read from the event's own page. */
   detail: z
     .strictObject({
-      date: Field.optional(),
+      /** Several when a site shows its dates in more than one way. */
+      date: z.union([Field, z.array(Field)]).optional(),
       description: Field.optional(),
       price: Field.optional(),
       /** When this page says more about it than the listing. */
       category: Field.optional(),
       /** A larger poster than the listing has. */
       image: Field.optional(),
+      /**
+       * Links to pages that say more, such as a tour's page for this venue. They are read too, and
+       * what they say wins.
+       */
+      follow: Field.optional(),
     })
     .optional(),
 });
@@ -141,6 +149,7 @@ function readAll($: Doc, root: Node, field: Field | undefined): string[] {
   const own = "own" in f && f.own;
   const until = "until" in f ? f.until : undefined;
   const pattern = "regex" in f && f.regex ? new RegExp(f.regex, "iu") : null;
+  const all = "all" in f && f.all && pattern ? new RegExp(pattern.source, "giu") : null;
   return nodes
     .toArray()
     .map((el) => {
@@ -156,7 +165,8 @@ function readAll($: Doc, root: Node, field: Field | undefined): string[] {
       if (!own) return textOf($, $(el));
       return textOf($, $(el).clone().children().remove().end());
     })
-    .map((value) => {
+    .flatMap((value) => {
+      if (all) return [...value.matchAll(all)].map((m) => m[1] ?? m[0]);
       if (!pattern) return value;
       const m = pattern.exec(value);
       return m ? (m[1] ?? m[0]) : "";
@@ -421,6 +431,7 @@ export interface Detail {
   price: string | null;
   image: string | null;
   category: string | null;
+  follow: string[];
 }
 
 export function parseDetail(html: string, recipe: Recipe, today: string, url: string): Detail {
@@ -429,10 +440,18 @@ export function parseDetail(html: string, recipe: Recipe, today: string, url: st
   const d = recipe.detail ?? {};
   const description = readAll($, body, d.description).join("\n\n").trim();
   return {
-    sessions: mergeSessions(readAll($, body, d.date).flatMap((t) => parseDates(t, today))),
+    sessions: mergeSessions(
+      [d.date ?? []]
+        .flat()
+        .flatMap((f) => readAll($, body, f))
+        .flatMap((t) => parseDates(t, today)),
+    ),
     description: description ? description.slice(0, 1500) : null,
     price: parsePrice(readAll($, body, d.price).join(" ")),
     image: absolute(read($, body, d.image), url),
     category: read($, body, d.category),
+    follow: [...new Set(readAll($, body, d.follow).map((link) => absolute(link, url)))].filter(
+      (link) => link !== null && link !== url,
+    ) as string[],
   };
 }

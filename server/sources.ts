@@ -63,6 +63,52 @@ const cae = (category?: string): RecipeInput => ({
   },
 });
 
+/**
+ * A venue's page on Ticketline. A tour is one card there, with the date of its next show in any
+ * city, so dates come from the show's own page: only from the lines that name this venue.
+ */
+const ticketlineVenue = (
+  id: number,
+  venue: string,
+  city: string,
+  listedAs: string,
+): RecipeInput => {
+  const here = `li:contains("${listedAs}")`;
+  return {
+    // Not the season tickets.
+    item: '#eventos .events_list > li:not(:has(a[href^="/assinatura/"]))',
+    // The venue's number too, or one tour at two venues would be one event.
+    key: { prefix: `ticketline-${id}`, regex: "-(\\d+)$" },
+    fields: {
+      title: ".title",
+      url: { sel: "a[itemprop=url]", attr: "href" },
+      venue: { const: venue },
+      city: { const: city },
+      image: { sel: ".thumb img", attr: "data-src-original" },
+    },
+    exclude: [
+      { field: "title", regex: NOT_EVENTS },
+      // A pass for a month of films, such as "Cinema janeiro 2027".
+      { field: "title", regex: "^cinema \\p{L}+ 20\\d\\d\\b" },
+    ],
+    detail: {
+      date: [
+        { sel: `#sessoes ${here} [itemprop=startDate]`, attr: "content" },
+        // A show with many dates has a calendar instead of a list.
+        { sel: "script[data-name=calendar-data]", regex: '"startDate":(\\d{10})', all: true },
+      ],
+      description: "#sinopse .text",
+      price: `#sessoes ${here} .price_range > span[itemprop=lowPrice]`,
+      category: ".event_detail .metadata .tags_list",
+      // A tour's page has no times or prices. Its page for this venue does.
+      follow: {
+        sel: `#sessoes .aggregators ${here} a[itemprop=url]:not([href*="/sessao/"])`,
+        attr: "href",
+      },
+    },
+  };
+};
+
 /** Ready to use, but off: whoever installs this picks the venues near them. */
 export const DEFAULT_SOURCES: {
   id: string;
@@ -158,6 +204,41 @@ export const DEFAULT_SOURCES: {
         price: "#sessoes .price_range > span[itemprop=lowPrice]",
       },
     },
+  },
+  {
+    id: "ticketline-tema",
+    name: "TEMA Oliveira de Azeméis",
+    url: "https://www.ticketline.pt/salas/sala/210",
+    recipe: ticketlineVenue(
+      210,
+      "TEMA - Teatro Municipal de Oliveira de Azeméis",
+      "Oliveira de Azeméis",
+      "Oliveira De Azeméis",
+    ),
+  },
+  {
+    id: "ticketline-messias",
+    name: "Cineteatro Messias",
+    url: "https://www.ticketline.pt/salas/sala/3277",
+    recipe: ticketlineVenue(3277, "Cineteatro Messias", "Mealhada", "Cineteatro Messias"),
+  },
+  {
+    id: "ticketline-estaleiro",
+    name: "Estaleiro Teatral de Aveiro",
+    url: "https://www.ticketline.pt/salas/sala/3702",
+    recipe: ticketlineVenue(3702, "Estaleiro Teatral de Aveiro", "Aveiro", "Estaleiro Teatral"),
+  },
+  {
+    id: "ticketline-quartel-das-artes",
+    name: "Quartel das Artes",
+    url: "https://www.ticketline.pt/salas/sala/2639",
+    recipe: ticketlineVenue(2639, "Quartel das Artes", "Oliveira do Bairro", "Quartel Das Artes"),
+  },
+  {
+    id: "ticketline-teatro-aveirense",
+    name: "Teatro Aveirense on Ticketline",
+    url: "https://www.ticketline.pt/salas/sala/117",
+    recipe: ticketlineVenue(117, "Teatro Aveirense", "Aveiro", "Teatro Aveirense"),
   },
   {
     id: "super-bock-arena",

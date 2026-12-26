@@ -46,7 +46,7 @@ Runs in Docker Compose or a Docker stack on a home server, optionally next to a 
 
 ## Evidence on Hand
 
-- About 110 real upcoming events from eleven built-in sources, with posters hosted by the ticket sites.
+- About 110 real upcoming events from sixteen built-in sources, with posters hosted by the ticket sites.
 - No testimonials, logos or usage numbers exist. Do not invent any.
 
 ## Product Principles

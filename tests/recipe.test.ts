@@ -190,3 +190,44 @@ test("CAE: two shows, with time, price and category from their own page", () => 
   assert.equal(saysEmpty(fixture("cae-none.html"), recipe), true);
   assert.equal(saysEmpty(fixture("cae-listing.html"), recipe), false);
 });
+
+test("Ticketline venue: no dates from the listing, no season tickets, no film passes", () => {
+  const items = listing("ticketline-teatro-aveirense", "ticketline-venue.html");
+  const kept = items.filter((i) => !i.excludedBy);
+  assert.equal(kept.length, 8);
+  assert.ok(kept.every((i) => i.problem === null && i.sessions.length === 0 && i.image));
+  // Its card says 21 January, which is another city.
+  assert.equal(
+    kept.find((i) => i.title === "Quando Menos Se Espera")!.key,
+    "ticketline-117:106429",
+  );
+  const [here, there] = [source("ticketline-tema"), source("ticketline-messias")];
+  const keys = [here, there].map(
+    (s) => parseListing(fixture("ticketline-venue.html"), s.recipe, s.url, TODAY)[0]!.key,
+  );
+  assert.notEqual(keys[0], keys[1], "one tour at two venues is two events");
+});
+
+test("Ticketline tour: only this venue's date, and the link to its page here", () => {
+  const read = (id: string, file: string) =>
+    parseDetail(fixture(file), source(id).recipe, TODAY, "https://www.ticketline.pt/evento/x-1");
+  const tema = read("ticketline-tema", "ticketline-tour.html");
+  assert.deepEqual(tema.sessions, [{ start: "2027-02-13" }]);
+  assert.deepEqual(tema.follow, ["https://www.ticketline.pt/evento/optimista-ceptico-109566"]);
+  assert.deepEqual(read("ticketline-messias", "ticketline-tour.html").sessions, [
+    { start: "2027-01-23" },
+  ]);
+  const absent = read("ticketline-quartel-das-artes", "ticketline-tour.html");
+  assert.deepEqual([absent.sessions, absent.follow], [[], []]);
+
+  const stop = read("ticketline-tema", "ticketline-tour-stop.html");
+  assert.deepEqual(stop.sessions, [{ start: "2027-02-13T21:30" }]);
+  assert.equal(stop.price, "21.48");
+  assert.equal(categorize(stop.category, ""), "comedy");
+  assert.deepEqual(stop.follow, [], "booking pages say nothing more");
+
+  assert.deepEqual(read("ticketline-messias", "ticketline-calendar.html").sessions, [
+    { start: "2027-05-21T21:30" },
+    { start: "2027-05-22T15:30" },
+  ]);
+});
