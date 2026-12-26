@@ -32,12 +32,6 @@ services:
     ports:
       - "${HTTP_PORT:-8080}:8080"
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-      retries: 3
     # Read by `docker stack deploy`. SQLite allows one writer, so never run two copies.
     deploy:
       replicas: 1

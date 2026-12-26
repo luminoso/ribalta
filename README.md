@@ -146,7 +146,9 @@ docker exec ribalta restore-backup /config/backups/<file>.tar.gz
 
 ### Health and upkeep
 
-`/healthz` answers `ok` when the tables can be read, the data folder can be written to, and at least 50 MB of disk is free. Otherwise it answers 503, and the reason is in the container's log. `compose.yaml` uses it for the container's health status. Docker Compose only shows that status. A Docker stack restarts an unhealthy container.
+`/healthz` answers `ok` when the tables can be read, the data folder can be written to, and at least 50 MB of disk is free. Otherwise it answers 503, and the reason is in the container's log. The image has a health check that asks it every 30 seconds, so nothing is needed in your compose file. Docker Compose only shows the status. A Docker stack restarts an unhealthy container.
+
+Podman ignores health checks in images of the usual format. Add one to the container yourself, or set `BUILDAH_FORMAT=docker` when you build the image.
 
 Every night, at the time set for the backup and also when backups are off, the whole database is checked. Then past events, readings and visit counts older than a year are deleted. Activity has a line when something was deleted or is wrong. The database needs no compacting: SQLite reuses the space, and each backup is a compact copy.
 
@@ -372,6 +374,21 @@ npm run scrape     # one reading from the command line; add -- <source-id> for o
 The server is TypeScript that Node runs directly, in `server/`. The site is React, in `src/`. Types they share are in `shared/`. To run your own build in Docker, use `docker compose -f compose.yaml -f compose.build.yaml up -d --build`.
 
 GitHub Actions runs the same checks on every push and pull request, and also starts the image and signs in to it.
+
+### Automatic updates
+
+Nobody has to remember to update the dependencies:
+
+- **Monday:** Dependabot looks for new versions and opens pull requests, which are tested like any other. A new version has to be a week old first. Security fixes do not wait.
+- **Tuesday:** `update.yml` merges the minor and patch updates that passed. Then it builds the image with the newest Node and Alpine packages and compares it with the last release. If anything changed, it releases a patch version with the list in the changelog. If nothing did, there is no release.
+
+Three things wait for you:
+
+- Major versions and updates that fail their tests stay open as pull requests.
+- So do updates to the GitHub Actions themselves, once a month, because GitHub does not let a workflow change workflows.
+- Nothing is released while `main` has work of your own that you have not released yet. The run says so.
+
+To update at once, open Actions on GitHub, choose Update and press "Run workflow".
 
 ### Releasing a version
 

@@ -24,4 +24,6 @@ COPY --from=build /app/shared /app/shared
 COPY --from=build /app/dist /app/dist
 COPY root/ /
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD curl -fsS -o /dev/null "http://127.0.0.1:${PORT:-8080}/healthz"
 VOLUME /config

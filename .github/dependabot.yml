@@ -1,0 +1,33 @@
+version: 2
+
+# Every Monday. The groups named "safe" are merged and released on Tuesday by update.yml, if their
+# tests pass. Anything else, such as a new major version, waits for a person.
+# A new version is left alone for a week, in case it is broken or malicious. Security fixes are not.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Lisbon }
+    cooldown: { default-days: 7 }
+    groups:
+      safe:
+        update-types: [minor, patch]
+      safe-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Lisbon }
+    cooldown: { default-days: 7 }
+    groups:
+      safe:
+        update-types: [minor, patch]
+
+  # GitHub does not let a workflow merge changes to workflows, so these always wait for a person.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions:
+        patterns: ["*"]

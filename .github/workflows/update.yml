@@ -1,0 +1,86 @@
+name: Update
+
+# Merges the dependency updates that passed their tests, then releases a patch version if anything
+# in the image is newer than in the last release. That includes Node and Alpine, which change
+# without a commit here.
+on:
+  schedule:
+    - cron: "23 5 * * 2"
+  workflow_dispatch:
+
+concurrency: update
+
+permissions:
+  actions: write
+  checks: read
+  contents: write
+  pull-requests: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Merge the safe updates
+        run: |
+          gh pr list --app dependabot --base main --json number,headRefName \
+            --jq '.[] | select(.headRefName | test("^dependabot/[^/]+/safe")) | .number' |
+          while read -r pr; do
+            if gh pr checks "$pr" < /dev/null; then
+              gh pr merge "$pr" --squash --delete-branch < /dev/null ||
+                echo "::warning::Could not merge #$pr. Dependabot will redo it"
+            else
+              echo "::warning::#$pr did not pass its tests, so it was not merged"
+            fi
+          done
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Compare with the last release
+        id: compare
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*')
+          work=$(git diff --name-only "$last" | grep -vE '^(package(-lock)?\.json|Dockerfile|README\.md|\.github/.*|tests/.*)$' || true)
+          if [ -n "$work" ]; then
+            echo "::warning::main has work that is not released yet, so nothing was released:" $work
+            exit 0
+          fi
+          docker build --pull --no-cache -t fresh .
+          mkdir "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"
+          docker run --rm --entrypoint apk "ghcr.io/$GH_REPO:${last#v}" info -v > "$RUNNER_TEMP/old/packages.txt"
+          docker run --rm --entrypoint apk fresh info -v > "$RUNNER_TEMP/new/packages.txt"
+          git show "$last:package-lock.json" > "$RUNNER_TEMP/old/package-lock.json"
+          cp package-lock.json "$RUNNER_TEMP/new/"
+          node scripts/update-notes.mjs "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" | tee "$RUNNER_TEMP/notes.md"
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then echo "release=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Everything in $last is still current"; fi
+
+      - name: Release a patch version
+        if: steps.compare.outputs.release == 'yes'
+        run: |
+          version=$(npm version patch --no-git-tag-version)
+          node scripts/update-notes.mjs --write "${version#v}" "$RUNNER_TEMP/notes.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "${version#v}"
+          git tag -a "$version" -m "${version#v}"
+          git push --atomic origin main "$version"
+          # A tag pushed by a workflow starts nothing by itself. Waiting makes this run fail, and
+          # GitHub write to you, when the release does.
+          gh workflow run release.yml --ref "$version"
+          for i in $(seq 1 30); do
+            run=$(gh run list --workflow release.yml --branch "$version" --limit 1 --json databaseId --jq '.[0].databaseId')
+            [ -n "$run" ] && break
+            sleep 5
+          done
+          gh run watch "$run" --exit-status --interval 20

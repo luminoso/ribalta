@@ -4,11 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.10.0] - 2026-12-26
 
+### Changed
+
+- The health check is part of the image. You can remove `healthcheck` from your compose file.
+
 ### Added
 
 - Five venues on Ticketline: TEMA in Oliveira de Azeméis, Cineteatro Messias in Mealhada, Quartel das Artes in Oliveira do Bairro, Estaleiro Teatral de Aveiro and Teatro Aveirense. Existing installations get them too, switched off.
 - A show that two sources list is shown once.
 - A source's page in the admin area lists the events it gave, and says which are joined with another source or no longer listed.
+- Dependencies, Node and Alpine are updated every week, and released as a patch version when something changed.
 - Rules can follow links from an event's page (`detail.follow`), read dates from several places, and keep every match of a pattern (`all`).
 
 ## [0.9.1] - 2026-12-26

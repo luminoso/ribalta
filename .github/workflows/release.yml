@@ -4,6 +4,8 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  # update.yml starts it this way, on the tag it made.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -61,8 +63,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # A cached layer would keep old system packages.
+          pull: true
+          no-cache: true
       - name: Make the release
         env:
           GH_TOKEN: ${{ github.token }}
