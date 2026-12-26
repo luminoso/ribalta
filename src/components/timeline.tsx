@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { groupByDay, isNew, isWeekend, type Entry } from "@/lib/events";
+import { groupByDay, isWeekend, newness, type Entry } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { FameLine, NewLabel, Poster, SoldOutLabel } from "./event-bits";
@@ -15,7 +15,7 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
       <span className="data text-[15px] font-medium whitespace-nowrap max-md:hidden">{when}</span>
       <div className="min-w-0">
         <p className="data text-[15px] leading-tight font-medium empty:hidden md:hidden">{when}</p>
-        <h3 className="flex flex-wrap items-center gap-x-2 text-[17px] leading-snug font-semibold">
+        <h3 className="text-[17px] leading-snug font-semibold">
           <Link
             to="/"
             search={(s) => ({ ...s, event: e.id })}
@@ -25,9 +25,8 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
               soldOut && "text-muted-foreground",
             )}
           >
-            {e.title}
+            {e.title} <NewLabel is={newness(e, [session], now)} />
           </Link>
-          {isNew(e, now) && <NewLabel />}
         </h3>
         {e.subtitle && <p className="truncate text-muted-foreground">{e.subtitle}</p>}
         <p className="text-muted-foreground">

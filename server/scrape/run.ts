@@ -13,7 +13,8 @@ import { timerSettings } from "../timers.ts";
 import { MAX_MISSES, toEvent, upcomingEvents } from "../events.ts";
 import { notifyNew } from "../push.ts";
 import { parseWithAi } from "./ai.ts";
-import { addDays, lastDate, mergeSessions } from "./dates.ts";
+import { fold } from "../wiki.ts";
+import { addDays, lastDate, markAdded, mergeSessions, sameStart } from "./dates.ts";
 import { fetchPage, visit, type Visit } from "./fetch.ts";
 import { fetchPosters } from "./posters.ts";
 import {
@@ -55,6 +56,7 @@ interface EventRecord {
   listed_dates: string;
   detail_at: string | null;
   last_date: string;
+  first_seen: string;
   announced_at: string | null;
   image: string | null;
   category: string;
@@ -84,6 +86,17 @@ function daysDiffer(before: string, after: string, today: string): boolean {
     JSON.stringify((JSON.parse(days || "[]") as string[]).filter((d) => d >= today));
   return coming(before) !== coming(after);
 }
+
+/** Its name and place, without what an extra session adds to the title. */
+const showOf = (i: Parsed) =>
+  [`${i.title} ${i.subtitle ?? ""}`, i.venue ?? "", i.city ?? ""]
+    .map((s) =>
+      fold(s)
+        .replace(/\b(sess(ao|oes)|datas?) extras?\b|\bnovas? (sess(ao|oes)|datas?)\b/g, "")
+        .replace(/[^\p{L}\d]+/gu, " ")
+        .trim(),
+    )
+    .join("|");
 
 /** One tour can come to a venue a few times. More links than this means the rule is wrong. */
 const MAX_FOLLOWED = 5;
@@ -282,6 +295,21 @@ async function runSource(
       try {
         let id: number;
         if (!known) {
+          // Some sites give an extra session a listing of its own, next to the first one.
+          const extra =
+            source.baselined === 1 &&
+            items.some((other) => {
+              if (other.key === item.key || showOf(other) !== showOf(item)) return false;
+              const first = find.get(other.key) as EventRecord | undefined;
+              return (
+                first !== undefined &&
+                first.first_seen < today &&
+                first.last_date >= today &&
+                !(JSON.parse(first.sessions) as Parsed["sessions"]).some((a) =>
+                  sessions.some((b) => sameStart(a, b)),
+                )
+              );
+            });
           const inserted = db
             .prepare(
               `INSERT INTO events (key, title, subtitle, venue, city, category, description, image,
@@ -300,7 +328,7 @@ async function runSource(
               url,
               detail?.price ?? item.price,
               item.status,
-              JSON.stringify(sessions),
+              JSON.stringify(extra ? sessions.map((s) => ({ ...s, newSince: today })) : sessions),
               last,
               listedDates,
               today,
@@ -339,8 +367,10 @@ async function runSource(
             id,
           );
           if (rewrite) {
+            // Times from the event's page say nothing new when only the listing was known.
+            const comparable = source.baselined === 1 && (relisted || known.detail_at !== null);
             db.prepare("UPDATE events SET sessions = ?, last_date = ? WHERE id = ?").run(
-              JSON.stringify(sessions),
+              JSON.stringify(markAdded(JSON.parse(known.sessions), sessions, today, comparable)),
               last,
               id,
             );

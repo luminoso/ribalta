@@ -6,6 +6,7 @@ import {
   filterEntries,
   fromFilters,
   groupByDay,
+  newness,
   NO_FILTERS,
   parseSearch,
   period,
@@ -96,4 +97,20 @@ test("filters survive the trip through the URL, and bad values are dropped", () 
   const f = { ...NO_FILTERS, q: "fado", categories: ["music", "dance"], when: "weekend" as const };
   assert.deepEqual(toFilters(fromFilters(f)), f);
   assert.deepEqual(parseSearch({ when: "never", event: "x", view: "<b>" }), {});
+});
+
+test("the new session of a known show is new, its other ones are not", () => {
+  const sessions = [
+    { start: "2027-01-15T21:30" },
+    { start: "2027-01-16T21:30", newSince: "2026-12-24" },
+    { start: "2027-01-17T21:30", newSince: "2026-12-18" },
+  ];
+  const e = event({ sessions });
+  assert.deepEqual(newness(e, sessions, NOW), { what: "session", since: "2026-12-24" });
+  const shown = filterEntries(entriesOf([e], NOW), { ...NO_FILTERS, onlyNew: true }, NOW);
+  assert.deepEqual(
+    shown.map((x) => x.day),
+    ["2027-01-16"],
+  );
+  assert.equal(newness(event({ newSince: "2026-12-24" }), [sessions[0]!], NOW)!.what, "event");
 });

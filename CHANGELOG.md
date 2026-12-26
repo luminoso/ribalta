@@ -2,6 +2,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-26
+
+### Added
+
+- A session added to a show that was already listed is marked "New session" for a week, for example when the first one sold out. "New only" shows these too.
+- Point at "New" or "New session" to see what it means and since when. On a phone, open the event: the same text is there.
+
 ## [0.10.1] - 2026-12-26
 
 ### Security

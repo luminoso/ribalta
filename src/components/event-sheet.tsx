@@ -1,6 +1,6 @@
 import type { EventItem } from "@shared/types";
 import { ExternalLink } from "lucide-react";
-import { isNew } from "@/lib/events";
+import { newness } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
 import { NewLabel, SoldOutLabel, ZoomPoster } from "./event-bits";
 import { buttonVariants } from "./ui/button";
@@ -20,6 +20,11 @@ export function EventSheet({
   const { t, f, lang, category } = useI18n();
   const wide = matchMedia("(min-width: 640px)").matches;
   const cost = e && f.price(e);
+  const coming = (e?.sessions ?? [])
+    .filter((s) => (s.end ?? s.start).slice(0, 10) >= now)
+    .map((session) => ({ session, fresh: e ? newness(e, [session], now) : null }));
+  // Sessions that were added say so on their own line.
+  const isNew = coming.find((c) => c.fresh?.what === "event")?.fresh;
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
@@ -36,23 +41,35 @@ export function EventSheet({
               </SheetTitle>
               {e.subtitle && <p className="mt-1 text-lg text-muted-foreground">{e.subtitle}</p>}
               <p className="mt-2 flex flex-wrap items-center gap-2 empty:hidden">
-                {isNew(e, now) && <NewLabel />}
+                {isNew && <NewLabel is={isNew} />}
                 {e.status === "sold_out" && <SoldOutLabel />}
               </p>
+              {isNew && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t.newHelp.event(f.dayMonth(isNew.since))}
+                </p>
+              )}
               <dl className="mt-4 grid grid-cols-[5.5rem_1fr] gap-y-2 border-y py-4 [&_dt]:text-muted-foreground">
                 <dt>{t.whenLabel}</dt>
                 <dd>
                   <ul>
-                    {e.sessions
-                      .filter((s) => (s.end ?? s.start).slice(0, 10) >= now)
-                      .map((s) => (
-                        <li key={s.start}>
-                          {f.sessionText(s)}
-                          {s.room && s.room !== e.venue && (
-                            <span className="text-muted-foreground">, {s.room}</span>
-                          )}
-                        </li>
-                      ))}
+                    {coming.map(({ session: s, fresh }) => (
+                      <li key={s.start}>
+                        {f.sessionText(s)}
+                        {s.room && s.room !== e.venue && (
+                          <span className="text-muted-foreground">, {s.room}</span>
+                        )}
+                        {fresh?.what === "session" && (
+                          <>
+                            {" "}
+                            <NewLabel is={fresh} />
+                            <span className="block text-sm text-muted-foreground">
+                              {t.newHelp.session(f.dayMonth(fresh.since))}
+                            </span>
+                          </>
+                        )}
+                      </li>
+                    ))}
                   </ul>
                 </dd>
                 <dt>{t.where}</dt>

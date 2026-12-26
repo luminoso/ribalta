@@ -45,8 +45,18 @@ export function addDays(day: string, n: number): string {
 export const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 export const isWeekend = (day: string) => weekday(day) === 0 || weekday(day) === 6;
 
-export const isNew = (e: EventItem, now: string) =>
-  e.newSince !== null && e.newSince > addDays(now, -NEW_FOR_DAYS);
+export interface Newness {
+  what: "event" | "session";
+  since: string;
+}
+
+/** What is new about these sessions of an event: one that was added to a known show, or all of it. */
+export function newness(e: EventItem, sessions: Session[], now: string): Newness | null {
+  const recent = (day: string | null | undefined) => !!day && day > addDays(now, -NEW_FOR_DAYS);
+  const added = sessions.find((s) => (s.end ?? s.start).slice(0, 10) >= now && recent(s.newSince));
+  if (added) return { what: "session", since: added.newSince! };
+  return recent(e.newSince) ? { what: "event", since: e.newSince! } : null;
+}
 
 /** The best known name in it. 2 and up is "well known". */
 export const fameOf = (e: EventItem) => e.known[0]?.level ?? 0;
@@ -98,7 +108,7 @@ export function filterEntries(entries: Entry[], f: Filters, now: string): Entry[
     if (!picked(f.cities, e.city)) return false;
     if (!picked(f.venues, e.venue)) return false;
     if (f.hideSoldOut && e.status === "sold_out") return false;
-    if (f.onlyNew && !isNew(e, now)) return false;
+    if (f.onlyNew && !newness(e, [session], now)) return false;
     if (f.onlyKnown && fameOf(e) < 2) return false;
     if (range && (day > range[1] || (session.end ?? day) < range[0])) return false;
     if (words.length) {

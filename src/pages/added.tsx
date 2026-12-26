@@ -6,7 +6,7 @@ import { FameLine, NewLabel, Poster, SoldOutLabel } from "@/components/event-bit
 import { EventSheet } from "@/components/event-sheet";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { api } from "@/lib/api";
-import { isNew, today } from "@/lib/events";
+import { newness, today } from "@/lib/events";
 import { useI18n, usePageTitle } from "@/lib/i18n";
 
 export const Route = createFileRoute("/added")({ component: AddedPage });
@@ -65,9 +65,8 @@ function AddedPage() {
                             setOpen(true);
                           }}
                         >
-                          {e.title}
+                          {e.title} <NewLabel is={newness(e, e.sessions, now)} />
                         </button>
-                        {isNew(e, now) && <NewLabel />}
                         {e.status === "sold_out" && <SoldOutLabel />}
                       </h3>
                       <p className="text-muted-foreground">

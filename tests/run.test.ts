@@ -652,3 +652,67 @@ test("a redirect inside Byparr does not get around that", async () => {
   assert.match(error!, /private address/);
   assert.deepEqual(titles(), []);
 });
+
+/** The sessions marked as added, by title. */
+const added = () =>
+  upcomingEvents(db).flatMap((e) =>
+    e.sessions.filter((s) => s.newSince).map((s) => `${e.title} ${s.start} since ${s.newSince}`),
+  );
+
+test("a session added to a sold-out show is marked, and keeps its mark", async () => {
+  db.exec("UPDATE sources SET recipe = json_set(recipe, '$.merge', json('true'))");
+  shows[0]!.soldOut = true;
+  await run();
+  shows.push({ id: 3, title: "Alfa", date: day(6) });
+  await run();
+  assert.deepEqual(added(), [`Alfa ${day(6)} since ${TODAY}`]);
+  assert.equal(upcomingEvents(db)[0]!.newSince, null, "the show itself is not new");
+  // The dates are written again when one changes.
+  shows.push({ id: 4, title: "Alfa", date: day(7) });
+  db.exec(`UPDATE events SET sessions = replace(sessions, '${TODAY}', '${day(-2)}')`);
+  await run();
+  assert.deepEqual(added(), [`Alfa ${day(6)} since ${day(-2)}`, `Alfa ${day(7)} since ${TODAY}`]);
+});
+
+test("a second listing of a show at the same place is a new session of it", async () => {
+  await run();
+  db.prepare("UPDATE events SET first_seen = ?").run(day(-3));
+  shows.push(
+    { id: 3, title: "ALFA - Sessão Extra", date: day(6) },
+    { id: 4, title: "Beta", date: day(9) },
+    { id: 5, title: "Gama", date: day(9) },
+    { id: 6, title: "Gama", date: day(10) },
+  );
+  const { changes } = await run();
+  assert.equal(changes.new.length, 4, "still announced as before");
+  // Not Beta, which is the same date twice, nor Gama, whose dates came together.
+  assert.deepEqual(
+    added().map((s) => s.split(" since")[0]!.slice(-10)),
+    [day(6)],
+  );
+});
+
+test("a listing that replaces another one is not a new session", async () => {
+  await run();
+  db.prepare("UPDATE events SET first_seen = ?").run(day(-3));
+  shows[0] = { id: 3, title: "Alfa", date: day(6) };
+  await run();
+  assert.deepEqual(added(), []);
+});
+
+test("dates that only the event's page gives are not added ones when it is first read", async () => {
+  db.exec("UPDATE sources SET recipe = json_set(recipe, '$.detail', json('{\"date\":\"i\"}'))");
+  shows = [{ id: 1, title: "Alfa", date: day(5) }];
+  failing = "/e/1";
+  await run();
+  failing = "";
+  details = { "/e/1": `<i>${day(5)}T21:30</i><i>${day(6)}T21:30</i>` };
+  await run();
+  assert.equal(upcomingEvents(db)[0]!.sessions.length, 2);
+  assert.deepEqual(added(), []);
+  // The next one it gives is.
+  db.prepare("UPDATE events SET detail_at = ?").run(day(-10));
+  details["/e/1"] += `<i>${day(7)}T21:30</i>`;
+  await run();
+  assert.deepEqual(added(), [`Alfa ${day(7)}T21:30 since ${TODAY}`]);
+});

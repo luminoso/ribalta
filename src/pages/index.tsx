@@ -16,7 +16,7 @@ import {
   entriesOf,
   filterEntries,
   fromFilters,
-  isNew,
+  newness,
   NO_FILTERS,
   parseSearch,
   toFilters,
@@ -48,7 +48,7 @@ function optionsOf(events: EventItem[], now: string): Options {
     categories: count((e) => e.category),
     cities: count((e) => e.city),
     venues: count((e) => e.venue),
-    hasNew: events.some((e) => isNew(e, now)),
+    hasNew: events.some((e) => newness(e, e.sessions, now)),
   };
 }
 

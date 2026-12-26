@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { isNew, isWeekend, type Entry } from "@/lib/events";
+import { isWeekend, newness, type Entry } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { NewLabel, SoldOutLabel } from "./event-bits";
@@ -113,9 +113,8 @@ export function EventsTable({
                     soldOut && "text-muted-foreground",
                   )}
                 >
-                  {e.title}
-                </Link>{" "}
-                {isNew(e, now) && <NewLabel />}
+                  {e.title} <NewLabel is={newness(e, [session], now)} />
+                </Link>
                 <span className="block text-sm text-muted-foreground md:hidden">
                   {e.venue} · {category(e.category)}
                 </span>

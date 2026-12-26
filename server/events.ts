@@ -3,6 +3,7 @@ import { nextSession, type EventItem, type SourceEvent } from "../shared/types.t
 import { briefOf } from "./brief.ts";
 import type { About } from "./describe.ts";
 import { lisbonNow } from "./env.ts";
+import { sameStart } from "./scrape/dates.ts";
 import { fold } from "./wiki.ts";
 
 /** Runs in a row an event may be missing from a source before it counts as withdrawn. */
@@ -128,15 +129,7 @@ function sameName(a: string, b: string): boolean {
   return short.size > 0 && [...short].every((w) => long.has(w));
 }
 const sharesSession = (a: EventItem, b: EventItem) =>
-  a.sessions.some((s) =>
-    b.sessions.some(
-      (t) =>
-        s.start === t.start ||
-        // One of them may not know the time.
-        ((s.start.length === 10 || t.start.length === 10) &&
-          s.start.slice(0, 10) === t.start.slice(0, 10)),
-    ),
-  );
+  a.sessions.some((s) => b.sessions.some((t) => sameStart(s, t)));
 
 /**
  * One show that two sources list is shown once. All must agree: city, venue, a date with its time,

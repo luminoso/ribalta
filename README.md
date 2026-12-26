@@ -353,6 +353,8 @@ The first round takes about an hour, because Wikipedia allows 10 requests a minu
 
 - The first reading of a source is a baseline. Its events are listed but not announced.
 - After that, a new event is marked "New" for a week. Subscribers get one notification per reading, however many events it found.
+- A session added to a show that was already listed is marked "New session" for a week, on that date only. This also covers sites that give the extra session a listing of its own, if the title and venue are the same. When a date disappears as another one appears, the show has moved and nothing is marked.
+- An event's own page is read again after a week, or when the dates on the listing change. Where the listing gives no dates, as at the venues on Ticketline, an added session can take a week to show up.
 - An event missing from its source for four readings in a row is withdrawn. If it comes back, it is announced again.
 - A reading that fails or finds nothing never removes events.
 - Switching a source between rules and AI, or changing its `key`, starts a new baseline. The next reading replaces that source's events and announces none of them.

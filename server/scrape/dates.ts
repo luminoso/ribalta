@@ -190,6 +190,45 @@ export function mergeSessions(sessions: Session[]): Session[] {
   return [...seen.values()].sort((a, b) => a.start.localeCompare(b.start));
 }
 
+/** One of them may not know the time. */
+export const sameStart = (a: Session, b: Session) =>
+  a.start === b.start ||
+  ((a.start.length === 10 || b.start.length === 10) &&
+    a.start.slice(0, 10) === b.start.slice(0, 10));
+
+/**
+ * Marks the sessions that a known show did not have before, and keeps the marks it had. When one
+ * that was still to come is gone, the show has moved, and the other date is not an extra one.
+ */
+export function markAdded(
+  before: Session[],
+  after: Session[],
+  today: string,
+  comparable: boolean,
+): Session[] {
+  const lastDay = (s: Session) => (s.end ?? s.start).slice(0, 10);
+  // A range that is later given date by date had all of them from the start.
+  const within = (old: Session, s: Session) =>
+    sameStart(old, s) ||
+    (old.end !== undefined &&
+      s.start.slice(0, 10) >= old.start.slice(0, 10) &&
+      s.start.slice(0, 10) <= lastDay(old));
+  const coming = before.filter((old) => lastDay(old) >= today);
+  const kept = coming.filter((old) => after.some((s) => within(old, s)));
+  const added =
+    comparable &&
+    (coming.length === 0 ||
+      // Today's may have left the listing because it is over.
+      (kept.length > 0 && coming.every((old) => kept.includes(old) || lastDay(old) === today)));
+  return after.map((s) => {
+    const old = before.find((o) => o.start === s.start) ?? before.find((o) => within(o, s));
+    // One date that became a range has gained its last day.
+    const known = old !== undefined && (old.end !== undefined || s.end === undefined);
+    const newSince = known ? old.newSince : added && lastDay(s) >= today ? today : undefined;
+    return newSince ? { ...s, newSince } : s;
+  });
+}
+
 export function lastDate(sessions: Session[]): string {
   return sessions.reduce((max, s) => {
     const day = (s.end ?? s.start).slice(0, 10);

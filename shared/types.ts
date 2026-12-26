@@ -20,6 +20,8 @@ export interface Session {
   /** Last day (or last session) when the source only publishes a range. */
   end?: string;
   room?: string;
+  /** The day it was found, when the show was already listed with other sessions. */
+  newSince?: string;
 }
 
 /** The first one that is not over. A run that has begun counts until its last day. */

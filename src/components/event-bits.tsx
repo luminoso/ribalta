@@ -3,13 +3,25 @@ import { Star } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { useI18n } from "@/lib/i18n";
+import type { Newness } from "@/lib/events";
 import { cn } from "@/lib/utils";
 
-export function NewLabel() {
-  const { t } = useI18n();
+/**
+ * Put it inside the link or button that covers its row: it lies on top of it, so that pointing at
+ * it explains it, and a click still opens the event.
+ */
+export function NewLabel({ is, className }: { is: Newness | null; className?: string }) {
+  const { t, f } = useI18n();
+  if (!is) return null;
   return (
-    <span className="rounded-sm bg-new px-1.5 py-px text-xs font-semibold text-new-foreground">
-      {t.isNew}
+    <span
+      title={t.newHelp[is.what](f.dayMonth(is.since))}
+      className={cn(
+        "relative z-1 inline-block rounded-sm bg-new px-1.5 py-px align-middle text-xs font-semibold whitespace-nowrap text-new-foreground",
+        className,
+      )}
+    >
+      {is.what === "event" ? t.isNew : t.newSession}
     </span>
   );
 }

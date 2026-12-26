@@ -75,6 +75,12 @@ const en = {
   today: "today",
   until: (day: string) => `until ${day}`,
   isNew: "New",
+  newSession: "New session",
+  newHelp: {
+    event: (day: string) => `On the list since ${day}. An event is marked as new for 7 days.`,
+    session: (day: string) =>
+      `This session has been here since ${day}. The show was already listed with other sessions.`,
+  },
   soldOut: "Sold out",
   date: "Date",
   event: "Event",
@@ -221,6 +227,11 @@ const pt: typeof en = {
   today: "hoje",
   until: (day) => `até ${day}`,
   isNew: "Novo",
+  newSession: "Nova sessão",
+  newHelp: {
+    event: (day) => `Na lista desde ${day}. Um evento fica marcado como novo durante 7 dias.`,
+    session: (day) => `Esta sessão está aqui desde ${day}. O espetáculo já tinha outras sessões.`,
+  },
   soldOut: "Esgotado",
   date: "Data",
   event: "Evento",
