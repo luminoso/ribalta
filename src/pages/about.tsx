@@ -1,5 +1,5 @@
 import type { Fame, PublicStatus } from "@shared/types";
-import { AUTHOR, REPO_URL } from "@shared/project";
+import { AUTHOR, AUTHOR_SITE, REPO_URL } from "@shared/project";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -13,13 +13,12 @@ import { GOATCOUNTER, useVisit } from "@/lib/visit";
 export const Route = createFileRoute("/about")({ component: AboutPage });
 
 const { name, area, owner } = SITE;
-/** The author is not named twice on their own site. */
-const by = (word: string) => owner !== AUTHOR && ` ${word} ${AUTHOR}`;
 const out = (href: string, text: string) => (
   <a href={href} target="_blank" rel="noreferrer" className="link">
     {text}
   </a>
 );
+const author = out(`https://${AUTHOR_SITE}`, AUTHOR_SITE);
 const status = (text: string) => (
   <Link to="/status" className="link">
     {text}
@@ -96,10 +95,19 @@ const en = {
   software: "Who is behind it",
   softwareText: (
     <>
-      {owner && `${owner} runs this site. `}
-      It is made with {out(REPO_URL, "Ribalta")}, free software{by("by")} that anybody can run for
-      their own area. "Ribalta" is Portuguese for footlights, the row of lamps along the front of a
-      stage.
+      {owner === AUTHOR ? (
+        <>
+          This site is hosted by {author}, which also develops {out(REPO_URL, "Ribalta")}, the free
+          software it is made with. Anybody can run it for their own area.
+        </>
+      ) : (
+        <>
+          {owner && `${owner} runs this site. `}
+          It is made with {out(REPO_URL, "Ribalta")}, free software by {author} that anybody can run
+          for their own area.
+        </>
+      )}{" "}
+      "Ribalta" is Portuguese for footlights, the row of lamps along the front of a stage.
     </>
   ),
 };
@@ -173,9 +181,18 @@ const pt: typeof en = {
   software: "Quem está por trás",
   softwareText: (
     <>
-      {owner && `Este site é mantido por ${owner}. `}É feito com {out(REPO_URL, "Ribalta")},
-      software livre{by("de")} que qualquer pessoa pode usar para a sua zona. A ribalta é a fila de
-      luzes na frente de um palco.
+      {owner === AUTHOR ? (
+        <>
+          Este site é alojado por {author}, que também desenvolve a {out(REPO_URL, "Ribalta")}, o
+          software livre com que é feito. Qualquer pessoa a pode usar para a sua zona.
+        </>
+      ) : (
+        <>
+          {owner && `Este site é mantido por ${owner}. `}É feito com {out(REPO_URL, "Ribalta")},
+          software livre de {author} que qualquer pessoa pode usar para a sua zona.
+        </>
+      )}{" "}
+      A ribalta é a fila de luzes na frente de um palco.
     </>
   ),
 };
