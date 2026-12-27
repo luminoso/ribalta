@@ -1,13 +1,14 @@
 import { nextSession, type EventsResponse } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FameLine, NewLabel, Poster, SoldOutLabel } from "@/components/event-bits";
 import { EventSheet } from "@/components/event-sheet";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { api } from "@/lib/api";
 import { newness, today } from "@/lib/events";
 import { useI18n, usePageTitle } from "@/lib/i18n";
+import { useVisit } from "@/lib/visit";
 
 export const Route = createFileRoute("/added")({ component: AddedPage });
 
@@ -21,9 +22,7 @@ function AddedPage() {
   const [open, setOpen] = useState(false);
   const now = today();
   usePageTitle(t.recentlyAdded);
-  useEffect(() => {
-    void api("/visit", "POST").catch(() => {});
-  }, []);
+  useVisit();
   const days = [...Map.groupBy(data?.events ?? [], (e) => e.firstSeen)].sort(([a], [b]) =>
     b.localeCompare(a),
   );

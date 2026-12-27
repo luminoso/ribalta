@@ -2,12 +2,12 @@ import type { PublicStatus } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CircleCheck, CirclePause, CircleX, Clock } from "lucide-react";
-import { useEffect } from "react";
 import { BarList, HistoryStrip } from "@/components/charts";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { api } from "@/lib/api";
 import { useI18n, usePageTitle } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useVisit } from "@/lib/visit";
 
 export const Route = createFileRoute("/status")({ component: StatusPage });
 
@@ -46,9 +46,7 @@ function StatusPage() {
     refetchInterval: 60_000,
   });
   usePageTitle(t.sourceStatus);
-  useEffect(() => {
-    void api("/visit", "POST").catch(() => {});
-  }, []);
+  useVisit();
 
   const failing = data?.sources.filter((s) => !s.paused && s.ok === false).length ?? 0;
   const lastRead = data?.sources

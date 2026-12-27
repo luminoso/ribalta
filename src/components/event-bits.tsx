@@ -1,10 +1,29 @@
-import type { EventItem } from "@shared/types";
+import type { EventItem, Fame } from "@shared/types";
 import { Star } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { useI18n } from "@/lib/i18n";
 import type { Newness } from "@/lib/events";
 import { cn } from "@/lib/utils";
+
+export function NewChip({
+  what,
+  className,
+  ...props
+}: { what: Newness["what"] } & ComponentProps<"span">) {
+  const { t } = useI18n();
+  return (
+    <span
+      {...props}
+      className={cn(
+        "relative z-1 inline-block rounded-sm bg-new px-1.5 py-px align-middle text-xs font-semibold whitespace-nowrap text-new-foreground",
+        className,
+      )}
+    >
+      {what === "event" ? t.isNew : t.newSession}
+    </span>
+  );
+}
 
 /**
  * Put it inside the link or button that covers its row: it lies on top of it, so that pointing at
@@ -14,15 +33,11 @@ export function NewLabel({ is, className }: { is: Newness | null; className?: st
   const { t, f } = useI18n();
   if (!is) return null;
   return (
-    <span
+    <NewChip
+      what={is.what}
       title={t.newHelp[is.what](f.dayMonth(is.since))}
-      className={cn(
-        "relative z-1 inline-block rounded-sm bg-new px-1.5 py-px align-middle text-xs font-semibold whitespace-nowrap text-new-foreground",
-        className,
-      )}
-    >
-      {is.what === "event" ? t.isNew : t.newSession}
-    </span>
+      className={className}
+    />
   );
 }
 
@@ -89,6 +104,19 @@ export function ZoomPoster({ event }: { event: EventItem }) {
   );
 }
 
+export function FameStar({ level }: { level: Fame["level"] }) {
+  return (
+    <Star
+      aria-hidden
+      className={cn(
+        "mt-[3px] size-4 shrink-0",
+        level >= 2 ? "text-primary" : "text-muted-foreground",
+      )}
+      fill={level === 3 ? "currentColor" : "none"}
+    />
+  );
+}
+
 /** The best known person or work in an event, and what Wikipedia calls them. */
 export function FameLine({ event }: { event: EventItem }) {
   const { t, lang } = useI18n();
@@ -96,11 +124,7 @@ export function FameLine({ event }: { event: EventItem }) {
   if (!best) return null;
   return (
     <p className="mt-0.5 flex items-start gap-1.5 text-muted-foreground">
-      <Star
-        aria-hidden
-        className={cn("mt-[3px] size-4 shrink-0", best.level >= 2 && "text-primary")}
-        fill={best.level === 3 ? "currentColor" : "none"}
-      />
+      <FameStar level={best.level} />
       <span className="line-clamp-3 md:line-clamp-2">
         <span className={cn(best.level >= 2 && "font-medium text-foreground")}>
           {t.fame[best.level]}

@@ -5,6 +5,7 @@ One page with every upcoming event in your area. Once a day it reads the program
 - `/` is the events page, in English or Portuguese.
 - `/added` lists the same events by the day they were found, newest first.
 - `/status` is public too: when each source was last read, whether that worked, and what changed.
+- `/about` tells readers where the events come from, what the stars and labels mean, and what is kept about them.
 - `/admin` is for you: sources and their rules, page views, timers and backups, AI settings, and a log of every reading, sign-in and change.
 - `/feed.xml` is an Atom feed of new events.
 
@@ -181,6 +182,18 @@ Set `PUBLIC_URL` to the address readers use, because the picture needs a full ad
 
 Most of these apps do not say which language they want, and then get English. Add `&lang=pt` to the link for a Portuguese preview.
 
+### GoatCounter
+
+The admin area counts visitors by itself. To count them in [GoatCounter](https://www.goatcounter.com) too, set the address of your site there, on goatcounter.com or on your own server:
+
+```bash
+GOATCOUNTER_URL=https://stats.example.com
+```
+
+Readers' browsers send the views, so `/count` at that address must be open to everyone, without a login. If your site is on `https://`, that address must be too. The admin area is never counted. GoatCounter gets the page, the site the reader came from and the size of their screen, and works out the browser, system, language and country from the request. It does not get filters or searches, and opening an event is not counted as a page.
+
+GoatCounter's script is not loaded, so its `#toggle-goatcounter` link does nothing here. To leave yourself out, add your address under "Ignore IPs" in its settings.
+
 ## Signing in to the admin area
 
 There are two ways in: the password, and an OpenID Connect provider such as Authelia. Use either or both.
@@ -239,7 +252,7 @@ English is the default. The public pages use the first language on the browser's
 
 Event titles and descriptions stay as the venue wrote them.
 
-The text is in `src/lib/i18n.tsx` and `shared/i18n.ts`.
+The text is in `src/lib/i18n.tsx` and `shared/i18n.ts`, and that of the About page in `src/pages/about.tsx`.
 
 ## Watching the site
 
@@ -379,6 +392,8 @@ The first round takes about an hour, because Wikipedia allows 10 requests a minu
 There are no third-party scripts. One cookie, `prefs`, remembers what the reader chose: filters, view, theme and language. Visits are counted with a hash of address and browser whose random salt changes daily, so a visitor cannot be followed from one day to the next. Posters are copied once and served from here, so the venues' sites never see your readers.
 
 Names from the event titles are looked up on Wikipedia by the server. With AI on, the venues' text goes to the model's provider. Nothing about your readers is sent to either.
+
+If you set `GOATCOUNTER_URL`, page views also go to that address, and the About page says so. See "GoatCounter" above.
 
 ## Development
 

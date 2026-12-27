@@ -29,6 +29,9 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
         <Link to="/status" className={cn(navLink, "max-sm:hidden")}>
           {t.status}
         </Link>
+        <Link to="/about" className={cn(navLink, "max-sm:hidden")}>
+          {t.about}
+        </Link>
       </nav>
       <div className="flex">
         <Button
@@ -67,6 +70,9 @@ export function SiteFooter({ version }: { version?: string | undefined }) {
       <a href={lang === "en" ? "/feed.xml" : `/feed.xml?lang=${lang}`} className="link sm:ml-auto">
         {t.feed}
       </a>
+      <Link to="/about" className="link">
+        {t.about}
+      </Link>
       <Link to="/status" className="link">
         {t.sourceStatus}
       </Link>

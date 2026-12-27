@@ -86,6 +86,10 @@ export function renderPage(
       '<meta name="site" content=""',
       () => `<meta name="site" content="${escape(JSON.stringify(site))}"`,
     )
+    .replace(
+      '<meta name="goatcounter" content=""',
+      () => `<meta name="goatcounter" content="${escape(config.goatcounter)}"`,
+    )
     .replace("<!--link-preview-->", () =>
       linkPreview(
         db,

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './pages/__root'
 import { Route as IndexRouteImport } from './pages/index'
+import { Route as AboutRouteImport } from './pages/about'
 import { Route as AddedRouteImport } from './pages/added'
 import { Route as AdminRouteImport } from './pages/admin'
 import { Route as StatusRouteImport } from './pages/status'
@@ -23,6 +24,11 @@ import { Route as AdminSourcesIdRouteImport } from './pages/admin/sources/$id'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AddedRoute = AddedRouteImport.update({
@@ -73,6 +79,7 @@ const AdminSourcesIdRoute = AdminSourcesIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/added': typeof AddedRoute
   '/admin': typeof AdminRouteWithChildren
   '/status': typeof StatusRoute
@@ -85,6 +92,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/added': typeof AddedRoute
   '/status': typeof StatusRoute
   '/admin/ai': typeof AdminAiRoute
@@ -97,6 +105,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/added': typeof AddedRoute
   '/admin': typeof AdminRouteWithChildren
   '/status': typeof StatusRoute
@@ -111,6 +120,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/added'
     | '/admin'
     | '/status'
@@ -123,6 +133,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
     | '/added'
     | '/status'
     | '/admin/ai'
@@ -134,6 +145,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/about'
     | '/added'
     | '/admin'
     | '/status'
@@ -147,6 +159,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
   AddedRoute: typeof AddedRoute
   AdminRoute: typeof AdminRouteWithChildren
   StatusRoute: typeof StatusRoute
@@ -159,6 +172,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/added': {
@@ -249,6 +269,7 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
   AddedRoute: AddedRoute,
   AdminRoute: AdminRouteWithChildren,
   StatusRoute: StatusRoute,

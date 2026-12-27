@@ -2,6 +2,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-27
+
+### Added
+
+- An About page in both languages: where the events come from, what the stars and labels mean, and what is kept about readers.
+- GoatCounter. Set `GOATCOUNTER_URL` to the address of your site there, and views of the public pages are counted in it too. Its script is not loaded.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

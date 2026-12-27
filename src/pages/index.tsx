@@ -27,6 +27,7 @@ import {
 import { useI18n, usePageTitle } from "@/lib/i18n";
 import { readPrefs, savePrefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
+import { useVisit } from "@/lib/visit";
 
 export const Route = createFileRoute("/")({
   validateSearch: parseSearch,
@@ -83,6 +84,7 @@ function useCurrentDay(ready: unknown): string | null {
 function EventsPage() {
   const { t, f } = useI18n();
   usePageTitle();
+  useVisit();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const now = today();
@@ -104,7 +106,6 @@ function EventsPage() {
         replace: true,
       });
     }
-    void api("/visit", "POST").catch(() => {});
     // Only on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

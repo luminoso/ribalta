@@ -23,6 +23,7 @@ services:
       - WIKI_CONTACT=${WIKI_CONTACT:-}
       - BYPARR_URL=${BYPARR_URL:-}
       - TRUST_PROXY=${TRUST_PROXY:-false}
+      - GOATCOUNTER_URL=${GOATCOUNTER_URL:-}
       - VAPID_SUBJECT=${VAPID_SUBJECT:-https://github.com}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
     volumes:

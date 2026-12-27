@@ -205,6 +205,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
         defaultSrc: ["'self'"],
         imgSrc: ["'self'", "data:"],
         styleSrc: ["'self'", "'unsafe-inline'"],
+        connectSrc: ["'self'", ...(config.goatcounter ? [new URL(config.goatcounter).origin] : [])],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],

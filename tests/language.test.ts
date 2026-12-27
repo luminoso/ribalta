@@ -11,7 +11,8 @@ import { atomFeed, renderPage } from "../server/public.ts";
 import { saveSiteInfo } from "../server/site.ts";
 import { digest } from "../server/push.ts";
 import { addDays } from "../server/scrape/dates.ts";
-import { lisbonNow } from "../server/env.ts";
+import { config, countUrl, lisbonNow } from "../server/env.ts";
+import { createApp } from "../server/app.ts";
 
 const event = (over: Partial<EventItem>): EventItem => ({
   id: 7,
@@ -156,4 +157,35 @@ test("a link to an event previews that event, any other link the site", () => {
     assert.match(tag(site, "description")!, /in and around Aveiro, on one page/);
     assert.equal(tag(site, "image"), "https://x.pt/share.jpg");
   }
+});
+
+test("GoatCounter is off until it has a usable address, and then allowed by the page's policy", async () => {
+  for (const site of [
+    "https://stats.example.com",
+    "https://stats.example.com/",
+    "https://stats.example.com/count",
+  ]) {
+    assert.equal(countUrl(site), "https://stats.example.com/count");
+  }
+  assert.equal(countUrl("https://example.com/stats/"), "https://example.com/stats/count");
+  for (const bad of ["", "stats.example.com", "stats.example.com:8080", "javascript:alert(1)"]) {
+    assert.equal(countUrl(bad), "");
+  }
+
+  const db = openDb(":memory:");
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const read = async () => ({
+    policy: (await createApp(db).request("/api/push/key")).headers.get("content-security-policy")!,
+    meta: /name="goatcounter" content="([^"]*)"/.exec(
+      renderPage(page, db, "en", "https://x.pt"),
+    )?.[1],
+  });
+  const off = await read();
+  assert.match(off.policy, /connect-src 'self';/);
+  assert.equal(off.meta, "");
+  config.goatcounter = countUrl("https://example.com/stats");
+  const on = await read();
+  config.goatcounter = "";
+  assert.match(on.policy, /connect-src 'self' https:\/\/example\.com;/);
+  assert.equal(on.meta, "https://example.com/stats/count");
 });

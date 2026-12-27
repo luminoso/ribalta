@@ -49,6 +49,17 @@ function readOidc(): { oidc: Oidc | null; problem: string | null } {
 }
 const { oidc, problem: oidcProblem } = readOidc();
 
+/** The address page views go to, from the address of a GoatCounter site. */
+export function countUrl(site: string): string {
+  if (!site) return "";
+  const url = URL.parse(site);
+  if (!url || !/^https?:$/.test(url.protocol)) {
+    console.error(`GOATCOUNTER_URL "${site}" is not a web address, so GoatCounter is off`);
+    return "";
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\/count$/, "")}/count`;
+}
+
 export const config = {
   version: pkg.version as string,
   port: Number(env.PORT ?? 8080),
@@ -74,6 +85,7 @@ export const config = {
   wikiContact: env.WIKI_CONTACT ?? "",
   /** Wikimedia allows 10 requests a minute, or 200 to clients that give a contact. */
   wikiPauseMs: env.WIKI_CONTACT ? 500 : 6500,
+  goatcounter: countUrl(env.GOATCOUNTER_URL ?? ""),
   vapidSubject: env.VAPID_SUBJECT ?? "https://github.com",
 };
 
@@ -95,6 +107,7 @@ export const ENV_NAMES = [
   "WIKI_CONTACT",
   "BYPARR_URL",
   "TRUST_PROXY",
+  "GOATCOUNTER_URL",
   "VAPID_SUBJECT",
   "OPENROUTER_API_KEY",
   ...CONTAINER_NAMES,
