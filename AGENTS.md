@@ -7,6 +7,7 @@ Ribalta reads the programme pages of venues once a day and shows every upcoming 
 - `npm run check`: a change is done when this passes. CI runs it too. Run `npm run build` before it.
 - `npm run dev`: the site on :5173 and the API on :8080. It reads real venue sites unless `SCRAPE_ON_START=false`, and asks Wikipedia unless `DESCRIBE_EVENTS=false`. Set `DATA_DIR` to a new folder to leave `data/` alone.
 - `node --test tests/<name>.test.ts`: one test file.
+- `npx playwright test -g "<title>"`: one browser test, against the last build. `npx playwright install chromium` gets the browser once.
 - `npm run lint`: ESLint and knip, which finds unused files, exports and packages.
 - `npm run format`: Prettier.
 
@@ -19,7 +20,7 @@ Node 22.18 or later runs the TypeScript in `server/` as it is, so there: write `
 - `server/sources.ts`: the built-in sources and their rules.
 - `shared/`: what both sides use. `types.ts` for what the API sends, `i18n.ts` for texts the server writes too.
 - `src/pages/`: one file per address. `src/components/`: what pages are made of, with the basic controls in `ui/`. `src/lib/`: the API client, texts, filters, preferences.
-- `tests/`: `node:test` against a real database in memory. No test uses the network: the ones that fetch start their own server.
+- `tests/`: `node:test` against a real database in memory. `tests/e2e/`: Playwright against the built site with the made-up events of `seed.ts`. No test uses the network: the ones that fetch start their own server.
 - `src/routeTree.gen.ts` comes from the build. Do not edit it.
 
 ## Rules
@@ -55,7 +56,8 @@ Node 22.18 or later runs the TypeScript in `server/` as it is, so there: write `
 2. Put its texts in both languages in `src/lib/i18n.tsx`.
 3. Link to it in `src/components/site-header.tsx`.
 4. Show what happens while it loads, when it fails and when there is nothing.
-5. Run `npm run build`, which adds it to the route tree, and list it at the top of the README.
+5. Run `npm run build`, which adds it to the route tree. The browser tests then check it by themselves, except that a `$parameter` or a state in the address needs a line in `tests/e2e/pages.ts`.
+6. List it at the top of the README.
 
 ## Add a setting
 

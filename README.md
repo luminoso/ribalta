@@ -401,14 +401,15 @@ Needs Node 22.18 or later.
 
 ```bash
 npm install
+npx playwright install chromium   # the browser for the tests
 npm run dev        # site on :5173, API on :8080
-npm run check      # formatting, types, lint and tests
+npm run check      # formatting, types, lint and tests; run npm run build first
 npm run scrape     # one reading from the command line; add -- <source-id> for one source
 ```
 
 The server is TypeScript that Node runs directly, in `server/`. The site is React, in `src/`. Types they share are in `shared/`. To run your own build in Docker, use `docker compose -f compose.yaml -f compose.build.yaml up -d --build`.
 
-GitHub Actions runs the same checks on every push and pull request, and also starts the image and signs in to it.
+The checks open every page in a browser, on a phone and on a desktop, light and dark. A page fails when it has an error, is wider than the screen, or breaks an accessibility rule that a program can test. GitHub Actions runs the same on every push and pull request, and also starts the image and signs in to it.
 
 ### Automatic updates
 

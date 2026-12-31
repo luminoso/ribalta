@@ -2,7 +2,7 @@
 //   smoke.mjs <container> <address>
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chromium } from "playwright";
+import { chromium } from "@playwright/test";
 
 const [container, address] = process.argv.slice(2);
 const logs = spawnSync("docker", ["logs", container], { encoding: "utf8" });

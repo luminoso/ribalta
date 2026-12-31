@@ -6,7 +6,17 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["dist", "data", "backups", "examples", ".impeccable", "src/routeTree.gen.ts"] },
+  {
+    ignores: [
+      "dist",
+      "data",
+      "backups",
+      "examples",
+      ".impeccable",
+      "test-results",
+      "src/routeTree.gen.ts",
+    ],
+  },
   { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" } },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
