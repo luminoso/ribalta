@@ -29,7 +29,7 @@ function NotFound() {
     <main className="shell py-24">
       <h1 className="text-2xl font-semibold">{t.notFound}</h1>
       <p className="mt-2 text-muted-foreground">{t.notFoundHelp}</p>
-      <Link to="/" className="link mt-4 inline-block">
+      <Link to="/" className="mt-4 inline-block link">
         {t.seeEvents}
       </Link>
     </main>

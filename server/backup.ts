@@ -37,10 +37,12 @@ export function listBackups(): BackupFile[] {
   return readdirSync(config.backupDir)
     .filter((name) => NAME.test(name))
     .sort((a, b) => stampOf(b).localeCompare(stampOf(a)))
-    .map((name) => {
-      const { size, mtime } = statSync(join(config.backupDir, name));
-      return { name, size, at: mtime.toISOString() };
-    });
+    .map(fileInfo);
+}
+
+function fileInfo(name: string): BackupFile {
+  const { size, mtime } = statSync(join(config.backupDir, name));
+  return { name, size, at: mtime.toISOString() };
 }
 
 export function readBackup(name: string): Buffer | null {
@@ -58,7 +60,7 @@ function check(path: string): void {
       db.prepare(`SELECT count(*) FROM ${table}`).get();
     }
   } catch (e) {
-    throw new Error(`This is not a working backup (${(e as Error).message})`);
+    throw new Error(`This is not a working backup (${(e as Error).message})`, { cause: e });
   } finally {
     db.close();
   }
@@ -81,11 +83,12 @@ const envFile = () =>
 /** Names of the .env settings that are different here. Their values stay out of the answer. */
 function envDifferences(file: string): string[] {
   const theirs = new Map(
-    file
-      .split("\n")
-      .map((l) => /^([A-Z_]+)='(.*)'$/.exec(l))
-      .filter((m) => m !== null)
-      .map((m) => [m[1]!, m[2]!.replaceAll("'\\''", "'")]),
+    file.split("\n").flatMap((line): [string, string][] => {
+      const [, name, value] = /^([A-Z_]+)='(.*)'$/.exec(line) ?? [];
+      return name === undefined || value === undefined
+        ? []
+        : [[name, value.replaceAll("'\\''", "'")]];
+    }),
   );
   return ENV_NAMES.filter(
     (n) =>
@@ -133,7 +136,7 @@ export function backUp(db: DatabaseSync, keep: number): BackupFile {
   for (const old of listBackups().slice(keep)) {
     rmSync(join(config.backupDir, old.name), { force: true });
   }
-  return listBackups().find((b) => b.name === name)!;
+  return fileInfo(name);
 }
 
 /** Unpacks and checks a backup, and hands over its database as a file for as long as `use` runs. */
@@ -142,7 +145,7 @@ function open<T>(archive: Uint8Array, use: (file: string, env: string) => T): T 
   try {
     files = unpack(archive);
   } catch (e) {
-    throw new Error(`This is not a backup archive (${(e as Error).message})`);
+    throw new Error(`This is not a backup archive (${(e as Error).message})`, { cause: e });
   }
   const data = files.get("events.db");
   if (!data) throw new Error("This archive has no events.db in it");

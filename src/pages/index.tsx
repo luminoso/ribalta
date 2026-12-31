@@ -1,7 +1,7 @@
 import type { EventItem, EventsResponse } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { EventSheet } from "@/components/event-sheet";
 import { EventsTable, type Sort } from "@/components/events-table";
 import { FilterBar, type Options, type View } from "@/components/filter-bar";
@@ -88,7 +88,7 @@ function EventsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const now = today();
-  const { data, error, refetch, isPending } = useQuery({
+  const { data, dataUpdatedAt, error, refetch, isPending } = useQuery({
     queryKey: ["events"],
     queryFn: () => api<EventsResponse>("/events"),
   });
@@ -97,7 +97,7 @@ function EventsPage() {
   const filters = useMemo(() => toFilters(search), [search]);
 
   // A bare address restores the reader's last filters; a link with its own filters wins.
-  useEffect(() => {
+  const restore = useEffectEvent(() => {
     const saved = readPrefs().search;
     const { event, ...own } = search;
     if (saved && Object.keys(own).length === 0) {
@@ -106,9 +106,9 @@ function EventsPage() {
         replace: true,
       });
     }
-    // Only on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  // Only on arrival.
+  useEffect(() => restore(), []);
 
   const apply = (next: Search) => {
     const { event: _, ...kept } = next;
@@ -128,7 +128,7 @@ function EventsPage() {
       setSort({ key: "day", down: false });
       requestAnimationFrame(() => {
         const rows = [...document.querySelectorAll<HTMLElement>("[data-day]")];
-        const target = rows.find((r) => r.dataset.day! >= day) ?? rows.at(-1);
+        const target = rows.find((r) => (r.dataset.day ?? "") >= day) ?? rows.at(-1);
         target?.scrollIntoView({ block: "start", behavior: "smooth" });
       });
     },
@@ -136,7 +136,7 @@ function EventsPage() {
   );
 
   const stale = data?.updatedAt
-    ? Date.now() - Date.parse(data.updatedAt) > STALE_HOURS * 3_600_000
+    ? dataUpdatedAt - Date.parse(data.updatedAt) > STALE_HOURS * 3_600_000
     : false;
 
   return (

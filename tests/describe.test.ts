@@ -46,8 +46,8 @@ const server = createServer(async (req, res) => {
   };
   if (url.pathname === "/ai/chat/completions") {
     let body = "";
-    for await (const chunk of req) body += chunk;
-    asked.push(JSON.parse(body));
+    for await (const chunk of req) body += String(chunk);
+    asked.push(JSON.parse(body) as (typeof asked)[number]);
     if (keyRefused) {
       res.statusCode = 401;
       return json({ error: { message: "User not found." } });
@@ -78,16 +78,14 @@ const server = createServer(async (req, res) => {
   const [name, person] = Object.entries(PEOPLE)
     .flatMap(([n, l]) => l.map((p) => [n, p] as const))
     .find(([, p]) => p[0] === id)!;
-  const wikis = ["pt", "en", ..."abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"].slice(
-    0,
-    person[2],
-  );
+  const letters = Array.from("abcdefghijklmnopqrstuvwxyz");
+  const wikis = ["pt", "en", ...letters, ...letters].slice(0, person[2]);
   json({
     entities: {
       [id]: {
         descriptions: { en: { value: person[1] } },
-        sitelinks: Object.fromEntries([
-          ...wikis.map((w, i) => [
+        sitelinks: Object.fromEntries<{ title: string }>([
+          ...wikis.map((w, i): [string, { title: string }] => [
             `${w}${i > 1 ? i : ""}`.replace(/\d+/, (d) => "x".repeat(+d)) + "wiki",
             { title: name },
           ]),

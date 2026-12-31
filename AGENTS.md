@@ -7,6 +7,7 @@ Ribalta reads the programme pages of venues once a day and shows every upcoming 
 - `npm run check`: a change is done when this passes. CI runs it too. Run `npm run build` before it.
 - `npm run dev`: the site on :5173 and the API on :8080. It reads real venue sites unless `SCRAPE_ON_START=false`, and asks Wikipedia unless `DESCRIBE_EVENTS=false`. Set `DATA_DIR` to a new folder to leave `data/` alone.
 - `node --test tests/<name>.test.ts`: one test file.
+- `npm run lint`: ESLint and knip, which finds unused files, exports and packages.
 - `npm run format`: Prettier.
 
 Node 22.18 or later runs the TypeScript in `server/` as it is, so there: write `.ts` in relative imports, and use no enums, namespaces or parameter properties.
@@ -33,6 +34,11 @@ Node 22.18 or later runs the TypeScript in `server/` as it is, so there: write `
 - secrets: the AI key, passwords and session secrets never leave the server and are never logged.
 - readers: nothing is stored that identifies them. The README's Privacy section is a promise.
 - an empty or failed page is never read as "everything was cancelled".
+- the linter: fix the cause. Comments that silence it do nothing. When a rule is wrong for a file, the exception goes in `eslint.config.js` with its reason.
+- values that are always there: `must(value, "what it is")` from `shared/must.ts`, not `!`.
+- JSON from a column or a cookie: `Json.pipe(schema)` from `shared/schemas.ts`. Let old stored values pass: someone's server has them.
+- `shared/schemas.ts`: browser code imports only its types, through `types.ts`, or every reader downloads zod.
+- TypeScript stays at 6 until typescript-eslint accepts 7.
 - dependencies: 8 at runtime. Ask before you add one.
 - text for people: plain and short, no em dashes.
 
@@ -59,14 +65,16 @@ One that belongs to the installation is an environment variable. It goes in all 
 2. `ENV_NAMES` in the same file: backups then carry it.
 3. `.env.example`: a comment that says what it does, and the default.
 4. `compose.yaml`: `- NAME=${NAME:-default}`, with the same default.
-5. `README.md`: in the section about that feature.
+5. `README.md`: in the section about that feature, or under "Container settings" if it has none.
 6. `CHANGELOG.md`.
+
+`PORT`, `DATA_DIR`, `BACKUP_DIR`, `SCRAPE_ON_START`, `WIKIDATA_URL` and `WIKI_VIEWS_URL` are only in `server/env.ts` on purpose: the image or a developer sets them.
 
 Never rename one or change what a value means. One that an admin changes while it runs is a row in `settings` instead: `server/site.ts` is a short example, and `src/pages/admin/settings.tsx` its form.
 
 ## Finish
 
-- describe what users will notice under `## [Unreleased]` in `CHANGELOG.md`.
+- describe what users will notice under `## [Unreleased]` at the top of `CHANGELOG.md`. Add that heading when it is missing, with `### Added`, `### Changed` or `### Fixed` below it.
 - commit messages: one sentence in the imperative, such as "Add an About page and GoatCounter".
 - `update.yml` releases dependency updates every Tuesday, but not while `main` has unreleased work. Keep work on a branch until it can be released.
 

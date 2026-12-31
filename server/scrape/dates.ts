@@ -11,7 +11,7 @@ const YEAR = "(?:\\s*(?:de\\s+)?(20\\d{2}))?";
 const DAY = "(\\d{1,2})(?!\\d|h|:)";
 const DAY_MS = 86_400_000;
 
-export const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const dayMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
 export const addDays = (day: string, n: number) => isoDay(dayMs(day) + n * DAY_MS);
 
@@ -78,7 +78,7 @@ function resolveRange(
   );
 }
 
-const monthIndex = (name: string) => MONTHS.indexOf(name.slice(0, 3));
+const monthIndex = (name = "") => MONTHS.indexOf(name.slice(0, 3));
 
 function range(start: string, end: string): Session[] {
   if (end <= start) return [{ start }];
@@ -92,8 +92,9 @@ export function parseDates(input: string, today: string): Session[] {
   // Seconds since 1970, which is how scripts keep them.
   if (/^[12]\d{9}$/.test(input)) return [{ start: lisbonNow(new Date(Number(input) * 1000)) }];
   const raw = input.replace(/\b(20\d{2})\/(\d{2})\/(\d{2})\b/g, "$1-$2-$3");
-  const run = /^\s*(20\d{2}-\d{2}-\d{2})\s*(?:a|até|-|–)\s*(20\d{2}-\d{2}-\d{2})\s*$/i.exec(raw);
-  if (run) return range(run[1]!, run[2]!);
+  const [, from, until] =
+    /^\s*(20\d{2}-\d{2}-\d{2})\s*(?:a|até|-|–)\s*(20\d{2}-\d{2}-\d{2})\s*$/i.exec(raw) ?? [];
+  if (from && until) return range(from, until);
   const iso = [
     ...raw.matchAll(
       /(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?/g,
@@ -128,7 +129,7 @@ export function parseDates(input: string, today: string): Session[] {
     `\\b${DAY}(?:\\s*(?:de\\s+)?${MONTH}${YEAR})?\\s*(?:a|ate|-|–)\\s*${DAY}\\s*(?:de\\s+)?${MONTH}${YEAR}`,
     (m) => {
       const [d1, d2] = [Number(m[1]), Number(m[4])];
-      const [m1, m2] = [monthIndex(m[2] ?? m[5]!), monthIndex(m[5]!)];
+      const [m1, m2] = [monthIndex(m[2] ?? m[5]), monthIndex(m[5])];
       const found = resolveRange(
         (y) => makeDay(y, m1, d1),
         (y) => makeDay(y, m2, d2),
@@ -139,22 +140,22 @@ export function parseDates(input: string, today: string): Session[] {
     },
   );
   take(`\\bate\\s+(?:ao?\\s+(?:dia\\s+)?)?${DAY}\\s*(?:de\\s+)?${MONTH}${YEAR}`, (m) => {
-    const end = resolve(Number(m[1]), monthIndex(m[2]!), m[3], today, -1);
+    const end = resolve(Number(m[1]), monthIndex(m[2]), m[3], today, -1);
     return end ? (end > today ? [{ start: today, end }] : [{ start: end }]) : [];
   });
   take(`\\b(\\d{1,2}(?:\\s*(?:,|e|\\+)\\s*\\d{1,2})+)\\s*(?:de\\s+)?${MONTH}${YEAR}`, (m) =>
-    m[1]!.match(/\d+/g)!.flatMap((d) => {
-      const day = resolve(Number(d), monthIndex(m[2]!), m[3], today, -1);
+    (m[1]?.match(/\d+/g) ?? []).flatMap((d) => {
+      const day = resolve(Number(d), monthIndex(m[2]), m[3], today, -1);
       return day ? [{ start: day }] : [];
     }),
   );
   take(`\\b${DAY}\\s*(?:de\\s+)?${MONTH}${YEAR}`, (m) => {
-    const day = resolve(Number(m[1]), monthIndex(m[2]!), m[3], today, weekday);
+    const day = resolve(Number(m[1]), monthIndex(m[2]), m[3], today, weekday);
     return day ? [{ start: day }] : [];
   });
   if (!sessions.length) {
     take(`\\b${MONTH}${YEAR}\\s*(?:a|ate|-|–)\\s*${MONTH}${YEAR}`, (m) => {
-      const [m1, m2] = [monthIndex(m[1]!), monthIndex(m[3]!)];
+      const [m1, m2] = [monthIndex(m[1]), monthIndex(m[3])];
       const found = resolveRange(
         (y) => makeDay(y, m1, 1),
         (y) => isoDay(Date.UTC(y, m2 + 1, 0)),
@@ -175,7 +176,7 @@ export function parseDates(input: string, today: string): Session[] {
     const room = /\d\s*(?:h\d*|:\d\d)?\s*[—–]\s*([^—–\n]+)$/.exec(raw.trim())?.[1]?.trim();
     if (times.length) {
       return times.map((t) => ({
-        start: `${only.start}T${t[1]!.padStart(2, "0")}:${t[2] ?? t[3] ?? "00"}`,
+        start: `${only.start}T${(t[1] ?? "").padStart(2, "0")}:${t[2] ?? t[3] ?? "00"}`,
         ...(room ? { room } : {}),
       }));
     }

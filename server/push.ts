@@ -7,7 +7,7 @@ import { createFormat, LANGS, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
 import { nextSession, type EventItem } from "../shared/types.ts";
 
 const list = z.array(z.string().max(120)).max(50).default([]);
-export const PushFilters = z.object({
+const PushFilters = z.object({
   categories: list,
   cities: list,
   venues: list,
@@ -75,7 +75,7 @@ async function send(db: DatabaseSync, row: Row, message: Message): Promise<boole
   }
 }
 
-export function matches(event: EventItem, filters: z.infer<typeof PushFilters>): boolean {
+function matches(event: EventItem, filters: z.infer<typeof PushFilters>): boolean {
   const ok = (chosen: string[], value: string | null) =>
     chosen.length === 0 || (value !== null && chosen.includes(value));
   return (
@@ -90,7 +90,7 @@ export function digest(events: EventItem[], lang: Lang): Message {
   const { dayMonth } = createFormat(lang);
   const today = lisbonNow().slice(0, 10);
   const shortDate = (e: EventItem) =>
-    dayMonth((nextSession(e.sessions, today) ?? e.sessions[0]!).start);
+    dayMonth((nextSession(e.sessions, today) ?? e.sessions[0])?.start ?? today);
   const [first] = events;
   if (events.length === 1 && first) {
     return {
@@ -109,7 +109,7 @@ export async function notifyNew(db: DatabaseSync, events: EventItem[]): Promise<
   if (!events.length) return 0;
   const rows = db.prepare("SELECT * FROM push_subscriptions").all() as unknown as Row[];
   const results = await Promise.all(
-    rows.map((row) => {
+    rows.map(async (row) => {
       const filters = PushFilters.parse(JSON.parse(row.filters));
       const mine = events.filter((e) => matches(e, filters));
       return mine.length ? send(db, row, digest(mine, filters.lang)) : false;

@@ -30,7 +30,8 @@ const dayLabel = (day: string) =>
 function Visits({ days }: { days: AdminStats["days"] }) {
   const max = Math.max(1, ...days.map((d) => d.views));
   const views = days.reduce((n, d) => n + d.views, 0);
-  const today = days.at(-1)!;
+  const [first, today] = [days[0], days.at(-1)];
+  if (!first || !today) return null;
   return (
     <section>
       <h2 className="text-lg font-bold">Page views, last 30 days</h2>
@@ -52,14 +53,14 @@ function Visits({ days }: { days: AdminStats["days"] }) {
           </div>
         ))}
       </div>
-      <div className="data mt-1 flex justify-between text-sm text-muted-foreground" aria-hidden>
-        <span>{dayLabel(days[0]!.day)}</span>
+      <div className="mt-1 flex justify-between data text-sm text-muted-foreground" aria-hidden>
+        <span>{dayLabel(first.day)}</span>
         <span>highest {max === 1 && views === 0 ? 0 : max}</span>
         <span>today</span>
       </div>
       <details className="mt-2 text-sm">
-        <summary className="link cursor-pointer">Show as a table</summary>
-        <table className="data mt-2 w-full max-w-sm text-left tabular-nums [&_td]:border-t [&_td]:py-1">
+        <summary className="cursor-pointer link">Show as a table</summary>
+        <table className="mt-2 w-full max-w-sm text-left data tabular-nums [&_td]:border-t [&_td]:py-1">
           <thead>
             <tr>
               <th scope="col">Day</th>
@@ -176,7 +177,7 @@ function Overview() {
               <span className="w-32">
                 <StateLabel state={r.status} />
               </span>
-              <span className="data w-32 text-muted-foreground">{when(r.startedAt)}</span>
+              <span className="w-32 data text-muted-foreground">{when(r.startedAt)}</span>
               <span>{runScope(r.sources)}</span>
               <span className="text-muted-foreground">
                 {changeSummary(r.sources.map((x) => x.changes))}
@@ -187,7 +188,7 @@ function Overview() {
         {runs.data?.length === 0 && (
           <p className="text-muted-foreground">Nothing has been read yet.</p>
         )}
-        <Link to="/admin/runs" className="link mt-3 inline-block">
+        <Link to="/admin/runs" className="mt-3 inline-block link">
           All activity
         </Link>
       </section>

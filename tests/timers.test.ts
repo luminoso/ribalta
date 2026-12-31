@@ -99,7 +99,8 @@ test("a backup is one private archive that any tool can open, and old ones go", 
     readFileSync(join(dir, "settings.env"), "utf8"),
     /PUBLIC_URL='https:\/\/it'\\''s\.test'/,
   );
-  assert.equal(JSON.parse(readFileSync(join(dir, "backup.json"), "utf8")).version, config.version);
+  const about = JSON.parse(readFileSync(join(dir, "backup.json"), "utf8")) as { version: string };
+  assert.equal(about.version, config.version);
   openDb(join(dir, "events.db")).close();
 
   const names = [

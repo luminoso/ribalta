@@ -43,7 +43,7 @@ export function StateLabel({ state }: { state: StateName }) {
 export const sourceState = (s: SourceRow): StateName =>
   !s.enabled ? "paused" : !s.lastRun ? "waiting" : s.lastRun.ok ? "ok" : "failed";
 
-export const CHANGE_WORDS: Record<ChangeKind, string> = {
+const CHANGE_WORDS: Record<ChangeKind, string> = {
   new: "new",
   returned: "listed again",
   soldOut: "sold out",

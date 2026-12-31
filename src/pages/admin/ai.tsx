@@ -1,4 +1,5 @@
 import type { AiModel, AiProvider, AiSettings, AiTest } from "@shared/types";
+import { must } from "@shared/must";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -37,14 +38,19 @@ function AiPage() {
 function Settings({ settings }: { settings: AiSettings }) {
   const client = useQueryClient();
   const [provider, setProvider] = useState(settings.provider);
-  const current = settings.providers.find((p) => p.id === provider)!;
+  const settingsOf = (id: AiProvider) =>
+    must(
+      settings.providers.find((p) => p.id === id),
+      `settings of ${id}`,
+    );
+  const current = settingsOf(provider);
   const [baseUrl, setBaseUrl] = useState(current.baseUrl);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState(current.model);
   const [describe, setDescribe] = useState(settings.describe);
   const [query, setQuery] = useState("");
   const pick = (id: AiProvider) => {
-    const next = settings.providers.find((p) => p.id === id)!;
+    const next = settingsOf(id);
     setProvider(id);
     setBaseUrl(next.baseUrl);
     setModel(next.model);
@@ -158,11 +164,7 @@ function Settings({ settings }: { settings: AiSettings }) {
           />
         </label>
         <label className="flex items-start gap-2.5">
-          <Checkbox
-            className="mt-1"
-            checked={describe}
-            onCheckedChange={(v) => setDescribe(v === true)}
-          />
+          <Checkbox className="mt-1" checked={describe} onCheckedChange={(on) => setDescribe(on)} />
           <span>
             <span className="font-medium">Describe every event</span>
             <span className="block text-sm text-muted-foreground">
@@ -256,17 +258,17 @@ function Settings({ settings }: { settings: AiSettings }) {
                         {m.name}
                       </button>
                       {m.name !== m.id && (
-                        <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                        <span className="block text-sm [overflow-wrap:anywhere] text-muted-foreground">
                           {m.id}
                         </span>
                       )}
                     </td>
                     {priced && (
                       <>
-                        <td className="data text-right tabular-nums">
+                        <td className="text-right data tabular-nums">
                           {m.promptPrice?.toFixed(2)}
                         </td>
-                        <td className="data text-right tabular-nums">
+                        <td className="text-right data tabular-nums">
                           {m.completionPrice?.toFixed(2)}
                         </td>
                       </>

@@ -6,6 +6,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The sentence the server gives with every error. */
+const reason = (data: unknown) =>
+  typeof data === "object" && data && "error" in data && typeof data.error === "string"
+    ? data.error
+    : null;
+
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -20,8 +26,8 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   } catch {
     throw new ApiError("The server could not be reached", 0);
   }
-  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok)
-    throw new ApiError(data?.error ?? `The server answered HTTP ${res.status}`, res.status);
+    throw new ApiError(reason(data) ?? `The server answered HTTP ${res.status}`, res.status);
   return data as T;
 }

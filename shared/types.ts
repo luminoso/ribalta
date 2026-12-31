@@ -1,3 +1,6 @@
+import type { z } from "zod";
+import type * as schemas from "./schemas.ts";
+
 export const CATEGORIES = [
   "music",
   "theatre",
@@ -14,15 +17,7 @@ export type Category = (typeof CATEGORIES)[number];
 
 export type Status = "on_sale" | "sold_out" | "unknown";
 
-/** Lisbon wall time: "2027-01-16T16:00", or "2027-01-16" when the source gives no time. */
-export interface Session {
-  start: string;
-  /** Last day (or last session) when the source only publishes a range. */
-  end?: string;
-  room?: string;
-  /** The day it was found, when the show was already listed with other sessions. */
-  newSince?: string;
-}
+export type Session = z.infer<typeof schemas.Session>;
 
 /** The first one that is not over. A run that has begun counts until its last day. */
 export const nextSession = (sessions: Session[], today: string): Session | undefined =>

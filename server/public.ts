@@ -105,8 +105,8 @@ export function renderPage(
 export function atomFeed(db: DatabaseSync, origin: string, lang: Lang): string {
   const self = `${origin}/feed.xml${lang === "en" ? "" : `?lang=${lang}`}`;
   const events = upcomingEvents(db)
-    .filter((e) => e.newSince)
-    .sort((a, b) => b.newSince!.localeCompare(a.newSince!) || b.id - a.id)
+    .flatMap((e) => (e.newSince ? [{ ...e, newSince: e.newSince }] : []))
+    .sort((a, b) => b.newSince.localeCompare(a.newSince) || b.id - a.id)
     .slice(0, 100);
   const updated = `${events[0]?.newSince ?? lisbonNow().slice(0, 10)}T00:00:00Z`;
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -146,7 +146,7 @@ export function publicStatus(
   const today = lisbonNow().slice(0, 10);
   // A run that began in an earlier month is on now.
   const monthOf = ({ sessions }: EventItem) => {
-    const { start } = nextSession(sessions, today) ?? sessions[0]!;
+    const start = (nextSession(sessions, today) ?? sessions[0])?.start ?? today;
     return (start < today ? today : start).slice(0, 7);
   };
   const events = upcomingEvents(db);

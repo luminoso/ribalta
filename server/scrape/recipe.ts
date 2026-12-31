@@ -13,7 +13,7 @@ const regex = z.string().refine(
       return false;
     }
   },
-  { message: "is not a valid regular expression" },
+  { error: "is not a valid regular expression" },
 );
 
 /** A CSS selector, or an object when an attribute, a pattern or a fixed value is needed. */
@@ -32,7 +32,7 @@ const Field = z.union([
       /** Read what follows the element, up to the next one matching this selector. */
       until: z.string().optional(),
     })
-    .refine((f) => f.sel || f.attr || f.const, { message: "needs sel, attr or const" }),
+    .refine((f) => f.sel || f.attr || f.const, { error: "needs sel, attr or const" }),
 ]);
 type Field = z.infer<typeof Field>;
 
@@ -225,7 +225,7 @@ export function parsePrice(text: string | null): string | null {
   if (!text) return null;
   if (/entrada (livre|gratuita)(?!\s+(para|a|até|aos)\b)/i.test(text)) return "0";
   const prices = [...text.replace(/descontos?[^.;\n]*/gi, " ").matchAll(PRICE)].map((m) =>
-    amount(m[1]!),
+    amount(m[1] ?? ""),
   );
   if (prices.length) return String(Math.min(...prices));
   return /\b(gratuito|grátis)/i.test(text) ? "0" : null;
@@ -274,7 +274,7 @@ function jsonLdEvents($: Doc, root: Node): JsonLdEvent[] {
     if (!node || typeof node !== "object") return;
     const n = node as Record<string, unknown>;
     if ([n["@type"]].flat().some((t) => typeof t === "string" && /(Event|Festival)$/.test(t))) {
-      found.push(n as JsonLdEvent);
+      found.push(n);
     } else {
       visit(n["@graph"]);
       visit(n["itemListElement"]);
@@ -364,7 +364,7 @@ export function parseListing(
 export function nextPage(html: string, recipe: Recipe, base: string): string | null {
   if (!recipe.next) return null;
   const $ = cheerio.load(html);
-  return absolute(read($, $.root() as unknown as Node, recipe.next), base);
+  return absolute(read($, $.root(), recipe.next), base);
 }
 
 function parseCards(
@@ -381,10 +381,10 @@ function parseCards(
         .find(recipe.item)
         .toArray()
         .map((el) => ({
-          node: $(el) as Node,
-          ld: recipe.jsonld ? jsonLdEvents($, $(el) as Node)[0] : undefined,
+          node: $(el),
+          ld: recipe.jsonld ? jsonLdEvents($, $(el))[0] : undefined,
         }))
-    : jsonLdEvents($, body).map((ld) => ({ node: $([]) as unknown as Node, ld }));
+    : jsonLdEvents($, body).map((ld) => ({ node: $([]), ld }));
 
   let f = recipe.fields;
   if (!cards.length && recipe.single) {
@@ -446,15 +446,17 @@ function parseCards(
 /** The first card stands for all: its link is the next performance. */
 function mergeByTitle(items: Parsed[], host: string): Parsed[] {
   const good = items.filter((i) => !i.problem && !i.excludedBy);
-  const merged = [...Map.groupBy(good, (i) => slug(i.title))].map(([title, all]) => {
+  const merged = [...Map.groupBy(good, (i) => slug(i.title))].flatMap(([title, all]) => {
+    const [first] = all;
+    if (!first) return [];
     const prices = all.map((i) => i.price).filter((p) => p !== null);
     return {
-      ...all[0]!,
+      ...first,
       key: `${host}#${title}`,
       sessions: mergeSessions(all.flatMap((i) => i.sessions)),
       price: prices.length ? String(Math.min(...prices.map(Number))) : null,
       // Tickets are left as long as one performance has some.
-      status: all.find((i) => i.status !== "sold_out")?.status ?? all[0]!.status,
+      status: all.find((i) => i.status !== "sold_out")?.status ?? first.status,
     };
   });
   return [...merged, ...items.filter((i) => i.problem || i.excludedBy)];

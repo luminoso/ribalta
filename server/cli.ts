@@ -1,3 +1,4 @@
+import { must } from "../shared/must.ts";
 import { newPassword } from "./auth.ts";
 import { restore } from "./backup.ts";
 import { openDataDb } from "./db.ts";
@@ -17,7 +18,7 @@ if (command === "scrape") {
     const ids = db.prepare("SELECT id FROM sources").all() as { id: string }[];
     throw new Error(`No source "${arg}". There are: ${ids.map((s) => s.id).join(", ")}`);
   }
-  const run = startRun(db, "cli", arg)!;
+  const run = must(startRun(db, "cli", arg), "a reading, because one is in progress");
   await run.done;
   console.log("Read. Now looking up what the events are about. Stopping here loses nothing");
   await run.described;

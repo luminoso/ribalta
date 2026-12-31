@@ -1,0 +1,66 @@
+// @ts-check
+// An exception to a rule goes here, per file and with its reason. Inline comments do nothing.
+import js from "@eslint/js";
+import reactHooks from "eslint-plugin-react-hooks";
+import { defineConfig } from "eslint/config";
+import tseslint from "typescript-eslint";
+
+export default defineConfig(
+  { ignores: ["dist", "data", "backups", "examples", ".impeccable", "src/routeTree.gen.ts"] },
+  { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" } },
+  js.configs.recommended,
+  tseslint.configs.strictTypeChecked,
+  { languageOptions: { parserOptions: { projectService: true } } },
+  {
+    rules: {
+      "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+      "@typescript-eslint/no-confusing-void-expression": [
+        "error",
+        { ignoreArrowShorthand: true, ignoreVoidReturningFunctions: true },
+      ],
+      // "_" says that a value is left out on purpose.
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", ignoreRestSiblings: true },
+      ],
+    },
+  },
+
+  { files: ["src/**/*.{ts,tsx}"], extends: [reactHooks.configs.flat.recommended] },
+  // Plain JavaScript, which TypeScript does not check here.
+  { files: ["**/*.{js,mjs}"], extends: [tseslint.configs.disableTypeChecked] },
+  {
+    files: ["scripts/**"],
+    languageOptions: { globals: { process: true, console: true, URL: true } },
+  },
+  {
+    files: ["public/**"],
+    languageOptions: {
+      globals: { self: true, clients: true, document: true, matchMedia: true, URL: true },
+    },
+  },
+
+  // The characters XML does not allow are named in order to remove them.
+  { files: ["server/public.ts"], rules: { "no-control-regex": "off" } },
+  // Marked as deprecated only to stand out: it allows plain HTTP, for a provider on this machine.
+  { files: ["server/oidc.ts"], rules: { "@typescript-eslint/no-deprecated": "off" } },
+  {
+    files: ["tests/**"],
+    rules: {
+      // A value that is missing fails the test, which is what the test is for.
+      "@typescript-eslint/no-non-null-assertion": "off",
+      // A helper takes the type of an answer from the test that asks for it.
+      "@typescript-eslint/no-unnecessary-type-parameters": "off",
+      // A request handler that throws ends the run, which is right.
+      "@typescript-eslint/no-misused-promises": [
+        "error",
+        { checksVoidReturn: { arguments: false } },
+      ],
+      // node:test waits for its tests by itself.
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: "test" }] },
+      ],
+    },
+  },
+);

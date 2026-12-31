@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { CATEGORIES, type FetchMode, type GeneratedRules } from "../../shared/types.ts";
+import { must } from "../../shared/must.ts";
 import { DEFAULT_SOURCES } from "../sources.ts";
 import { askModel, type Turn } from "./ai.ts";
 import { addressOf, fetchPage, visit } from "./fetch.ts";
@@ -81,8 +82,9 @@ export function skeleton(html: string, same = SAME): string {
     .addBack()
     .contents()
     .each((_, n) => {
-      if (n.type === "comment") $(n).remove();
-      else if (n.type === "text") {
+      // Numbers from the DOM standard: a comment, and text.
+      if (n.nodeType === 8) $(n).remove();
+      else if (n.nodeType === 3 && "data" in n) {
         const t = n.data.replace(/\s+/g, " ");
         n.data = t.length > 200 ? `${t.slice(0, 200)}...` : t;
       }
@@ -141,14 +143,15 @@ const DetailOut = z.object({
 });
 
 /** Drops the nulls, and writes a field that is only a selector as plain text. */
-export function compact(value: unknown): unknown {
+function compact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(compact);
   if (!value || typeof value !== "object") return value;
   const entries = Object.entries(value)
     .filter(([, v]) => v !== null && v !== false && v !== "")
     .map(([k, v]) => [k, compact(v)] as const)
     .filter(([k, v]) => k === "fields" || !isEmpty(v));
-  if (entries.length === 1 && entries[0]![0] === "sel") return entries[0]![1];
+  const [first] = entries;
+  if (entries.length === 1 && first?.[0] === "sel") return first[1];
   return Object.fromEntries(entries);
 }
 const isEmpty = (v: unknown) =>
@@ -157,7 +160,10 @@ const isEmpty = (v: unknown) =>
 // ---- The questions ----
 
 const example = (id: string) => {
-  const s = DEFAULT_SOURCES.find((d) => d.id === id)!;
+  const s = must(
+    DEFAULT_SOURCES.find((d) => d.id === id),
+    `the built-in source ${id}`,
+  );
   return `${s.url}\n${JSON.stringify(s.recipe, null, 1)}`;
 };
 
@@ -197,7 +203,7 @@ const DETAIL = `Now write the rules for an event's own page. The program opens i
 - date: every element with a date or session of this event. Set it whenever the page has dates, since they are often more exact than on the listing.
 - description: the text that says what the event is about. Not the cast, the ticket terms or the cookie notice.
 - price: text with an amount.
-- image: the poster, if this page has a larger one than the listing. Often { sel: "meta[property=\"og:image\"]", attr: "content" }.
+- image: the poster, if this page has a larger one than the listing. Often { sel: "meta[property="og:image"]", attr: "content" }.
 Leave a field null when the page does not have it.`;
 
 // ---- Checking the answers ----
@@ -349,14 +355,16 @@ export async function generateRules(
   if (listing.failure) problems = [...problems, listing.failure];
   const good = checkListing(html, recipe, parseListing(html, recipe, input.url, today)).good;
   // The first and the last are the least alike, so rules that fit both are more likely to last.
-  const picks = [...new Set([good[0]!, good.at(-1)!])].filter((e) => e.url);
-  const samples: { event: Parsed; html: string }[] = [];
+  const picks = [...new Set([good[0], good.at(-1)])].flatMap((event) =>
+    event?.url ? [{ event, url: event.url }] : [],
+  );
+  const samples: { event: Parsed; url: string; html: string }[] = [];
   report("Opening an event's own page");
   const { links } = visit(await addressOf(input.url));
-  for (const event of picks) {
+  for (const { event, url } of picks) {
     try {
       if (samples.length) await sleep(1000);
-      samples.push({ event, html: (await fetchPage(event.url!, input.fetchMode, links)).html });
+      samples.push({ event, url, html: (await fetchPage(url, input.fetchMode, links)).html });
     } catch (e) {
       problems = [
         ...problems,
@@ -364,14 +372,15 @@ export async function generateRules(
       ];
     }
   }
-  if (samples.length) {
+  const [first] = samples;
+  if (first) {
     const needsDate = good.some((e) => e.sessions.length === 0);
     const detail = await refine(
       db,
       [
         {
           role: "user",
-          content: `${DETAIL}\n\nThe listing's rules are done:\n${JSON.stringify(recipe)}\n\nPage: ${samples[0]!.event.url}\nEvent: ${samples[0]!.event.title}\n\n<page>\n${skeleton(samples[0]!.html)}\n</page>`,
+          content: `${DETAIL}\n\nThe listing's rules are done:\n${JSON.stringify(recipe)}\n\nPage: ${first.url}\nEvent: ${first.event.title}\n\n<page>\n${skeleton(first.html)}\n</page>`,
         },
       ],
       "event_page_rules",
@@ -381,7 +390,7 @@ export async function generateRules(
         const found: string[] = [];
         let score = 0;
         for (const s of samples) {
-          const d = parseDetail(s.html, next, today, s.event.url!);
+          const d = parseDetail(s.html, next, today, s.url);
           const page = `the page of ${quote([s.event])}`;
           if (d.sessions.length) score += 2;
           else if (next.detail?.date) found.push(`No date was understood on ${page}.`);
@@ -416,11 +425,11 @@ export async function generateRules(
     problems,
     tries,
     cost,
-    samples: samples.map(({ event, html: page }) => {
-      const d = parseDetail(page, recipe, today, event.url!);
+    samples: samples.map(({ event, url, html: page }) => {
+      const d = parseDetail(page, recipe, today, url);
       return {
         title: event.title,
-        url: event.url!,
+        url,
         sessions: d.sessions,
         description: d.description,
         price: d.price,

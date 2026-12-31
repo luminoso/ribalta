@@ -41,7 +41,7 @@ function Check({
 }) {
   return (
     <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted pointer-coarse:py-2.5">
-      <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      <Checkbox checked={checked} onCheckedChange={(on) => onChange(on)} />
       <span className="flex-1">{children}</span>
       {count !== undefined && <span className="data text-muted-foreground">{count}</span>}
     </label>
@@ -165,10 +165,23 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => 
 function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
   const { t } = useI18n();
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  // What was typed comes back as `value` a moment later. Only a change from elsewhere, such as
+  // "Clear", replaces the text: more may have been typed meanwhile.
+  const [seen, setSeen] = useState(value);
+  const [sent, setSent] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (value !== sent) {
+      setSent(value);
+      setText(value);
+    }
+  }
   useEffect(() => {
     if (text === value) return;
-    const timer = setTimeout(() => onChange(text), 200);
+    const timer = setTimeout(() => {
+      setSent(text);
+      onChange(text);
+    }, 200);
     return () => clearTimeout(timer);
   });
   return (
@@ -332,7 +345,7 @@ export function FilterBar({
         <span className="max-md:sr-only">{t.clear}</span>
       </Button>
 
-      <div className="flex items-center gap-3 md:ml-auto max-md:w-full max-md:justify-between">
+      <div className="flex items-center gap-3 max-md:w-full max-md:justify-between md:ml-auto">
         <p className="data text-[15px] text-muted-foreground" aria-live="polite">
           {result}
         </p>

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { nextSession, type EventItem, type SourceEvent } from "../shared/types.ts";
+import { nextSession, type EventItem, type Session, type SourceEvent } from "../shared/types.ts";
 import { briefOf } from "./brief.ts";
 import type { About } from "./describe.ts";
 import { lisbonNow } from "./env.ts";
@@ -35,7 +35,7 @@ export function toEvent(row: Record<string, unknown>): EventItem {
     url: row.url as string,
     price: row.price as string | null,
     status: row.status as EventItem["status"],
-    sessions: JSON.parse(row.sessions as string),
+    sessions: JSON.parse(row.sessions as string) as Session[],
     newSince: row.announced_at as string | null,
     firstSeen: row.first_seen as string,
     sources: row.sources ? (row.sources as string).split(",") : [],

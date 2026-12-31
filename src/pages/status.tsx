@@ -69,7 +69,7 @@ function StatusPage() {
             </p>
 
             <div className="mt-8">
-              <table className="w-full text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-4 md:[&_td]:pr-6 [&_td]:align-top [&_th]:pr-6 [&_th]:pb-2 [&_th]:font-semibold">
+              <table className="w-full text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-4 [&_td]:align-top md:[&_td]:pr-6 [&_th]:pr-6 [&_th]:pb-2 [&_th]:font-semibold">
                 <thead>
                   <tr>
                     <th scope="col">{t.source}</th>
@@ -119,7 +119,7 @@ function StatusPage() {
                       <td className="data text-[15px] max-md:hidden">
                         {s.lastChange ? f.ago(s.lastChange) : t.none}
                       </td>
-                      <td className="data text-right text-[15px]">{s.upcoming}</td>
+                      <td className="text-right data text-[15px]">{s.upcoming}</td>
                       <td className="max-md:hidden">
                         <Readings source={s} />
                       </td>

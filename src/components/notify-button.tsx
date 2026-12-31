@@ -20,7 +20,7 @@ export function NotifyButton({ filters }: { filters: Filters }) {
   const [saved, setSaved] = useState(() => readPrefs().push);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void pushState().then(setState);
+    void pushState().then(setState, () => setState("unsupported"));
   }, []);
 
   const describe = (f: { categories: string[]; cities: string[]; venues: string[] }) =>
@@ -72,7 +72,7 @@ export function NotifyButton({ filters }: { filters: Filters }) {
             <PopoverDescription>
               {t.notifyHelp} {now ? t.notifyFiltered(now) : t.notifyAll}
             </PopoverDescription>
-            <Button onClick={turnOn} disabled={busy}>
+            <Button onClick={() => void turnOn()} disabled={busy}>
               {t.notifyStart}
             </Button>
           </>
@@ -81,14 +81,14 @@ export function NotifyButton({ filters }: { filters: Filters }) {
           <>
             <PopoverDescription>{t.notifyCurrent(before)}</PopoverDescription>
             {now !== before && (
-              <Button onClick={turnOn} disabled={busy}>
+              <Button onClick={() => void turnOn()} disabled={busy}>
                 {now ? t.notifyUseFilters : t.notifyUseAll}
               </Button>
             )}
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => act(unsubscribe, t.notifyStopped)}
+              onClick={() => void act(unsubscribe, t.notifyStopped)}
             >
               {t.notifyStop}
             </Button>

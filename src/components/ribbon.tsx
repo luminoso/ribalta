@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { addDays, isWeekend, type Entry } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -38,7 +38,8 @@ export function Ribbon({
   const [cursor, setCursor] = useState<number | null>(null);
 
   useEffect(() => {
-    const el = scroller.current!;
+    const el = scroller.current;
+    if (!el) return;
     const observer = new ResizeObserver(() => setWidth(el.clientWidth));
     observer.observe(el);
     return () => observer.disconnect();
@@ -48,7 +49,7 @@ export function Ribbon({
     const totals = tally(all);
     // One event half a year after the rest would squeeze everything else, so it is only counted.
     const dates = [...totals.keys()];
-    const gap = dates.findIndex((d, i) => i > 0 && d > addDays(dates[i - 1]!, MAX_GAP_DAYS));
+    const gap = dates.findIndex((d, i) => i > 0 && d > addDays(dates[i - 1] ?? d, MAX_GAP_DAYS));
     const last = (gap > 0 ? dates[gap - 1] : dates.at(-1)) ?? now;
     const days: string[] = [];
     for (let d = now; d <= last || days.length < 28; d = addDays(d, 1)) days.push(d);
@@ -73,17 +74,18 @@ export function Ribbon({
   }, [currentIndex, column, total, width, hover]);
 
   const label = (i: number) => {
-    const n = counts.get(days[i]!) ?? 0;
-    return `${f.shortDate(days[i]!)}: ${n === 0 ? t.noEvents : t.events(n)}`;
+    const day = days[i] ?? now;
+    const n = counts.get(day) ?? 0;
+    return `${f.shortDate(day)}: ${n === 0 ? t.noEvents : t.events(n)}`;
   };
-  const indexAt = (e: PointerEvent) => {
+  const indexAt = (e: MouseEvent) => {
     const box = e.currentTarget.getBoundingClientRect();
     return Math.min(days.length - 1, Math.max(0, Math.floor((e.clientX - box.left) / column)));
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
     const at = cursor ?? Math.max(0, currentIndex);
-    const steps: Record<string, number> = {
+    const steps: Partial<Record<string, number>> = {
       ArrowRight: at + 1,
       ArrowUp: at + 1,
       ArrowLeft: at - 1,
@@ -93,13 +95,15 @@ export function Ribbon({
       Home: 0,
       End: days.length - 1,
     };
-    if (e.key === "Enter" || e.key === " ") onJump(days[at]!);
-    else if (e.key in steps) {
-      const next = Math.min(days.length - 1, Math.max(0, steps[e.key]!));
+    const to = steps[e.key];
+    if (e.key === "Enter" || e.key === " ") onJump(days[at] ?? now);
+    else if (to !== undefined) {
+      const next = Math.min(days.length - 1, Math.max(0, to));
       setCursor(next);
-      const el = scroller.current!;
+      const el = scroller.current;
       const x = next * column;
-      if (x < el.scrollLeft || x > el.scrollLeft + width - 20) el.scrollLeft = x - width / 2;
+      if (el && (x < el.scrollLeft || x > el.scrollLeft + width - 20))
+        el.scrollLeft = x - width / 2;
     } else return;
     e.preventDefault();
   };
@@ -109,6 +113,7 @@ export function Ribbon({
     const next = months[k + 1]?.i ?? days.length;
     return (next - m.i) * column >= 26;
   });
+  const [firstLater] = later;
   const barWidth = column > 4 ? column - 1.5 : column - 0.75;
   const share = (n: number) => (n / max) * 100;
 
@@ -116,7 +121,12 @@ export function Ribbon({
     <div className="relative">
       <div
         ref={scroller}
-        className="overflow-x-auto overflow-y-hidden rounded-sm [scrollbar-width:none]"
+        // For the label under the pointer. As state, it would draw every column again and again.
+        onScroll={(e) => {
+          const { scrollLeft, parentElement } = e.currentTarget;
+          parentElement?.style.setProperty("--scrolled", `${scrollLeft}px`);
+        }}
+        className="[scrollbar-width:none] overflow-x-auto overflow-y-hidden rounded-sm"
       >
         <div className="relative" style={{ width: total }}>
           <div
@@ -132,11 +142,8 @@ export function Ribbon({
             onPointerMove={(e) => e.pointerType === "mouse" && setHover(indexAt(e))}
             onPointerLeave={() => setHover(null)}
             onClick={(e) => {
-              const box = e.currentTarget.getBoundingClientRect();
-              const i = Math.floor((e.clientX - box.left) / column);
-              const day = days[Math.min(days.length - 1, Math.max(0, i))]!;
               setCursor(null);
-              onJump(day);
+              onJump(days[indexAt(e)] ?? now);
             }}
             onKeyDown={onKeyDown}
             onBlur={() => setCursor(null)}
@@ -185,7 +192,7 @@ export function Ribbon({
               <span
                 key={d}
                 aria-hidden
-                className="data absolute bottom-0 border-l pl-1 text-[13px] leading-4 text-muted-foreground"
+                className="absolute bottom-0 border-l pl-1 data text-[13px] leading-4 text-muted-foreground"
                 style={{ left: i * column }}
               >
                 {f.monthShort(d)}
@@ -193,32 +200,29 @@ export function Ribbon({
               </span>
             ))}
           </div>
-          {later.length > 0 && (
+          {firstLater && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onJump(later[0]!);
+                onJump(firstLater);
               }}
-              className="data link absolute right-0 bottom-0 cursor-pointer bg-background pl-2 text-[13px] leading-4"
+              className="absolute right-0 bottom-0 cursor-pointer bg-background pl-2 data text-[13px] leading-4 link"
             >
-              {t.later(later.length, f.monthShort(later[0]!))}
+              {t.later(later.length, f.monthShort(firstLater))}
             </button>
           )}
         </div>
       </div>
-      <p className="data pointer-events-none absolute top-0 right-0 max-sm:hidden bg-background/85 pl-1 text-[13px] leading-4 text-muted-foreground">
+      <p className="pointer-events-none absolute top-0 right-0 bg-background/85 pl-1 data text-[13px] leading-4 text-muted-foreground max-sm:hidden">
         {all.length > 0 && t.busiest(max)}
       </p>
       {pointed !== null && (
         <span
           aria-hidden
-          className="data pointer-events-none absolute top-full z-30 mt-1 -translate-x-1/2 rounded-md bg-foreground px-2 py-0.5 text-sm whitespace-nowrap text-background"
+          className="pointer-events-none absolute top-full z-30 mt-1 -translate-x-1/2 rounded-md bg-foreground px-2 py-0.5 data text-sm whitespace-nowrap text-background"
           style={{
-            left: Math.min(
-              width - 70,
-              Math.max(70, (pointed + 0.5) * column - (scroller.current?.scrollLeft ?? 0)),
-            ),
+            left: `clamp(70px, ${(pointed + 0.5) * column}px - var(--scrolled, 0px), 100% - 70px)`,
           }}
         >
           {label(pointed)}

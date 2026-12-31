@@ -130,7 +130,7 @@ function Editor({ source }: { source: SourceRow | null }) {
     },
   });
   const remove = useMutation({
-    mutationFn: () => api(`/admin/sources/${source!.id}`, "DELETE"),
+    mutationFn: (id: string) => api(`/admin/sources/${id}`, "DELETE"),
     onSuccess: async () => {
       await navigate({ to: "/admin/sources" });
       void client.invalidateQueries({ queryKey: ["admin", "sources"] });
@@ -138,7 +138,7 @@ function Editor({ source }: { source: SourceRow | null }) {
     onError: (e) => toast.error(e.message),
   });
   const restore = useMutation({
-    mutationFn: () => api<{ recipe: string }>(`/admin/sources/${source!.id}/default`),
+    mutationFn: (id: string) => api<{ recipe: string }>(`/admin/sources/${id}/default`),
     onSuccess: (d) => {
       setRecipe(d.recipe);
       toast.info("Original rules restored here. Save to use them");
@@ -174,7 +174,7 @@ function Editor({ source }: { source: SourceRow | null }) {
                     <Button
                       variant="destructive"
                       disabled={remove.isPending}
-                      onClick={() => remove.mutate()}
+                      onClick={() => remove.mutate(source.id)}
                     >
                       Delete source
                     </Button>
@@ -296,7 +296,7 @@ function Editor({ source }: { source: SourceRow | null }) {
                 readOnly={write.isPending}
                 value={recipe}
                 onChange={(e) => setRecipe(e.target.value)}
-                className="h-[28rem] resize-y bg-card font-mono text-[13px] leading-relaxed [field-sizing:fixed]"
+                className="[field-sizing:fixed] h-[28rem] resize-y bg-card font-mono text-[13px] leading-relaxed"
               />
             </Labelled>
           ) : (
@@ -335,7 +335,7 @@ function Editor({ source }: { source: SourceRow | null }) {
               Preview
             </Button>
             {source?.hasDefault && parser === "rules" && (
-              <Button variant="ghost" onClick={() => restore.mutate()}>
+              <Button variant="ghost" onClick={() => restore.mutate(source.id)}>
                 Restore original rules
               </Button>
             )}
@@ -492,7 +492,7 @@ function Preview({
             {used} of {result.matched} found would be used. Page read {when(result.fetchedAt)}
             {result.via === "byparr" ? " through Byparr" : ""}
             {result.cost > 0 && `, cost ${usd(result.cost)}`}.{" "}
-            <button type="button" className="link cursor-pointer" onClick={onRefetch}>
+            <button type="button" className="cursor-pointer link" onClick={onRefetch}>
               Download again
             </button>
           </p>

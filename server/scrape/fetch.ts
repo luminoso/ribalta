@@ -17,7 +17,7 @@ export const HEADERS = {
 };
 const MAX_CHARS = 8_000_000;
 
-export class BlockedError extends Error {}
+class BlockedError extends Error {}
 
 // ---- Where a venue's page may lead ----
 
@@ -130,7 +130,7 @@ async function direct(url: string, { agent }: Way): Promise<Page> {
   } catch (e) {
     if ((e as Error).cause instanceof PrivateAddress) throw (e as Error).cause;
     const cause = (e as { cause?: { code?: string } }).cause?.code;
-    throw new Error(`Could not reach the site (${cause ?? (e as Error).name})`);
+    throw new Error(`Could not reach the site (${cause ?? (e as Error).name})`, { cause: e });
   }
   const html = await decode(res);
   if ([401, 403, 429, 503].includes(res.status) || CHALLENGE.test(html.slice(0, 20_000))) {
@@ -153,7 +153,9 @@ async function byparr(url: string, way: Way): Promise<Page> {
       signal: AbortSignal.timeout(90_000),
     });
   } catch (e) {
-    throw new Error(`Could not reach Byparr at ${config.byparrUrl} (${(e as Error).name})`);
+    throw new Error(`Could not reach Byparr at ${config.byparrUrl} (${(e as Error).name})`, {
+      cause: e,
+    });
   }
   const body = (await res.json().catch(() => null)) as {
     detail?: unknown;

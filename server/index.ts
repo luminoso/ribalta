@@ -110,7 +110,9 @@ const server = serve({ fetch: app.fetch, port: config.port }, () => {
   );
   const { password, oidc } = methods(db);
   if (config.oidcProblem) console.error(`sign-in through a provider is off. ${config.oidcProblem}`);
-  if (oidc) console.log(`sign-in through ${config.oidc!.name}, redirect URI ${redirectUri()}`);
+  if (config.oidc) {
+    console.log(`sign-in through ${config.oidc.name}, redirect URI ${redirectUri()}`);
+  }
   if (!password && !oidc) console.warn("no way to sign in is set up, so the admin area is off");
   if (password && config.adminPassword && config.adminPassword.length < 12) {
     console.warn("ADMIN_PASSWORD is short. Use 12 characters or more");

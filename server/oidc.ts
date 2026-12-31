@@ -1,4 +1,5 @@
 import * as client from "openid-client";
+import { must } from "../shared/must.ts";
 import { config } from "./env.ts";
 
 /** Kept in the browser between leaving for the provider and coming back. */
@@ -13,9 +14,14 @@ export class NotAllowed extends Error {}
 const CALLBACK = "/api/admin/oidc/callback";
 export const redirectUri = () => `${config.publicUrl}${CALLBACK}`;
 
+function oidcSettings() {
+  if (!config.oidc) throw new Error("Sign-in through a provider is not set up");
+  return config.oidc;
+}
+
 let provider: Promise<client.Configuration> | null = null;
 function discover(): Promise<client.Configuration> {
-  const { issuer, clientId, clientSecret } = config.oidc!;
+  const { issuer, clientId, clientSecret } = oidcSettings();
   const url = new URL(issuer);
   provider ??= client
     .discovery(
@@ -27,7 +33,7 @@ function discover(): Promise<client.Configuration> {
       // Plain HTTP only for a provider on this same machine, as in the tests.
       url.protocol === "http:" ? { execute: [client.allowInsecureRequests] } : undefined,
     )
-    .catch((e) => {
+    .catch((e: unknown) => {
       // Asked again next time: the provider may just be restarting.
       provider = null;
       throw e;
@@ -54,7 +60,7 @@ export async function startSignIn(): Promise<{ url: URL; flow: Flow }> {
 
 /** Finishes the sign-in and returns the user's name. Throws NotAllowed for anyone not listed. */
 export async function finishSignIn(query: string, flow: Flow): Promise<string> {
-  const oidc = config.oidc!;
+  const oidc = oidcSettings();
   const settings = await discover();
   // The address is rebuilt from PUBLIC_URL, because behind a proxy the server sees another one.
   const tokens = await client.authorizationCodeGrant(
@@ -62,7 +68,7 @@ export async function finishSignIn(query: string, flow: Flow): Promise<string> {
     new URL(`${redirectUri()}${query}`),
     { pkceCodeVerifier: flow.verifier, expectedState: flow.state, expectedNonce: flow.nonce },
   );
-  const subject = tokens.claims()!.sub;
+  const subject = must(tokens.claims()?.sub, "who signed in, in the provider's answer");
   // Authelia gives names and groups here, not in the ID token.
   const user = await client.fetchUserInfo(settings, tokens.access_token, subject);
   const name = user.preferred_username ?? user.email ?? subject;

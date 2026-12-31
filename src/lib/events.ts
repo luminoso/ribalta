@@ -42,7 +42,7 @@ export function addDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 export const isWeekend = (day: string) => weekday(day) === 0 || weekday(day) === 6;
 
 export interface Newness {
@@ -52,14 +52,15 @@ export interface Newness {
 
 /** What is new about these sessions of an event: one that was added to a known show, or all of it. */
 export function newness(e: EventItem, sessions: Session[], now: string): Newness | null {
-  const recent = (day: string | null | undefined) => !!day && day > addDays(now, -NEW_FOR_DAYS);
+  const recent = (day: string | null | undefined): day is string =>
+    !!day && day > addDays(now, -NEW_FOR_DAYS);
   const added = sessions.find((s) => (s.end ?? s.start).slice(0, 10) >= now && recent(s.newSince));
-  if (added) return { what: "session", since: added.newSince! };
-  return recent(e.newSince) ? { what: "event", since: e.newSince! } : null;
+  if (added?.newSince) return { what: "session", since: added.newSince };
+  return recent(e.newSince) ? { what: "event", since: e.newSince } : null;
 }
 
 /** The best known name in it. 2 and up is "well known". */
-export const fameOf = (e: EventItem) => e.known[0]?.level ?? 0;
+const fameOf = (e: EventItem) => e.known[0]?.level ?? 0;
 
 export function period(when: When, now: string): [string, string] | null {
   if (when === "week") return [now, addDays(now, 6)];
@@ -172,7 +173,11 @@ const list = (s: string | undefined) => (s ? s.split("~") : []);
 const WHENS: When[] = ["week", "weekend", "month"];
 
 export function parseSearch(raw: Record<string, unknown>): Search {
-  const str = (v: unknown) => (v === undefined || v === "" ? undefined : String(v).slice(0, 500));
+  // The router reads "?q=2027" as a number and "?q=[1]" as a list.
+  const str = (v: unknown) =>
+    v === undefined || v === ""
+      ? undefined
+      : (typeof v === "string" ? v : JSON.stringify(v)).slice(0, 500);
   const s: Search = {};
   const set = <K extends keyof Search>(key: K, value: Search[K] | undefined) => {
     if (value !== undefined) s[key] = value;

@@ -77,8 +77,8 @@ const server = createServer(async (req, res) => {
   }
   if (req.url === "/v1/chat/completions") {
     let body = "";
-    for await (const chunk of req) body += chunk;
-    asked.push({ headers: req.headers, body: JSON.parse(body) });
+    for await (const chunk of req) body += String(chunk);
+    asked.push({ headers: req.headers, body: JSON.parse(body) as (typeof asked)[number]["body"] });
     res.setHeader("Content-Type", "application/json");
     return res.end(
       JSON.stringify({
@@ -118,7 +118,12 @@ beforeEach(() => {
   asked = [];
 });
 
-async function call<T>(path: string, method = "GET", body?: unknown, signedIn = true) {
+async function call<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signedIn = true,
+): Promise<{ status: number; data: T }> {
   const res = await app.request(`/api/admin${path}`, {
     method,
     headers: {
@@ -317,7 +322,7 @@ test("rules that work are kept when the model fails later", async () => {
   answers = [rules("li.show"), { nonsense: true }];
   const job = await write();
   assert.ok(job.state === "done");
-  assert.equal(JSON.parse(job.result.recipe).item, "li.show");
+  assert.equal((JSON.parse(job.result.recipe) as { item: string }).item, "li.show");
   assert.match(job.result.problems.join(" "), /did not match/);
 });
 

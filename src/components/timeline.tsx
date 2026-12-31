@@ -42,7 +42,7 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
           </p>
         )}
         <FameLine event={e} />
-        <p className="data mt-0.5 flex flex-wrap items-center gap-x-2 text-[15px] md:hidden">
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 data text-[15px] md:hidden">
           <span className="text-muted-foreground">{category(e.category)}</span>
           {soldOut ? <SoldOutLabel /> : cost && <span>{cost}</span>}
         </p>
@@ -50,7 +50,7 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
       <span className="data text-[15px] text-muted-foreground max-md:hidden">
         {category(e.category)}
       </span>
-      <span className="data text-right text-[15px] max-md:hidden">
+      <span className="text-right data text-[15px] max-md:hidden">
         {soldOut ? <SoldOutLabel /> : cost}
       </span>
       <Poster
@@ -85,7 +85,7 @@ export function Timeline({ entries, now }: { entries: Entry[]; now: string }) {
                   <span className="block font-day text-4xl leading-[0.85] font-bold sm:text-[44px]">
                     {Number(day.slice(8))}
                   </span>
-                  <span className="data mt-1 block text-base leading-tight text-muted-foreground">
+                  <span className="mt-1 block data text-base leading-tight text-muted-foreground">
                     {day === now ? t.today : f.weekdayShort(day)}
                   </span>
                 </div>

@@ -125,7 +125,10 @@ test("a session cannot be edited, and ends when its way in is closed", () => {
   const { value } = createSession(db, "password", "admin");
   assert.equal(readSession(db, value), "admin");
   const [payload, mac] = value.split(".");
-  const longer = { ...JSON.parse(Buffer.from(payload!, "base64url").toString()), until: 9e15 };
+  const longer = {
+    ...(JSON.parse(Buffer.from(payload!, "base64url").toString()) as object),
+    until: 9e15,
+  };
   for (const bad of [`${b64(longer)}.${mac}`, payload, `${payload}.`, "a.b", "", undefined]) {
     assert.equal(readSession(db, bad), null);
   }

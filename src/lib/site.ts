@@ -4,4 +4,4 @@ import type { SiteInfo } from "@shared/types";
 export const SITE: SiteInfo = JSON.parse(
   document.querySelector<HTMLMetaElement>('meta[name="site"]')?.content ||
     '{"name":"Ribalta","area":"","owner":""}',
-);
+) as SiteInfo;

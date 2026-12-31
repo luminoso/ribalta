@@ -1,5 +1,5 @@
 import { CATEGORY_LABELS, createFormat, isLang, plural, type Lang } from "@shared/i18n";
-import type { Category, ChangeKind } from "@shared/types";
+import type { ChangeKind } from "@shared/types";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { When } from "./events";
 import { SITE } from "./site";
@@ -343,10 +343,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
 export function useI18n() {
   const { lang, ...rest } = useContext(I18n);
+  const labels: Partial<Record<string, string>> = CATEGORY_LABELS[lang];
   return {
     ...rest,
     lang,
-    category: (c: string) => CATEGORY_LABELS[lang][c as Category] ?? c,
+    category: (c: string) => labels[c] ?? c,
   };
 }
 

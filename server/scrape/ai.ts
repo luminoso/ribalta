@@ -121,7 +121,7 @@ export async function listModels(db: DatabaseSync, id: AiProvider): Promise<AiMo
 }
 
 /** The page as text. Links and images become [L1] and [I1], so the model can only cite real ones. */
-export function pageToText(html: string, base: string) {
+function pageToText(html: string, base: string) {
   const $ = cheerio.load(html);
   $("script, style, noscript, svg, iframe, select, form").remove();
   const links: string[] = [];
@@ -246,8 +246,8 @@ export async function askModel<T extends z.ZodType>(
       },
       messages: [{ role: "system", content: system }, ...turns],
     }),
-  }).catch((e: Error) => {
-    throw new AiError(`The AI provider could not be reached (${e.name})`);
+  }).catch((e: unknown) => {
+    throw new AiError(`The AI provider could not be reached (${(e as Error).name})`);
   });
   const body = (await res.json().catch(() => null)) as {
     error?: { message?: string };
@@ -322,7 +322,7 @@ interface Article {
 }
 
 /** The articles of an RSS or Atom feed, or null for any other page. */
-export function readFeed(text: string, base: string): Article[] | null {
+function readFeed(text: string, base: string): Article[] | null {
   if (!/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<(rss|feed|rdf:RDF)\b/i.test(text)) return null;
   const $ = cheerio.load(text, { xml: true });
   return $("item, entry")
@@ -413,7 +413,8 @@ async function parseFeed(
     for (const e of asked.items) {
       if (e.problem || !e.sessions.length) continue;
       // Not the newspaper's name, which is what a missing venue becomes.
-      if (e.url && articles[e.url]) articles[e.url]!.push({ ...e, venue: e.venue ?? e.city });
+      const article = e.url ? articles[e.url] : undefined;
+      if (article) article.push({ ...e, venue: e.venue ?? e.city });
       else warnings.push(`Skipped "${e.title}": the model did not say which article it is from`);
     }
   }

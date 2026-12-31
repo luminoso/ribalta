@@ -1,6 +1,7 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
+import { toast } from "sonner";
 import { Credit } from "@/components/site-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -44,6 +45,14 @@ function AdminLayout() {
     queryKey: ["admin", "session"],
     queryFn: () => api<Session>("/admin/session"),
   });
+  const signOut = useMutation({
+    mutationFn: () => api("/admin/logout", "POST", {}),
+    onSuccess: async () => {
+      client.removeQueries({ queryKey: ["admin"] });
+      await session.refetch();
+    },
+    onError: (e) => toast.error(`You are still signed in. ${e.message}`),
+  });
   useEffect(() => {
     document.title = `Admin, ${SITE.name}`;
     document.documentElement.lang = "en";
@@ -76,14 +85,7 @@ function AdminLayout() {
               {session.data.who}
             </span>
             <ThemeToggle toDark="Use dark theme" toLight="Use light theme" />
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                await api("/admin/logout", "POST", {});
-                client.removeQueries({ queryKey: ["admin"] });
-                await session.refetch();
-              }}
-            >
+            <Button variant="ghost" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
               Sign out
             </Button>
           </div>
@@ -105,13 +107,13 @@ function SignIn({ session }: { session: Session | undefined }) {
   const [busy, setBusy] = useState(false);
   const reason = new URLSearchParams(location.search).get("signin");
   const provider = session?.provider;
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       await api("/admin/login", "POST", {
-        password: String(new FormData(e.currentTarget).get("password")),
+        password: new FormData(e.currentTarget).get("password"),
       });
       await client.invalidateQueries({ queryKey: ["admin"] });
     } catch (err) {
@@ -134,7 +136,10 @@ function SignIn({ session }: { session: Session | undefined }) {
         </a>
       )}
       {session?.password && (
-        <form onSubmit={submit} className={cn("grid gap-3", provider ? "mt-8" : "mt-4")}>
+        <form
+          onSubmit={(e) => void submit(e)}
+          className={cn("grid gap-3", provider ? "mt-8" : "mt-4")}
+        >
           <label className="grid gap-1.5">
             <span className="font-medium">Password</span>
             <Input
@@ -167,7 +172,7 @@ function SignIn({ session }: { session: Session | undefined }) {
           The server did not answer. Reload the page to try again.
         </p>
       )}
-      <Link to="/" className="link mt-6 justify-self-start">
+      <Link to="/" className="mt-6 justify-self-start link">
         Back to the events
       </Link>
     </main>

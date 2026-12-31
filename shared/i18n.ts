@@ -58,7 +58,7 @@ export function createFormat(lang: Lang) {
     monthLong: date({ month: "long", year: "numeric" }),
     shortDate: (day: string) => `${weekdayShort(day)}, ${dayMonth(day)}`,
 
-    sessionText(s: Session): string {
+    sessionText: (s: Session): string => {
       if (s.end) return `${dayMonth(s.start)} ${to} ${fullDate(s.end)}`;
       return s.start.length > 10 ? `${fullDate(s.start)}, ${s.start.slice(11)}` : fullDate(s.start);
     },

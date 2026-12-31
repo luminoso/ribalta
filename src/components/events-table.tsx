@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { NewLabel, SoldOutLabel } from "./event-bits";
 
-export type SortKey = "day" | "title" | "category" | "venue" | "price";
+type SortKey = "day" | "title" | "category" | "venue" | "price";
 export interface Sort {
   key: SortKey;
   down: boolean;
@@ -93,7 +93,7 @@ export function EventsTable({
               data-day={day}
               className={cn(
                 "group relative scroll-mt-(--day-scroll) [&>td]:border-b [&>td]:py-2 [&>td]:pr-4 [&>td]:align-top",
-                "[&>td:first-child]:pl-2 [&>td:last-child]:pr-2 sm:[&>td:first-child]:pl-4 sm:[&>td:last-child]:pr-4",
+                "[&>td:first-child]:pl-2 sm:[&>td:first-child]:pl-4 [&>td:last-child]:pr-2 sm:[&>td:last-child]:pr-4",
                 isWeekend(day) && "bg-sand",
               )}
             >
@@ -126,7 +126,7 @@ export function EventsTable({
                 {e.venue}
                 {e.city && !e.venue.includes(e.city) && `, ${e.city}`}
               </td>
-              <td className="data text-right text-[15px] whitespace-nowrap">
+              <td className="text-right data text-[15px] whitespace-nowrap">
                 {soldOut ? <SoldOutLabel /> : f.price(e)}
               </td>
             </tr>

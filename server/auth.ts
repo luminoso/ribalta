@@ -7,10 +7,13 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { Json } from "../shared/schemas.ts";
 import { config } from "./env.ts";
 import { getSetting, readSetting, setSetting } from "./db.ts";
 
-type Method = "password" | "oidc";
+const Method = z.enum(["password", "oidc"]);
+type Method = z.infer<typeof Method>;
 
 /** Sign-in through Authelia is one click, so those sessions can be short. */
 const SESSION_MS: Record<Method, number> = { password: 30 * 86_400_000, oidc: 86_400_000 };
@@ -74,25 +77,26 @@ export function createSession(db: DatabaseSync, method: Method, who: string) {
   return { value: `${payload}.${sign(db, method, payload)}`, maxAge: SESSION_MS[method] / 1000 };
 }
 
+/** What a session says. It proves nothing until its signature is checked. */
+const Payload = Json.pipe(z.object({ method: Method, who: z.string(), until: z.number() }));
+const readPayload = (payload: string) =>
+  Payload.safeParse(Buffer.from(payload, "base64url").toString()).data;
+
 /** The same person signed in again, for when the signing secret has just been replaced. */
 export function renewSession(db: DatabaseSync, value: string) {
-  const { method, who } = JSON.parse(Buffer.from(value.split(".")[0]!, "base64url").toString());
-  return createSession(db, method as Method, String(who));
+  const session = readPayload(value.split(".")[0] ?? "");
+  if (!session) throw new Error("The session cannot be read");
+  return createSession(db, session.method, session.who);
 }
 
 /** Who the session belongs to, or null when it is not valid (any more). */
 export function readSession(db: DatabaseSync, value: string | undefined): string | null {
   const [payload = "", mac = ""] = (value ?? "").split(".");
-  let session: { method?: unknown; who?: unknown; until?: unknown };
-  try {
-    session = JSON.parse(Buffer.from(payload, "base64url").toString()) ?? {};
-  } catch {
-    return null;
-  }
+  const session = readPayload(payload);
+  if (!session) return null;
   const { method, who, until } = session;
-  if (method !== "password" && method !== "oidc") return null;
   if (!methods(db)[method] || !same(mac, sign(db, method, payload))) return null;
-  return typeof until === "number" && until > Date.now() ? String(who) : null;
+  return until > Date.now() ? who : null;
 }
 
 // ---- Guessing passwords ----

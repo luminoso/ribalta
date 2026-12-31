@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 
 const env = process.env;
-const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const { version } = z
+  .object({ version: z.string() })
+  .parse(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")));
 
 const list = (v: string | undefined) =>
   (v ?? "")
@@ -10,7 +13,7 @@ const list = (v: string | undefined) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-export interface Oidc {
+interface Oidc {
   issuer: string;
   clientId: string;
   clientSecret: string;
@@ -61,7 +64,7 @@ export function countUrl(site: string): string {
 }
 
 export const config = {
-  version: pkg.version as string,
+  version,
   port: Number(env.PORT ?? 8080),
   dataDir: env.DATA_DIR ?? "./data",
   adminPassword: env.ADMIN_PASSWORD ?? "",
@@ -114,7 +117,7 @@ export const ENV_NAMES = [
 ];
 
 /** Where the venues are. Event times and "today" are always in this zone. */
-export const TZ = "Europe/Lisbon";
+const TZ = "Europe/Lisbon";
 
 /** The clock of whoever runs the server: timers, backups and times in the admin area. */
 export const SERVER_TZ = (() => {

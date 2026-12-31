@@ -7,7 +7,7 @@ const MAX_BYTES = 5_000_000;
 const KEEP_DAYS = 30;
 
 /** The type from the file itself. What a site claims is not proof, and SVG can carry scripts. */
-export function imageType(bytes: Uint8Array): string | null {
+function imageType(bytes: Uint8Array): string | null {
   const text = Buffer.from(bytes.subarray(0, 12)).toString("latin1");
   if (text.startsWith("\xff\xd8\xff")) return "image/jpeg";
   if (text.startsWith("\x89PNG")) return "image/png";

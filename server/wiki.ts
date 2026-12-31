@@ -129,14 +129,15 @@ async function search(name: string, category: Category, context: string): Promis
     ([site]) =>
       /^[a-z_]+wiki$/.test(site) && !/^(commons|species|meta|wikidata|sources)wiki$/.test(site),
   );
-  if (!pages.length) return null;
+  const [page] = pages;
+  if (!page) return null;
   const title = (lang: string) => entity?.sitelinks?.[`${lang}wiki`]?.title;
   let views = 0;
   for (const lang of ["pt", "en"]) {
     const t = title(lang);
     if (t) views += await monthlyViews(lang, t);
   }
-  const [site, first] = pages[0]!;
+  const [site, first] = page;
   const en = title("en");
   const pt = title("pt");
   const other = link(site.slice(0, -4), first.title);

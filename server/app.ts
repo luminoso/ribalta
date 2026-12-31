@@ -21,6 +21,7 @@ import type {
   AdminAction,
   AdminStats,
   AiProvider,
+  ChangeLog,
   EventsResponse,
   ImportResult,
   PreviewResult,
@@ -78,7 +79,9 @@ import { DEFAULT_SOURCES } from "./sources.ts";
 import { healthProblem } from "./maintenance.ts";
 import { saveSiteInfo, siteInfo, SiteInput } from "./site.ts";
 import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
-import { isLang, type Lang } from "../shared/i18n.ts";
+import { isLang, LANGS, type Lang } from "../shared/i18n.ts";
+import { must } from "../shared/must.ts";
+import { Json } from "../shared/schemas.ts";
 import { atomFeed, publicStatus, renderPage } from "./public.ts";
 
 const SESSION_COOKIE = "admin_session";
@@ -101,10 +104,10 @@ const recipeText = z
     }
     const parsed = Recipe.safeParse(json);
     if (parsed.success) return text;
-    const issue = parsed.error.issues[0]!;
+    const [issue] = parsed.error.issues;
     ctx.addIssue({
       code: "custom",
-      message: `Rules: ${issue.path.join(".") || "root"} ${issue.message}`,
+      message: `Rules: ${issue?.path.join(".") || "root"} ${issue?.message ?? "is wrong"}`,
     });
     return z.NEVER;
   });
@@ -145,6 +148,9 @@ function describeEdits(before: SourceRecord, after: z.infer<typeof SourceInput>)
   return edits.length ? `Edited ${before.name}: ${edits.join(", ")}` : null;
 }
 
+/** From the cookie that src/lib/prefs.ts writes. An unreadable one means no saved choice. */
+const SavedLang = Json.pipe(z.object({ lang: z.enum(LANGS) }));
+
 const FlowCookie = z.object({ state: z.string(), nonce: z.string(), verifier: z.string() });
 function parseFlow(cookie: string | undefined): Flow | null {
   try {
@@ -158,6 +164,11 @@ function parseFlow(cookie: string | undefined): Flow | null {
 function describeError(e: unknown): string {
   const error = e as Error & { error_description?: string; cause?: { message?: string } };
   return [error.message, error.error_description, error.cause?.message].filter(Boolean).join(": ");
+}
+
+/** Keeps the last ten. */
+function dropOldest(kept: Map<string, unknown>): void {
+  for (const key of [...kept.keys()].slice(0, -10)) kept.delete(key);
 }
 
 type AdminContext = Context<{ Variables: { who: string } }>;
@@ -241,7 +252,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   const body = async <T extends z.ZodType>(c: Context, schema: T) => {
     const parsed = schema.safeParse(await c.req.json().catch(() => null));
     return parsed.success
-      ? { data: parsed.data as z.infer<T>, error: null }
+      ? { data: parsed.data, error: null }
       : { data: null, error: parsed.error.issues[0]?.message ?? "Invalid request" };
   };
 
@@ -365,7 +376,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     sendSession(c, createSession(db, method, who));
     // Quoted, so a strange user name cannot fake a log line.
     console.log(`signed in: ${JSON.stringify(who)} by ${method} from ${clientIp(c)}`);
-    const way = method === "password" ? "the password" : config.oidc!.name;
+    const way = method === "password" ? "the password" : (config.oidc?.name ?? "the provider");
     log(c, who, "sign-in", `Signed in with ${way}`);
   };
 
@@ -484,8 +495,8 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       upcoming: events.length,
       soldOut: events.filter((e) => e.status === "sold_out").length,
       subscribers: subs.n,
-      viewsToday: days.at(-1)!.views,
-      visitorsToday: days.at(-1)!.visitors,
+      viewsToday: byDay.get(today)?.views ?? 0,
+      visitorsToday: byDay.get(today)?.visitors ?? 0,
       days,
       nextRun: timers.nextReading()?.toISOString() ?? null,
       running: isRunning(),
@@ -505,8 +516,8 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     excluded: r.excluded as number,
     cost: r.cost as number,
     error: r.error as string | null,
-    warnings: JSON.parse(r.warnings as string),
-    changes: JSON.parse(r.changes as string),
+    warnings: JSON.parse(r.warnings as string) as string[],
+    changes: JSON.parse(r.changes as string) as ChangeLog,
   });
 
   const perRun = db.prepare("SELECT * FROM run_sources WHERE run_id = ? ORDER BY started_at");
@@ -556,7 +567,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const page = items.slice(0, LIMIT);
     return c.json({
       items: page,
-      next: items.length > LIMIT ? page.at(-1)!.at : null,
+      next: items.length > LIMIT ? (page.at(-1)?.at ?? null) : null,
     } satisfies ActivityPage);
   });
   admin.post("/runs", async (c) => {
@@ -641,7 +652,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
        VALUES (?, ?, ?, 1, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM sources))`,
     ).run(id, data.name, data.url, data.fetchMode, data.parser, data.recipe, data.aiHint);
     changed(c, "source", `Added the source ${data.name} (${data.url})`);
-    return c.json(toSource(findSource(id)!), 201);
+    return c.json(toSource(must(findSource(id), `source ${id}`)), 201);
   });
   admin.put("/sources/:id", async (c) => {
     const id = c.req.param("id");
@@ -669,7 +680,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     );
     const edits = describeEdits(before, data);
     if (edits) changed(c, "source", edits);
-    return c.json(toSource(findSource(id)!));
+    return c.json(toSource(must(findSource(id), `source ${id}`)));
   });
   // Apart from the rest, so that neither can undo the other with what a page still remembers.
   admin.put("/sources/:id/enabled", async (c) => {
@@ -707,9 +718,10 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
         .prepare(
           "SELECT snapshot, snapshot_at, snapshot_via FROM sources WHERE id = ? AND url = ? AND snapshot IS NOT NULL",
         )
-        .get(from.sourceId, from.url) as Record<string, string> | undefined;
+        .get(from.sourceId, from.url) as
+        { snapshot: string; snapshot_at: string; snapshot_via: string } | undefined;
       if (s) {
-        page = { html: s.snapshot!, via: s.snapshot_via!, at: s.snapshot_at! };
+        page = { html: s.snapshot, via: s.snapshot_via, at: s.snapshot_at };
         cached = true;
       }
     }
@@ -719,7 +731,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     }
     pages.delete(from.url);
     pages.set(from.url, page);
-    if (pages.size > 10) pages.delete(pages.keys().next().value!);
+    dropOldest(pages);
     return { ...page, cached };
   };
   const PreviewInput = PageInput.extend({
@@ -786,7 +798,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const id = randomBytes(8).toString("hex");
     const report = (step: string) => jobs.set(id, { state: "working", step });
     report("Reading the page");
-    if (jobs.size > 10) jobs.delete(jobs.keys().next().value!);
+    dropOldest(jobs);
     void (async () => {
       try {
         const page = await loadPage(data, false);
@@ -876,7 +888,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       timers.replan();
       void describeEvents(db);
       // The secret that signs sessions came with the backup, so this session needs a new signature.
-      sendSession(c, renewSession(db, getCookie(c, SESSION_COOKIE)!));
+      sendSession(c, renewSession(db, getCookie(c, SESSION_COOKIE) ?? ""));
       changed(c, "backup", `Imported the backup ${name}`);
       return c.json({ page: settingsPage(), envDiffers } satisfies ImportResult);
     } catch (e) {
@@ -961,13 +973,8 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   const pageLang = (c: Context): Lang => {
     const asked = c.req.query("lang");
     if (isLang(asked)) return asked;
-    try {
-      const saved = JSON.parse(getCookie(c, "prefs") ?? "{}").lang;
-      if (isLang(saved)) return saved;
-    } catch {
-      // An unreadable cookie means no saved choice.
-    }
-    return browserLang(c.req.header("accept-language"));
+    const saved = SavedLang.safeParse(getCookie(c, "prefs"));
+    return saved.data?.lang ?? browserLang(c.req.header("accept-language"));
   };
   const index = (c: Context) => {
     if (!existsSync("./dist/index.html")) return c.text("Run npm run build first", 503);
@@ -976,9 +983,9 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     return c.html(renderPage(html, db, pageLang(c), origin(c), Number(c.req.query("event"))));
   };
   app.get("/", index);
-  app.get("/manifest.webmanifest", async (c) => {
+  app.get("/manifest.webmanifest", (c) => {
     const { name } = siteInfo(db);
-    const file = JSON.parse(readFileSync("./dist/manifest.webmanifest", "utf8"));
+    const file = JSON.parse(readFileSync("./dist/manifest.webmanifest", "utf8")) as object;
     return c.json({ ...file, name, short_name: name }, 200, {
       "Content-Type": "application/manifest+json",
     });

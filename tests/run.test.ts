@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import type { ChangeLog } from "../shared/types.ts";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
@@ -59,7 +60,7 @@ const server = createServer((req, res) => {
   if (req.url === "/ai/chat/completions") {
     aiCalls++;
     let question = "";
-    req.on("data", (part) => (question += part));
+    req.on("data", (part) => (question += String(part)));
     req.on("end", () => (aiAsked = question));
     res.setHeader("Content-Type", "application/json");
     res.end(
@@ -151,10 +152,12 @@ const run = async () => {
   return {
     ok: r.ok === 1,
     error: r.error as string | null,
-    changes: JSON.parse(r.changes as string),
+    changes: JSON.parse(r.changes as string) as ChangeLog,
     warnings: JSON.parse(r.warnings as string) as string[],
   };
 };
+const rulesIn = (recipe: string) =>
+  JSON.parse(recipe) as { fields: { date?: string }; detail?: object };
 const titles = () => upcomingEvents(db).map((e) => e.title);
 
 test("the first run is a baseline: events are listed but not announced", async () => {
@@ -457,7 +460,7 @@ test("a larger poster from the event's page wins, and stays between visits", asy
   const { recipe } = db.prepare("SELECT recipe FROM sources").get()! as { recipe: string };
   const image = { sel: 'meta[property="og:image"]', attr: "content" };
   db.prepare("UPDATE sources SET recipe = ?").run(
-    JSON.stringify({ ...JSON.parse(recipe), detail: { ...JSON.parse(recipe).detail, image } }),
+    JSON.stringify({ ...rulesIn(recipe), detail: { ...rulesIn(recipe).detail, image } }),
   );
   details["/e/1"] = `<meta property="og:image" content="/img/large.png">`;
   const poster = () => db.prepare("SELECT source_url FROM posters").get()!.source_url;
@@ -487,7 +490,7 @@ test("a date that has passed is not a change, a new one is", async () => {
     { id: 2, title: "Circo", date: day(3) },
   ];
   const { recipe } = db.prepare("SELECT recipe FROM sources").get()! as { recipe: string };
-  const { detail: _, ...listing } = JSON.parse(recipe);
+  const { detail: _, ...listing } = rulesIn(recipe);
   db.prepare("UPDATE sources SET recipe = ?").run(JSON.stringify({ ...listing, merge: true }));
   await run();
   assert.deepEqual(titles(), ["Circo"]);
@@ -550,7 +553,7 @@ test("pages the rules follow give the times, the price and the link", async () =
   const { recipe } = db.prepare("SELECT recipe FROM sources WHERE id = 's'").get() as {
     recipe: string;
   };
-  const rules = JSON.parse(recipe);
+  const rules = rulesIn(recipe);
   delete rules.fields.date;
   rules.detail = { date: "i", price: "u", description: "p", follow: { sel: "a", attr: "href" } };
   db.prepare("UPDATE sources SET recipe = ? WHERE id = 's'").run(JSON.stringify(rules));
@@ -716,7 +719,7 @@ test("dates that only the event's page gives are not added ones when it is first
   assert.deepEqual(added(), []);
   // The next one it gives is.
   db.prepare("UPDATE events SET detail_at = ?").run(day(-10));
-  details["/e/1"] += `<i>${day(7)}T21:30</i>`;
+  details["/e/1"] = `${details["/e/1"]!}<i>${day(7)}T21:30</i>`;
   await run();
   assert.deepEqual(added(), [`Alfa ${day(7)}T21:30 since ${TODAY}`]);
 });
@@ -795,5 +798,7 @@ test("AI parser: each article of a feed is read once, and its events stay until 
   db.prepare("UPDATE sources SET ai_result = replace(ai_result, ?, ?)").run(day(5), day(-1));
   await run();
   const saved = db.prepare("SELECT ai_result AS r FROM sources").get() as { r: string };
-  assert.deepEqual(Object.keys(JSON.parse(saved.r).articles), [`${base}/news/3?id=3`]);
+  assert.deepEqual(Object.keys((JSON.parse(saved.r) as { articles: object }).articles), [
+    `${base}/news/3?id=3`,
+  ]);
 });

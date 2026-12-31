@@ -402,7 +402,7 @@ Needs Node 22.18 or later.
 ```bash
 npm install
 npm run dev        # site on :5173, API on :8080
-npm run check      # formatting, types and tests
+npm run check      # formatting, types, lint and tests
 npm run scrape     # one reading from the command line; add -- <source-id> for one source
 ```
 

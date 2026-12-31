@@ -25,7 +25,7 @@ export function briefOf(summary: string | null, description: string | null): str
     .split(/\n{2,}/)
     .map(tidy)
     .filter(Boolean);
-  while (paragraphs.length > 1 && isHeading(paragraphs[0]!)) paragraphs.shift();
+  while (paragraphs.length > 1 && isHeading(paragraphs[0] ?? "")) paragraphs.shift();
   const body = paragraphs.join(" ");
   const text =
     short.length >= ENOUGH || !body ? short : body === short ? body : `${short} ${body}`.trim();

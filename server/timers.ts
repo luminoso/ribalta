@@ -2,6 +2,8 @@ import { Cron } from "croner";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { TimerSettings } from "../shared/types.ts";
+import { must } from "../shared/must.ts";
+import { Json } from "../shared/schemas.ts";
 import { getSetting, setSetting } from "./db.ts";
 import { SERVER_TZ } from "./env.ts";
 
@@ -22,8 +24,29 @@ const DEFAULTS: TimerSettings = {
   backups: { enabled: true, time: "04:00", spread: 30, keep: 5 },
 };
 
+/** Looser than TimerInput. What is missing or unreadable gets its default, and the server starts. */
+const Stored = Json.pipe(
+  z.object({
+    readings: z
+      .object({
+        time: time.catch(DEFAULTS.readings.time),
+        spread: z.number().catch(DEFAULTS.readings.spread),
+        gap: z.number().catch(DEFAULTS.readings.gap),
+      })
+      .catch(DEFAULTS.readings),
+    backups: z
+      .object({
+        enabled: z.boolean().catch(DEFAULTS.backups.enabled),
+        time: time.catch(DEFAULTS.backups.time),
+        spread: z.number().catch(DEFAULTS.backups.spread),
+        keep: z.number().catch(DEFAULTS.backups.keep),
+      })
+      .catch(DEFAULTS.backups),
+  }),
+);
+
 export const timerSettings = (db: DatabaseSync): TimerSettings =>
-  JSON.parse(getSetting(db, "timers", () => JSON.stringify(DEFAULTS)));
+  Stored.parse(getSetting(db, "timers", () => JSON.stringify(DEFAULTS)));
 export const saveTimerSettings = (db: DatabaseSync, next: TimerSettings) =>
   setSetting(db, "timers", JSON.stringify(next));
 
@@ -32,14 +55,12 @@ export function latest(time: string, now: Date): Date {
   const [h, m] = time.split(":");
   const cron = new Cron(`0 ${Number(m)} ${Number(h)} * * *`, { timezone: SERVER_TZ, paused: true });
   // One second later, so that the exact moment counts as reached.
-  return cron.previousRuns(1, new Date(now.getTime() + 1000))[0]!;
+  return must(cron.previousRuns(1, new Date(now.getTime() + 1000))[0], `a day with ${time} in it`);
 }
 function following(time: string, now: Date): Date {
   const [h, m] = time.split(":");
-  return new Cron(`0 ${Number(m)} ${Number(h)} * * *`, {
-    timezone: SERVER_TZ,
-    paused: true,
-  }).nextRun(now)!;
+  const cron = new Cron(`0 ${Number(m)} ${Number(h)} * * *`, { timezone: SERVER_TZ, paused: true });
+  return must(cron.nextRun(now), `a day with ${time} in it`);
 }
 
 /**

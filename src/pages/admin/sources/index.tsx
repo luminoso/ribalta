@@ -152,7 +152,7 @@ function Sources() {
                 <td className="data whitespace-nowrap max-md:hidden">
                   {s.lastChange ? when(s.lastChange) : ""}
                 </td>
-                <td className="data text-right">
+                <td className="text-right data">
                   <Link
                     to="/admin/sources/$id"
                     params={{ id: s.id }}
@@ -163,7 +163,7 @@ function Sources() {
                     {s.upcoming}
                   </Link>
                 </td>
-                <td className="data text-right text-muted-foreground max-md:hidden">{s.tracked}</td>
+                <td className="text-right data text-muted-foreground max-md:hidden">{s.tracked}</td>
                 <td className="max-md:hidden">
                   <HistoryStrip
                     history={s.history}
