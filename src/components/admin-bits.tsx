@@ -84,6 +84,20 @@ export function ChangeList({ changes }: { changes: ChangeLog }) {
   );
 }
 
+/** The address at the end, if there is one, becomes a link. */
+function Warning({ text }: { text: string }) {
+  const [, words, url] = /^(.*) (https?:\/\/\S+)$/s.exec(text) ?? [];
+  if (!url) return text;
+  return (
+    <>
+      {words}{" "}
+      <a href={url} target="_blank" rel="noreferrer" className="link">
+        Open its page
+      </a>
+    </>
+  );
+}
+
 export function Problems({ run }: { run: RunSource }) {
   return (
     <>
@@ -91,7 +105,9 @@ export function Problems({ run }: { run: RunSource }) {
       {run.warnings.length > 0 && (
         <ul className="list-disc pl-5 text-warn">
           {run.warnings.map((w, i) => (
-            <li key={i}>{w}</li>
+            <li key={i}>
+              <Warning text={w} />
+            </li>
           ))}
         </ul>
       )}

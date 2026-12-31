@@ -2,6 +2,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.15.1] - 2026-12-31
+
+### Changed
+
+- When a reading skips an event that has no date, Activity says why, with a link to the event's page. Often it is a tour that Ticketline still lists at a venue where it has no dates left.
+- undici, which fetches the pages, is now version 8. Without Docker, this needs Node 22.19 or later.
+
 ## [0.15.0] - 2026-12-31
 
 ### Added

@@ -577,6 +577,12 @@ test("pages the rules follow give the times, the price and the link", async () =
   shows = [{ id: 2, title: "Outra", date: day(3) }];
   details["/e/2"] = Array.from({ length: 6 }, (_, i) => `<a href="/e/2${i}">x</a>`).join("");
   assert.match((await run()).warnings.join(), /follow too many links.*no date found/);
+
+  shows = [{ id: 3, title: "Em digressão", date: day(3) }];
+  details["/e/3"] = "<p>Só noutra cidade</p>";
+  assert.deepEqual((await run()).warnings, [
+    `Skipped "Em digressão": its page has no date at this venue. It may be over, or a tour that is now elsewhere. ${base}/e/3`,
+  ]);
 });
 
 test("a page cannot lead the server into the network it runs in", async () => {

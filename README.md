@@ -399,7 +399,7 @@ If you set `GOATCOUNTER_URL`, page views also go to that address, and the About 
 
 ## Development
 
-Needs Node 22.18 or later.
+Needs Node 22.19 or later.
 
 ```bash
 npm install

@@ -1,6 +1,6 @@
 {
   "name": "ribalta",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "Every upcoming event in your area on one page, read daily from the venues' own sites.",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
   "author": "Luminoso",
   "repository": "github:luminoso/ribalta",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.19"
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env --watch server/index.ts & vite",

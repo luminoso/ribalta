@@ -11,7 +11,7 @@ Ribalta reads venues' programme pages once a day and shows every upcoming event 
 - `npx playwright test -g "<title>"`: one browser test, against the last build. `npx playwright install chromium` gets the browser once.
 - `npm run lint`: ESLint and knip, which finds unused files, exports and packages.
 
-Node 22.18 or later runs the TypeScript in `server/` as it is, so there: write `.ts` in relative imports, and use no enums, namespaces or parameter properties.
+Node 22.19 or later runs the TypeScript in `server/` as it is, so there: write `.ts` in relative imports, and use no enums, namespaces or parameter properties.
 
 In Claude Code, a hook formats and lints each file you edit. Another runs the fast checks when you finish, and sends you back once if you did not look at a page you changed. Compare the images with `DESIGN.md`.
 

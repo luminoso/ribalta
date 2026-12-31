@@ -70,6 +70,21 @@ test("when the events cannot be loaded, the page says so and can try again", asy
   await expect(page.getByText("Aveiro em Fotografias").first()).toBeVisible();
 });
 
+test.describe("signed in", () => {
+  test.use({ signedIn: true });
+  test("a warning about an event links to its page", async ({ page }) => {
+    await page.goto("/admin/sources/bol_agueda");
+    await page.locator("summary").first().click();
+    const warning = page.getByRole("listitem").filter({ hasText: "No details for" }).first();
+    await expect(warning).toHaveText(/fetch failed\. Open its page$/);
+    await expect(warning.getByRole("link", { name: "Open its page" })).toHaveAttribute(
+      "href",
+      "https://example.org/evento",
+    );
+    expect(await inspect(page)).toEqual([]);
+  });
+});
+
 test("an admin signs in and out, and is told when that fails", async ({ page }) => {
   await page.goto("/admin");
   await page.getByLabel("Password").fill("a wrong one");

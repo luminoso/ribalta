@@ -172,7 +172,7 @@ export function seed(db: DatabaseSync): void {
       at,
       failed ? 0 : 1,
       failed ? "The site answered HTTP 500" : null,
-      '["No details for \\"Espetáculo 3\\": fetch failed"]',
+      '["No details for \\"Espetáculo 3\\": fetch failed. https://example.org/evento"]',
       changes({}),
       0,
     );

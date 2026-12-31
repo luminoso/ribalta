@@ -270,7 +270,9 @@ async function runSource(
       );
     }
     for (const i of items) {
-      if (i.problem) result.warnings.push(`Skipped "${i.title || "untitled card"}": ${i.problem}`);
+      if (!i.problem) continue;
+      const page = i.url ? `. ${i.url}` : "";
+      result.warnings.push(`Skipped "${i.title || "untitled card"}": ${i.problem}${page}`);
     }
 
     const byKey = db.prepare("SELECT * FROM events WHERE key = ?");
@@ -299,7 +301,7 @@ async function runSource(
         try {
           detail = await readDetail(item.url, source.fetch_mode, recipe, today, site);
         } catch (e) {
-          result.warnings.push(`No details for "${item.title}": ${messageOf(e)}`);
+          result.warnings.push(`No details for "${item.title}": ${messageOf(e)}. ${item.url}`);
         }
       }
 
@@ -321,7 +323,11 @@ async function runSource(
         source.name;
       const sessions = chooseSessions(item.sessions, detail?.sessions ?? []);
       if (!known && !sessions.length) {
-        result.warnings.push(`Skipped "${item.title}": no date found`);
+        // Ticketline lists a tour at a venue for as long as it has dates anywhere.
+        const why = detail
+          ? "its page has no date at this venue. It may be over, or a tour that is now elsewhere"
+          : "no date found";
+        result.warnings.push(`Skipped "${item.title}": ${why}. ${item.url}`);
         continue;
       }
       // Without a fresh detail page, unchanged listing dates must not wipe the known times.

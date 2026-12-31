@@ -233,6 +233,7 @@ export interface RunSource {
   /** US dollars spent on the AI parser. */
   cost: number;
   error: string | null;
+  /** One about an event ends with the address of its page. */
   warnings: string[];
   changes: ChangeLog;
 }
