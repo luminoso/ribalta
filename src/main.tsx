@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { must } from "@shared/must";
 import { StrictMode } from "react";
@@ -14,7 +14,14 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const queryClient = new QueryClient({
+/** The session ended, here or from another browser. Asking for it again shows the sign-in page. */
+function checkSession(e: Error) {
+  if (e instanceof ApiError && e.status === 401)
+    void queryClient.invalidateQueries({ queryKey: ["admin", "session"] });
+}
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: checkSession }),
+  mutationCache: new MutationCache({ onError: checkSession }),
   defaultOptions: {
     queries: {
       staleTime: 60_000,

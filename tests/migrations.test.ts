@@ -22,6 +22,7 @@ const RELEASED = [
   "322b0904213a",
   "e8af69d2c435",
   "d779fe57bcab",
+  "b693aeeed2c2",
 ];
 
 test("a released migration never changes", () => {
@@ -35,20 +36,21 @@ test("a released migration never changes", () => {
 test("an update keeps the database as it was, once, and drops the copy of the one before", () => {
   const dir = mkdtempSync(join(tmpdir(), "le-"));
   const path = join(dir, "events.db");
+  const undoLast = `DROP TABLE admin_sessions; PRAGMA user_version = ${SCHEMA_VERSION - 1}`;
   const copies = () => readdirSync(dir).filter((name) => name.includes("before"));
   openDb(path, true).close();
   assert.deepEqual(copies(), [], "a new database has nothing to keep");
 
   const old = openDb(path);
   setSetting(old, "mark", "before the update");
-  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
+  old.exec(undoLast);
   old.close();
   writeFileSync(`${path}.before-v3`, "");
   openDb(path).close();
   assert.deepEqual(copies(), ["events.db.before-v3"], "an import or a check keeps nothing");
 
   const again = new DatabaseSync(path);
-  again.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
+  again.exec(undoLast);
   again.close();
   const db = openDb(path, true);
   const name = `events.db.before-v${SCHEMA_VERSION}`;
@@ -69,7 +71,7 @@ test("an update keeps the database as it was, once, and drops the copy of the on
 
   // Trying again after a failure must not replace it with a half-updated one.
   setSetting(db, "mark", "changed since");
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
+  db.exec(undoLast);
   db.close();
   const { mtimeMs } = statSync(join(dir, name));
   openDb(path, true).close();

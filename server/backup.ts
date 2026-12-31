@@ -113,6 +113,10 @@ export function backUp(db: DatabaseSync, keep: number): BackupFile {
   try {
     db.prepare("VACUUM INTO ?").run(copy);
     chmodSync(copy, 0o600);
+    // Or restoring it would sign people in again who have been signed out since.
+    const copied = new DatabaseSync(copy);
+    copied.exec("PRAGMA secure_delete = ON; DELETE FROM admin_sessions");
+    copied.close();
     check(copy);
     const archive = pack({
       "README.txt": Buffer.from(README),
@@ -122,7 +126,7 @@ export function backUp(db: DatabaseSync, keep: number): BackupFile {
       "settings.env": Buffer.from(envFile()),
       "events.db": readFileSync(copy),
     });
-    // Private: it holds the AI key, the secrets that sign sessions and the settings from .env.
+    // Private: it holds the AI key, passwords and the settings from .env.
     writeFileSync(part, archive, { mode: 0o600 });
     renameSync(part, path);
   } finally {
@@ -158,7 +162,8 @@ function open<T>(archive: Uint8Array, use: (file: string, env: string) => T): T 
 
 /**
  * Replaces everything in the open database with a backup, in one step: either all of it or
- * nothing. Returns the names of the .env settings that differ, which only the admin can change.
+ * nothing. Only who is signed in stays. Returns the names of the .env settings that differ, which
+ * only the admin can change.
  */
 export function importBackup(db: DatabaseSync, archive: Uint8Array, before: () => void): string[] {
   return open(archive, (file, env) => {
@@ -171,7 +176,7 @@ export function importBackup(db: DatabaseSync, archive: Uint8Array, before: () =
         .all()
         .map((row) => String(row.name));
     const tables = names(
-      "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'admin_sessions'",
     );
     // Neither of these is allowed inside a transaction.
     db.prepare("ATTACH ? AS backup").run(file);

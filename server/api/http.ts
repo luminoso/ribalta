@@ -13,9 +13,9 @@ import { config } from "../env.ts";
 export const SESSION_COOKIE = "admin_session";
 export const sessionCookie = (c: Context) => getCookie(c, SESSION_COOKIE);
 
-/** `who` is signed in. createApp sets it before any admin route runs. */
+/** Who is signed in, and the id of their session. createApp sets both before any admin route runs. */
 export interface Admin {
-  Variables: { who: string };
+  Variables: { who: string; session: string };
 }
 export type AdminContext = Context<Admin>;
 

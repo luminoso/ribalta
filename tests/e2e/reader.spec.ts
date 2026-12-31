@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { endAllSessions, sessions } from "../../server/auth.ts";
 import { inspect } from "./inspect.ts";
 import { PASSWORD } from "./site.ts";
 import { test } from "./test.ts";
@@ -82,6 +83,35 @@ test.describe("signed in", () => {
       "https://example.org/evento",
     );
     expect(await inspect(page)).toEqual([]);
+  });
+
+  test("an admin signs out one browser, and then all of them", async ({ page, site }) => {
+    await page.goto("/admin");
+    await page.getByRole("link", { name: "Signed in as admin" }).click();
+    await expect(page.getByText("You are signed in as admin, with the password.")).toBeVisible();
+    const rows = page.getByRole("main").getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await page.getByRole("button", { name: /^Sign out Safari on iPhone/ }).click();
+    await expect(rows).toHaveCount(1);
+    await page.getByRole("button", { name: "Sign out everywhere" }).click();
+    await expect(page.getByLabel("Password")).toBeVisible();
+    expect(sessions(site.db)).toEqual([]);
+  });
+
+  test("a browser that was signed out elsewhere asks to sign in", async ({ page, site }) => {
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    endAllSessions(site.db);
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByLabel("Password")).toBeVisible();
+
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: /Sign in/ }).click();
+    const save = page.getByRole("button", { name: "Save" }).first();
+    await expect(save).toBeVisible();
+    endAllSessions(site.db);
+    await save.click();
+    await expect(page.getByLabel("Password")).toBeVisible();
   });
 });
 

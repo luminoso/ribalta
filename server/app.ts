@@ -18,6 +18,7 @@ import { publicRoutes } from "./api/public.ts";
 import { ruleRoutes } from "./api/rules.ts";
 import { runRoutes } from "./api/runs.ts";
 import { settingRoutes } from "./api/settings.ts";
+import { sessionRoutes } from "./api/sessions.ts";
 import { signInRoutes } from "./api/sign-in.ts";
 import { sourceRoutes } from "./api/sources.ts";
 import { readSession } from "./auth.ts";
@@ -109,9 +110,10 @@ export function createApp(db: DatabaseSync, timers: Timers = NO_TIMERS) {
 
   const admin = new Hono<Admin>();
   admin.use(async (c, next) => {
-    const who = readSession(db, sessionCookie(c));
-    if (who === null) return c.json({ error: "Sign in to continue" }, 401);
-    c.set("who", who);
+    const session = readSession(db, sessionCookie(c));
+    if (!session) return c.json({ error: "Sign in to continue" }, 401);
+    c.set("who", session.who);
+    c.set("session", session.id);
     c.header("Cache-Control", "no-store");
     await next();
   });
@@ -121,6 +123,7 @@ export function createApp(db: DatabaseSync, timers: Timers = NO_TIMERS) {
   admin.route("/", settingRoutes(db, timers));
   admin.route("/", backupRoutes(db, timers));
   admin.route("/", aiRoutes(db));
+  admin.route("/", sessionRoutes(db));
   app.route("/api/admin", admin);
   app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 

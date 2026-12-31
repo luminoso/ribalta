@@ -4,21 +4,13 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { messageOf } from "../../shared/errors.ts";
 import type { ImportResult } from "../../shared/types.ts";
-import { PASSWORD_KEY, renewSession } from "../auth.ts";
+import { OWN_SETTINGS } from "../auth.ts";
 import { backUp, backupsPossible, importBackup, readBackup } from "../backup.ts";
 import { readSetting, setSetting } from "../db.ts";
 import { describeEvents } from "../describe.ts";
 import { closeInterruptedRuns, isRunning } from "../scrape/run.ts";
 import { timerSettings } from "../timers.ts";
-import {
-  body,
-  recorder,
-  sendSession,
-  sessionCookie,
-  type Admin,
-  type AdminContext,
-  type Timers,
-} from "./http.ts";
+import { body, recorder, type Admin, type AdminContext, type Timers } from "./http.ts";
 import { settingsPage } from "./settings.ts";
 
 export function backupRoutes(db: DatabaseSync, timers: Timers) {
@@ -47,16 +39,14 @@ export function backupRoutes(db: DatabaseSync, timers: Timers) {
     if (isRunning()) return c.json({ error: "Wait for the current reading to finish" }, 409);
     try {
       // The way into this server stays as it is, whatever the backup came from.
-      const password = readSetting(db, PASSWORD_KEY);
+      const own = OWN_SETTINGS.map((key) => [key, readSetting(db, key)] as const);
       const envDiffers = importBackup(db, archive, () => {
         if (backupsPossible()) backUp(db, timerSettings(db).backups.keep);
       });
-      if (password !== null) setSetting(db, PASSWORD_KEY, password);
+      for (const [key, value] of own) if (value !== null) setSetting(db, key, value);
       closeInterruptedRuns(db);
       timers.replan();
       void describeEvents(db);
-      // The secret that signs sessions came with the backup, so this session needs a new signature.
-      sendSession(c, renewSession(db, sessionCookie(c) ?? ""));
       changed(c, "backup", `Imported the backup ${name}`);
       return c.json({ page: settingsPage(db, timers), envDiffers } satisfies ImportResult);
     } catch (e) {

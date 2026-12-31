@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { UserRound } from "lucide-react";
 import { useEffect, useState, type SubmitEvent } from "react";
 import { toast } from "sonner";
 import { messageOf } from "@shared/errors";
@@ -82,9 +83,15 @@ function AdminLayout() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1">
-            <span className="max-w-40 truncate text-sm text-muted-foreground max-sm:hidden">
-              {session.data.who}
-            </span>
+            <Link
+              to="/admin/sessions"
+              title="Who is signed in"
+              className={buttonVariants({ variant: "ghost", className: "max-sm:px-2" })}
+            >
+              <UserRound aria-hidden />
+              <span className="sr-only">Signed in as </span>
+              <span className="max-w-40 truncate max-sm:sr-only">{session.data.who}</span>
+            </Link>
             <ThemeToggle toDark="Use dark theme" toLight="Use light theme" />
             <Button variant="ghost" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
               Sign out

@@ -2,6 +2,18 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- The name at the top of the admin area opens a list of the browsers that are signed in: account, device, address and since when. You can sign out one of them, or all at once.
+
+### Changed
+
+- Everyone has to sign in to the admin area again after this update.
+- "Sign out" ends the session on the server too, so a copy of its cookie stops working.
+- Backups leave out who is signed in, and importing one no longer changes that.
+
 ## [0.15.1] - 2026-12-31
 
 ### Changed

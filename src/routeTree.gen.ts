@@ -17,6 +17,7 @@ import { Route as StatusRouteImport } from './pages/status'
 import { Route as AdminIndexRouteImport } from './pages/admin/index'
 import { Route as AdminAiRouteImport } from './pages/admin/ai'
 import { Route as AdminRunsRouteImport } from './pages/admin/runs'
+import { Route as AdminSessionsRouteImport } from './pages/admin/sessions'
 import { Route as AdminSettingsRouteImport } from './pages/admin/settings'
 import { Route as AdminSourcesIndexRouteImport } from './pages/admin/sources/index'
 import { Route as AdminSourcesIdRouteImport } from './pages/admin/sources/$id'
@@ -61,6 +62,11 @@ const AdminRunsRoute = AdminRunsRouteImport.update({
   path: '/runs',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSessionsRoute = AdminSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSettingsRoute = AdminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/status': typeof StatusRoute
   '/admin/ai': typeof AdminAiRoute
   '/admin/runs': typeof AdminRunsRoute
+  '/admin/sessions': typeof AdminSessionsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/sources/$id': typeof AdminSourcesIdRoute
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/status': typeof StatusRoute
   '/admin/ai': typeof AdminAiRoute
   '/admin/runs': typeof AdminRunsRoute
+  '/admin/sessions': typeof AdminSessionsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin': typeof AdminIndexRoute
   '/admin/sources/$id': typeof AdminSourcesIdRoute
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/status': typeof StatusRoute
   '/admin/ai': typeof AdminAiRoute
   '/admin/runs': typeof AdminRunsRoute
+  '/admin/sessions': typeof AdminSessionsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/sources/$id': typeof AdminSourcesIdRoute
@@ -126,6 +135,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/admin/ai'
     | '/admin/runs'
+    | '/admin/sessions'
     | '/admin/settings'
     | '/admin/'
     | '/admin/sources/$id'
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/admin/ai'
     | '/admin/runs'
+    | '/admin/sessions'
     | '/admin/settings'
     | '/admin'
     | '/admin/sources/$id'
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/admin/ai'
     | '/admin/runs'
+    | '/admin/sessions'
     | '/admin/settings'
     | '/admin/'
     | '/admin/sources/$id'
@@ -223,6 +235,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRunsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/sessions': {
+      id: '/admin/sessions'
+      path: '/sessions'
+      fullPath: '/admin/sessions'
+      preLoaderRoute: typeof AdminSessionsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/settings': {
       id: '/admin/settings'
       path: '/settings'
@@ -250,6 +269,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminAiRoute: typeof AdminAiRoute
   AdminRunsRoute: typeof AdminRunsRoute
+  AdminSessionsRoute: typeof AdminSessionsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminSourcesIdRoute: typeof AdminSourcesIdRoute
@@ -259,6 +279,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAiRoute: AdminAiRoute,
   AdminRunsRoute: AdminRunsRoute,
+  AdminSessionsRoute: AdminSessionsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminSourcesIdRoute: AdminSourcesIdRoute,

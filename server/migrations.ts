@@ -492,4 +492,15 @@ INSERT OR IGNORE INTO sources (id, name, url, recipe, position, enabled)
 INSERT OR IGNORE INTO sources (id, name, url, recipe, parser, position, enabled)
            SELECT 'o-ilhavense', 'O Ilhavense', 'https://oilhavense.com/feed/', '{}', 'ai',
              max(position) + 1, 0 FROM sources HAVING count(*) > 0;`,
+  // Who is signed in to the admin area. The id is a hash of the cookie, never the cookie itself.
+  `CREATE TABLE admin_sessions (
+     id TEXT PRIMARY KEY,
+     who TEXT NOT NULL,
+     method TEXT NOT NULL,
+     depends TEXT NOT NULL,
+     device TEXT NOT NULL,
+     ip TEXT NOT NULL,
+     at TEXT NOT NULL,
+     until TEXT NOT NULL
+   );`,
 ];

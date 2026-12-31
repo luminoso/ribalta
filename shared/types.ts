@@ -153,6 +153,21 @@ export interface AdminAction {
   what: string;
 }
 
+/** A browser that is signed in to the admin area. */
+export interface AdminSession {
+  id: string;
+  who: string;
+  /** Name of the sign-in provider, or null for the password. */
+  provider: string | null;
+  /** Such as "Firefox on Linux". */
+  device: string;
+  ip: string;
+  at: string;
+  until: string;
+  /** The one that asks. */
+  current: boolean;
+}
+
 export const ACTION_TYPES = ["source", "sign-in", "ai", "backup", "database", "settings"] as const;
 /** Everything the activity log can be filtered by. */
 export const ACTIVITY_TYPES = ["reading", ...ACTION_TYPES] as const;

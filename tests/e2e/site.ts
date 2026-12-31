@@ -54,6 +54,10 @@ export async function startSite({ seeded = true } = {}) {
     model: "made-up-small",
     describe: true,
   });
+  createSession(db, "password", "admin", {
+    ip: "10.0.0.7",
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Safari/604.1",
+  });
   return {
     db,
     url,

@@ -3,12 +3,21 @@ import { generateKeyPairSync, sign as signRsa } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
+import type { AdminSession } from "../shared/types.ts";
 
 const { config } = await import("../server/env.ts");
 const { openDb } = await import("../server/db.ts");
 const { createApp } = await import("../server/app.ts");
-const { createSession, methods, network, newPassword, readSession, tryPassword } =
-  await import("../server/auth.ts");
+const {
+  createSession,
+  deviceName,
+  methods,
+  network,
+  newPassword,
+  readSession,
+  sessions,
+  tryPassword,
+} = await import("../server/auth.ts");
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -121,19 +130,92 @@ test("an IPv6 network counts as one address", () => {
   assert.equal(network("::ffff:10.0.0.1"), "10.0.0.1");
 });
 
-test("a session cannot be edited, and ends when its way in is closed", () => {
+test("a session needs its whole cookie, and ends when its way in is closed", () => {
   const { value } = createSession(db, "password", "admin");
-  assert.equal(readSession(db, value), "admin");
-  const [payload, mac] = value.split(".");
-  const longer = {
-    ...(JSON.parse(Buffer.from(payload!, "base64url").toString()) as object),
-    until: 9e15,
-  };
-  for (const bad of [`${b64(longer)}.${mac}`, payload, `${payload}.`, "a.b", "", undefined]) {
+  const { id, who } = readSession(db, value)!;
+  assert.equal(who, "admin");
+  // The database, and so the list, has the id. It must not open anything.
+  for (const bad of [id, value.slice(1), `${value}.`, "a.b", "", undefined]) {
     assert.equal(readSession(db, bad), null);
   }
   config.passwordLogin = false;
   assert.equal(readSession(db, value), null);
+  assert.deepEqual(sessions(db), [], "and it is not listed");
+  config.passwordLogin = true;
+  db.exec("UPDATE admin_sessions SET until = '2026-01-01T00:00:00.000Z'");
+  assert.equal(readSession(db, value), null, "nor after its time");
+});
+
+test("sessions are listed, and can be ended one by one or all at once", async () => {
+  const firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+  const signIn = async () => {
+    const res = await app.request("/api/admin/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": "10.0.2.1",
+        "User-Agent": firefox,
+      },
+      body: JSON.stringify({ password: "correct horse" }),
+    });
+    return res.headers.getSetCookie()[0]!.split(";")[0]!;
+  };
+  const call = (Cookie: string, path = "/sessions", method = "GET") =>
+    app.request(`/api/admin${path}`, {
+      method,
+      headers: { Cookie, "X-Forwarded-For": "10.0.2.1", "Content-Type": "application/json" },
+    });
+  const list = async (cookie: string) => (await (await call(cookie)).json()) as AdminSession[];
+  const [one, two, three] = [await signIn(), await signIn(), await signIn()];
+
+  const seen = await list(one);
+  assert.equal(seen.length, 3);
+  assert.equal(seen.filter((s) => s.current).length, 1);
+  const { who, provider: by, device, ip } = seen[0]!;
+  assert.deepEqual(
+    { who, by, device, ip },
+    { who: "admin", by: null, device: "Firefox on Linux", ip: "10.0.2.1" },
+  );
+  assert.equal(JSON.stringify(seen).includes(one.split("=")[1]!), false, "no cookie in the list");
+
+  const other = (await list(two)).find((s) => s.current)!;
+  assert.equal((await call("", `/sessions/${other.id}`, "DELETE")).status, 401);
+  assert.equal((await call(one, `/sessions/${other.id}`, "DELETE")).status, 200);
+  assert.equal((await call(one, `/sessions/${other.id}`, "DELETE")).status, 404);
+  assert.equal((await call(two)).status, 401);
+
+  // Signing out ends the session itself, so a copy of the cookie is worth nothing.
+  assert.equal((await call("admin_session=made-up", "/logout", "POST")).status, 200);
+  assert.equal((await list(one)).length, 2);
+  await call(three, "/logout", "POST");
+  assert.equal((await call(three)).status, 401);
+
+  const four = await signIn();
+  assert.equal((await call(one, "/sessions", "DELETE")).status, 200);
+  assert.deepEqual([(await call(one)).status, (await call(four)).status], [401, 401]);
+});
+
+test("a browser is named by what it says about itself", () => {
+  const webkit = "AppleWebKit/537.36 (KHTML, like Gecko)";
+  for (const [agent, name] of [
+    [
+      `(Windows NT 10.0; Win64; x64) ${webkit} Chrome/140.0 Safari/537.36 Edg/140.0`,
+      "Edge on Windows",
+    ],
+    [`(Linux; Android 10; K) ${webkit} Chrome/140.0 Mobile Safari/537.36`, "Chrome on Android"],
+    [
+      `(iPhone; CPU iPhone OS 18_0 like Mac OS X) ${webkit} Version/18.0 Safari/604.1`,
+      "Safari on iPhone",
+    ],
+    [
+      `(iPhone; CPU iPhone OS 18_0 like Mac OS X) ${webkit} CriOS/140.0 Safari/604.1`,
+      "Chrome on iPhone",
+    ],
+    ["curl/8.0", "Unknown browser"],
+    ["", "Unknown browser"],
+  ] as const) {
+    assert.equal(deviceName(agent), name);
+  }
 });
 
 test("with the password off, the right one is refused", async () => {
@@ -204,7 +286,7 @@ test("a generated password works, is stored only as a hash, and can be replaced"
   assert.equal(JSON.stringify(db.prepare("SELECT * FROM settings").all()).includes(first), false);
   assert.equal((await tryPassword(db, "10.0.1.1", first)).ok, true);
   const { value } = createSession(db, "password", "admin");
-  assert.equal(readSession(db, value), "admin");
+  assert.equal(readSession(db, value)?.who, "admin");
 
   const second = newPassword(db);
   assert.equal(readSession(db, value), null, "the old password's sessions end");

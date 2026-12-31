@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { createSession } from "../server/auth.ts";
 import { backUp, importBackup, restore } from "../server/backup.ts";
 import { openDb, SCHEMA_VERSION } from "../server/db.ts";
 import { pack } from "../server/tar.ts";
@@ -163,12 +164,14 @@ test("a backup from an older version is brought up to date, a newer one is refus
   const path = join(dir, "old.db");
   const old = openDb(path);
   rename(old, "Old");
-  old.exec(`DROP TABLE admin_log; PRAGMA user_version = ${SCHEMA_VERSION}`);
+  old.exec(
+    `DROP TABLE admin_log; DROP TABLE admin_sessions; PRAGMA user_version = ${SCHEMA_VERSION}`,
+  );
   old.exec(
     "ALTER TABLE runs DROP COLUMN started_by; CREATE TABLE admin_log (id INTEGER PRIMARY KEY, at TEXT, who TEXT, ip TEXT, kind TEXT NOT NULL, what TEXT)",
   );
-  // The four latest changes run again.
-  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 4}`);
+  // The five latest changes run again.
+  old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 5}`);
   old.close();
   const db = openDb(":memory:");
   importBackup(db, pack({ "events.db": readFileSync(path) }), () => {});
@@ -187,12 +190,16 @@ test("the command line restores too, but not under a running server", () => {
   const live = join(data, "events.db");
   const db = openDb(live);
   rename(db, "Before");
+  createSession(db, "password", "admin");
   const path = file(backUp(db, 5).name);
   rename(db, "After");
   assert.throws(() => restore(path, data), /in use/);
   db.close();
   const kept = restore(path, data)!;
-  assert.equal(nameIn(openDb(live)), "Before");
+  const restored = openDb(live);
+  assert.equal(nameIn(restored), "Before");
+  const signedIn = restored.prepare("SELECT * FROM admin_sessions").all();
+  assert.deepEqual(signedIn, [], "nobody is signed in again by an old backup");
   assert.equal(nameIn(openDb(kept)), "After", "the replaced database is complete");
   writeFileSync(join(dir, "bad.tar.gz"), "nonsense");
   assert.throws(() => restore(join(dir, "bad.tar.gz"), data));
@@ -226,7 +233,7 @@ test("an existing installation gets the new built-in sources, switched off, and 
   db.exec(`UPDATE sources SET enabled = 1; DELETE FROM sources WHERE ${venues}`);
   // Rules saved before endDate meant the end of a show.
   db.exec("UPDATE sources SET recipe = json_remove(recipe, '$.endDateIsShow')");
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 3}`);
+  db.exec(`DROP TABLE admin_sessions; PRAGMA user_version = ${SCHEMA_VERSION - 4}`);
   db.close();
   const upgraded = openDb(join(dir, "events.db"));
   assert.deepEqual(

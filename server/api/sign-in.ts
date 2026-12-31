@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { messageOf } from "../../shared/errors.ts";
-import { createSession, methods, readSession, tryPassword } from "../auth.ts";
+import { createSession, endSession, methods, readSession, tryPassword } from "../auth.ts";
 import { SERVER_TZ, config } from "../env.ts";
 import { NotAllowed, finishSignIn, startSignIn, type Flow } from "../oidc.ts";
 import {
@@ -39,7 +39,8 @@ export function signInRoutes(db: DatabaseSync) {
   const app = new Hono();
 
   const signIn = (c: Context, method: "password" | "oidc", who: string) => {
-    sendSession(c, createSession(db, method, who));
+    const from = { ip: clientIp(c), userAgent: c.req.header("user-agent") };
+    sendSession(c, createSession(db, method, who, from));
     // Quoted, so a strange user name cannot fake a log line.
     console.log(`signed in: ${JSON.stringify(who)} by ${method} from ${clientIp(c)}`);
     const way = method === "password" ? "the password" : (config.oidc?.name ?? "the provider");
@@ -48,10 +49,10 @@ export function signInRoutes(db: DatabaseSync) {
 
   app.get("/api/admin/session", (c) => {
     c.header("Cache-Control", "no-store");
-    const who = readSession(db, sessionCookie(c));
+    const session = readSession(db, sessionCookie(c));
     return c.json({
-      signedIn: who !== null,
-      who,
+      signedIn: session !== null,
+      who: session?.who ?? null,
       password: methods(db).password,
       provider: config.oidc?.name ?? null,
       timeZone: SERVER_TZ,
@@ -123,8 +124,11 @@ export function signInRoutes(db: DatabaseSync) {
     }
   });
   app.post("/api/admin/logout", (c) => {
-    const who = readSession(db, sessionCookie(c));
-    if (who !== null) log(db, c, who, "sign-in", "Signed out");
+    const session = readSession(db, sessionCookie(c));
+    if (session) {
+      endSession(db, session.id);
+      log(db, c, session.who, "sign-in", "Signed out");
+    }
     deleteCookie(c, SESSION_COOKIE, { path: "/api/admin" });
     return c.json({ ok: true });
   });

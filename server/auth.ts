@@ -1,14 +1,6 @@
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  randomInt,
-  scryptSync,
-  timingSafeEqual,
-} from "node:crypto";
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { Json } from "../shared/schemas.ts";
 import { config } from "./env.ts";
 import { getSetting, readSetting, setSetting } from "./db.ts";
 
@@ -24,7 +16,7 @@ const same = (a: string, b: string) => timingSafeEqual(sha(a), sha(b));
 // ---- The password ----
 
 /** Where the generated password is kept, as a salted hash. ADMIN_PASSWORD wins over it. */
-export const PASSWORD_KEY = "admin_password";
+const PASSWORD_KEY = "admin_password";
 const scrypt = (password: string, salt: string) => scryptSync(password, salt, 32).toString("hex");
 
 /** No characters that look alike, because people type this from a terminal. */
@@ -51,53 +43,120 @@ export const methods = (db: DatabaseSync) => ({
   oidc: config.oidc !== null,
 });
 
+// ---- Sessions ----
+
+const SECRET_KEY = "session_secret";
+/** The way into this server. An imported backup does not replace these. */
+export const OWN_SETTINGS = [PASSWORD_KEY, SECRET_KEY];
+
+const hashes = new Map<string, string>();
 /**
- * What a session depends on is part of its key. Changing the password, or who may sign in through
- * the provider, therefore signs out everyone who got in the old way.
+ * A hash of what lets people in this way. Each session keeps the one it was opened with, so changing
+ * the password, or who may sign in through the provider, signs out everyone who got in the old way.
+ * It is slow to compute, because a password could be guessed from it, so it is remembered.
  */
-function sign(db: DatabaseSync, method: Method, payload: string): string {
-  const secret = getSetting(db, "session_secret", () => randomBytes(32).toString("hex"));
-  const depends =
+function dependsOn(db: DatabaseSync, method: Method): string {
+  const secret = getSetting(db, SECRET_KEY, () => randomBytes(32).toString("hex"));
+  const depends = JSON.stringify(
     method === "password"
-      ? config.adminPassword || readSetting(db, PASSWORD_KEY)
-      : JSON.stringify([
+      ? [method, config.adminPassword || readSetting(db, PASSWORD_KEY)]
+      : [
+          method,
           config.oidc?.issuer,
           config.oidc?.clientId,
           config.oidc?.users,
           config.oidc?.groups,
-        ]);
-  return createHmac("sha256", secret)
-    .update(JSON.stringify([method, depends, payload]))
-    .digest("base64url");
+        ],
+  );
+  const key = secret + depends;
+  const hash = hashes.get(key) ?? scrypt(depends, secret);
+  hashes.set(key, hash);
+  return hash;
 }
 
-export function createSession(db: DatabaseSync, method: Method, who: string) {
-  const until = Date.now() + SESSION_MS[method];
-  const payload = Buffer.from(JSON.stringify({ method, who, until })).toString("base64url");
-  return { value: `${payload}.${sign(db, method, payload)}`, maxAge: SESSION_MS[method] / 1000 };
+const BROWSERS: [RegExp, string][] = [
+  // Most of them also say Chrome and Safari, so those come last.
+  [/Edg(e|A|iOS)?\//, "Edge"],
+  [/OPR\//, "Opera"],
+  [/SamsungBrowser\//, "Samsung Internet"],
+  [/(Firefox|FxiOS)\//, "Firefox"],
+  [/(Chrome|CriOS)\//, "Chrome"],
+  [/Safari\//, "Safari"],
+];
+const SYSTEMS: [RegExp, string][] = [
+  [/iPhone/, "iPhone"],
+  [/iPad/, "iPad"],
+  [/Android/, "Android"],
+  [/Windows/, "Windows"],
+  [/Mac OS X/, "macOS"],
+  [/CrOS/, "ChromeOS"],
+  [/Linux/, "Linux"],
+];
+/** "Firefox on Linux", from what the browser says about itself. */
+export function deviceName(userAgent: string): string {
+  const find = (list: [RegExp, string][]) => list.find(([pattern]) => pattern.test(userAgent))?.[1];
+  const system = find(SYSTEMS);
+  return (find(BROWSERS) ?? "Unknown browser") + (system ? ` on ${system}` : "");
 }
 
-/** What a session says. It proves nothing until its signature is checked. */
-const Payload = Json.pipe(z.object({ method: Method, who: z.string(), until: z.number() }));
-const readPayload = (payload: string) =>
-  Payload.safeParse(Buffer.from(payload, "base64url").toString()).data;
+export function createSession(
+  db: DatabaseSync,
+  method: Method,
+  who: string,
+  { ip = "unknown", userAgent = "" } = {},
+) {
+  const value = randomBytes(32).toString("base64url");
+  const now = Date.now();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  db.prepare("DELETE FROM admin_sessions WHERE until <= ?").run(iso(now));
+  db.prepare(
+    `INSERT INTO admin_sessions (id, who, method, depends, device, ip, at, until)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    idOf(value),
+    who,
+    method,
+    dependsOn(db, method),
+    deviceName(userAgent),
+    ip,
+    iso(now),
+    iso(now + SESSION_MS[method]),
+  );
+  return { value, maxAge: SESSION_MS[method] / 1000 };
+}
+const idOf = (value: string) => sha(value).toString("hex");
 
-/** The same person signed in again, for when the signing secret has just been replaced. */
-export function renewSession(db: DatabaseSync, value: string) {
-  const session = readPayload(value.split(".")[0] ?? "");
-  if (!session) throw new Error("The session cannot be read");
-  return createSession(db, session.method, session.who);
+const SessionRows = z.array(
+  z.object({
+    id: z.string(),
+    who: z.string(),
+    method: Method,
+    depends: z.string(),
+    device: z.string(),
+    ip: z.string(),
+    at: z.string(),
+    until: z.string(),
+  }),
+);
+/** Every session that still works, the newest first. */
+export function sessions(db: DatabaseSync) {
+  const open = methods(db);
+  return SessionRows.parse(
+    db
+      .prepare("SELECT * FROM admin_sessions WHERE until > ? ORDER BY at DESC")
+      .all(new Date().toISOString()),
+  ).filter((s) => open[s.method] && s.depends === dependsOn(db, s.method));
 }
 
-/** Who the session belongs to, or null when it is not valid (any more). */
-export function readSession(db: DatabaseSync, value: string | undefined): string | null {
-  const [payload = "", mac = ""] = (value ?? "").split(".");
-  const session = readPayload(payload);
-  if (!session) return null;
-  const { method, who, until } = session;
-  if (!methods(db)[method] || !same(mac, sign(db, method, payload))) return null;
-  return until > Date.now() ? who : null;
+/** The session this cookie belongs to, or null when it is not valid (any more). */
+export function readSession(db: DatabaseSync, value: string | undefined) {
+  const id = idOf(value ?? "");
+  return sessions(db).find((s) => s.id === id) ?? null;
 }
+
+export const endSession = (db: DatabaseSync, id: string) =>
+  db.prepare("DELETE FROM admin_sessions WHERE id = ?").run(id);
+export const endAllSessions = (db: DatabaseSync) => db.exec("DELETE FROM admin_sessions");
 
 // ---- Guessing passwords ----
 

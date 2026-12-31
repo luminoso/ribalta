@@ -6,7 +6,7 @@ One page with every upcoming event in your area. Once a day it reads the program
 - `/added` lists the same events by the day they were found, newest first.
 - `/status` is public too: when each source was last read, whether that worked, and what changed.
 - `/about` tells readers where the events come from, what the stars and labels mean, and what is kept about them.
-- `/admin` is for you: sources and their rules, page views, timers and backups, AI settings, and a log of every reading, sign-in and change.
+- `/admin` is for you: sources and their rules, page views, timers and backups, AI settings, who is signed in, and a log of every reading, sign-in and change.
 - `/feed.xml` is an Atom feed of new events.
 
 ## Run it
@@ -120,7 +120,7 @@ If the server was off at that time, it reads the sources when it starts again.
 
 A backup is made every night between 04:00 and 04:30, and the newest 5 are kept. Change that, or make one now, in `/admin/settings`. Each backup is one archive, `ribalta-<date>.tar.gz`, with everything needed to start again:
 
-- `events.db`, the whole database with posters, settings and logs.
+- `events.db`, the whole database with posters, settings and logs. It leaves out who is signed in.
 - `settings.env`, the settings the container got from `.env`.
 - `backup.json`, with the date and the version that made it.
 
@@ -247,6 +247,8 @@ An account that is not listed is refused, even after Authelia lets it in. Once t
 The container must be able to reach Authelia at the `OIDC_ISSUER` address. If its certificate comes from your own authority, mount that authority's certificate and set `NODE_EXTRA_CA_CERTS` to its path.
 
 A session opened through Authelia lasts one day, and one opened with the password 30 days. Removing someone in Authelia does not end a session that is already open. Taking them off the list here does.
+
+Your name at the top of the admin area opens `/admin/sessions`, which lists every browser that is signed in, with its account, device, address and sign-in time. Sign out one of them there, or all of them, including your own. Someone who is still signed in to Authelia can come straight back in, so for a lost phone, end its session there too. Changing the password ends every session opened with the old one.
 
 ## Languages
 

@@ -361,9 +361,8 @@ test("backups can be downloaded and imported, by the admin only", async () => {
     });
   assert.equal((await upload("")).status, 401);
   db.exec("DELETE FROM sources");
-  const res = await upload(`admin_session=${createSession(db, "password", "admin").value}`);
-  assert.equal(res.status, 200);
-  cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
+  cookie = `admin_session=${createSession(db, "password", "admin").value}`;
+  assert.equal((await upload(cookie)).status, 200);
   assert.equal(
     (await call<SourceRow[]>("/sources")).data.length,
     DEFAULT_SOURCES.length,
