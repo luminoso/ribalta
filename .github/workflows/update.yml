@@ -38,11 +38,11 @@ jobs:
             fi
           done
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -50,7 +50,17 @@ jobs:
         id: compare
         run: |
           last=$(git describe --tags --abbrev=0 --match 'v*')
-          work=$(git diff --name-only "$last" | grep -vE '^(package(-lock)?\.json|Dockerfile|README\.md|\.github/.*|tests/.*)$' || true)
+          if [[ $last == *-* ]]; then
+            echo "::warning::$last is a pre-release, so nothing was released. A person decides when it is ready"
+            exit 0
+          fi
+          # These change what people run, so they count when anyone but Dependabot changed them.
+          shipped='package(-lock)?\.json|Dockerfile'
+          work=$({
+            git diff --name-only "$last" | grep -vE "^($shipped|README\.md|\.github/.*|tests/.*)$"
+            git log --no-merges --perl-regexp --author='^(?!dependabot\[bot\])' --name-only --format= "$last"..HEAD |
+              grep -E "^($shipped)$"
+          } | sort -u || true)
           if [ -n "$work" ]; then
             echo "::warning::main has work that is not released yet, so nothing was released:" $work
             exit 0
