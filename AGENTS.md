@@ -18,7 +18,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 
 ## Where code goes
 
-- `server/`: the API, the database, timers, backups, sign-in, notifications. `index.ts` starts it, `app.ts` has the routes, `db.ts` the migrations, `env.ts` the settings.
+- `server/`: the API, the database, timers, backups, sign-in, notifications. `index.ts` starts it, `app.ts` has the routes, `migrations.ts` changes the database, `env.ts` the settings.
 - `server/scrape/`: from a venue's page to events. `fetch.ts` gets pages, `recipe.ts` reads them by rules, `ai.ts` by a model, `dates.ts` understands Portuguese dates, `run.ts` does a whole reading and stores it.
 - `server/sources.ts`: the built-in sources and their rules.
 - `shared/`: what both sides use. `types.ts` for what the API sends, `i18n.ts` for texts the server writes too.
@@ -28,7 +28,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 
 ## Rules
 
-- migrations: append only. `MIGRATIONS` in `server/db.ts` is counted by `PRAGMA user_version`, so never edit, reorder or remove an entry. Write its SQL as text. Do not build it from code or data that can change later.
+- migrations: append only. `MIGRATIONS` in `server/migrations.ts` is counted by `PRAGMA user_version`, so never edit, reorder or remove an entry. Write its SQL as text. Do not build it from code or data that can change later. `tests/migrations.test.ts` has a line for each.
 - backups: an import accepts archives from every older version. Keep `events.db`, `settings.env` and `backup.json` in them.
 - times: event times and "today" are wall time where the venues are (`TZ` in `server/env.ts`, Lisbon), stored as `2027-01-16T21:30`, or `2027-01-16` without a time. Use `lisbonNow()`. Timers, backups and the admin area use the server's clock, `SERVER_TZ`. When something happened is an ISO time in UTC.
 - languages: every text on a public page, in the feed and in notifications exists in English and Portuguese (`src/lib/i18n.tsx`, `shared/i18n.ts`). The admin area is English only.
@@ -49,7 +49,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 ## Add a source
 
 1. Add it to `DEFAULT_SOURCES` in `server/sources.ts`. The README's "Sources and rules" explains the rules. Sources for one venue need the same `venue` and `city`.
-2. A new installation gets it by itself, switched off. For existing ones, append a migration that inserts it with `enabled` 0, as the last ones in `server/db.ts` do.
+2. A new installation gets it by itself, switched off. For existing ones, append a migration that inserts it with `enabled` 0, as the last one in `server/migrations.ts` does. Its rules are text there too, a copy of what `sources.ts` says today.
 3. Test its rules in `tests/recipe.test.ts` on a shortened copy of the page in `tests/fixtures/`.
 4. Name it in the README under "Venues" and in the changelog.
 

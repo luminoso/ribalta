@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- When an update changes how the database is stored, the one from before is kept next to it. The README says how to go back.
+
 ### Fixed
 
 - The language button can be pressed by voice: its name now starts with the letters it shows.

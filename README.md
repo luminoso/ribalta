@@ -145,6 +145,8 @@ docker exec ribalta ls /config/backups
 docker exec ribalta restore-backup /config/backups/<file>.tar.gz
 ```
 
+When an update changes how the database is stored, the database from before stays next to it as `/config/events.db.before-v<number>`. The next such update replaces it. To go back to the version you had, stop the container, delete `events.db-wal` and `events.db-shm`, rename the copy to `events.db`, and start the older image. The copy holds the same passwords and keys as a backup.
+
 ### Health and upkeep
 
 `/healthz` answers `ok` when the tables can be read, the data folder can be written to, and at least 50 MB of disk is free. Otherwise it answers 503, and the reason is in the container's log. The image has a health check that asks it every 30 seconds, so nothing is needed in your compose file. Docker Compose only shows the status. A Docker stack restarts an unhealthy container.
