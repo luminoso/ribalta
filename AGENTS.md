@@ -6,7 +6,7 @@ Ribalta reads the programme pages of venues once a day and shows every upcoming 
 
 - `npm run check`: a change is done when this passes. CI runs it too. It builds the site and prints the output of failures only. `-- --fast` skips the browser.
 - `npm run look -- <page>...`: photographs pages with made-up events, at phone and desktop width in light and dark, into `.look/`, and says what a program can tell is wrong. Add `--empty` for a site without events, or `--click "<button>"` to press something first.
-- `npm run dev`: the site on :5173 and the API on :8080. It reads real venue sites unless `SCRAPE_ON_START=false`, and asks Wikipedia unless `DESCRIBE_EVENTS=false`. Set `DATA_DIR` to a new folder to leave `data/` alone.
+- `npm run dev`: the site on :5173 and the API on :8080. Set `SCRAPE_ON_START=false` and `DESCRIBE_EVENTS=false` to leave venues and Wikipedia alone, and `DATA_DIR` to a new folder to leave `data/` alone.
 - `node --test tests/<name>.test.ts`: one test file.
 - `npx playwright test -g "<title>"`: one browser test, against the last build. `npx playwright install chromium` gets the browser once.
 - `npm run lint`: ESLint and knip, which finds unused files, exports and packages.
@@ -44,7 +44,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 - old values: an older version may have stored something in another form. Give the schema a `.catch()` or `.default()`, or one odd row takes the page away on someone's server.
 - `shared/schemas.ts`: browser code imports only its types, through `types.ts`, or every reader downloads zod.
 - TypeScript stays at 6 until typescript-eslint accepts 7.
-- dependencies: 8 at runtime. Ask before you add one.
+- dependencies: 8 at runtime. Ask before you add one. `.npmrc` refuses versions younger than a week.
 - text for people: plain and short, no em dashes.
 - files: 400 lines at most.
 
@@ -60,7 +60,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 1. Write `src/pages/<name>.tsx` with `createFileRoute`. `added.tsx` is a short example: `usePageTitle`, then `useVisit`, `SiteHeader`, one `h1`, `SiteFooter`. Admin pages go in `src/pages/admin/` and are listed in `TABS` in `src/pages/admin.tsx`.
 2. Put its texts in both languages in `src/lib/i18n.tsx`.
 3. Link to it in `src/components/site-header.tsx`.
-4. Show what happens while it loads, when it fails and when there is nothing.
+4. Show when it loads, fails or has nothing.
 5. Run `npm run build`, which adds it to the route tree. The browser tests then check it by themselves, except that a `$parameter` or a state in the address needs a line in `tests/e2e/pages.ts`.
 6. List it at the top of the README.
 
@@ -68,7 +68,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 
 One that belongs to the installation is an environment variable. It goes in all of these, under one name:
 
-1. `server/env.ts`: read it into `config`, with a default that changes nothing for people who do not set it. Report a value that makes no sense in the log and go on without it, as `countUrl` does.
+1. `server/env.ts`: read it into `config`, with a default that changes nothing for people who do not set it. Log a value that makes no sense and go on without it, as `countUrl` does.
 2. `ENV_NAMES` in the same file: backups then carry it.
 3. `.env.example`: a comment that says what it does, and the default.
 4. `compose.yaml`: `- NAME=${NAME:-default}`, with the same default.
@@ -81,7 +81,7 @@ Never rename one or change what a value means. One that an admin changes while i
 
 ## Finish
 
-- describe what users will notice under `## [Unreleased]` at the top of `CHANGELOG.md`. Add that heading when it is missing, with `### Added`, `### Changed` or `### Fixed` below it.
+- describe what users will notice under `## [Unreleased]` at the top of `CHANGELOG.md`. Add the heading when it is missing.
 - commit messages: one sentence in the imperative, such as "Add an About page and GoatCounter".
 - `update.yml` releases dependency updates every Tuesday, but not while `main` has unreleased work. So keep work on a branch until then.
 

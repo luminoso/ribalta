@@ -13,7 +13,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The language button can be pressed by voice: its name now starts with the letters it shows.
 - Signing out says so when it fails, instead of doing nothing.
 - The label over the days at the top stays on its day when the days are scrolled sideways.
-- The search box could drop a letter typed while the address was changing.
 - The notifications button no longer opens an empty box when the browser refuses to say whether they are on.
 
 ## [0.14.1] - 2026-12-27
