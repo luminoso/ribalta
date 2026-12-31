@@ -11,4 +11,7 @@ examples/
 !.impeccable/design.json
 !.impeccable/config.json
 test-results/
+.look/
+.claude/worktrees/
+.claude/settings.local.json
 backups/

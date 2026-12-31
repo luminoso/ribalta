@@ -28,6 +28,14 @@ export function watch(page: Page): string[] {
   return problems;
 }
 
+/** What a page measures, it draws again. With many pages open at once that takes a few frames. */
+export async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(async () => {
+    for (let n = 0; n < 5; n++) await new Promise((done) => requestAnimationFrame(done));
+  });
+}
+
 /** What a machine can tell is wrong with the page as it looks now. */
 export async function inspect(page: Page): Promise<string[]> {
   const problems: string[] = [];

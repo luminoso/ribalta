@@ -4,7 +4,8 @@ Ribalta reads the programme pages of venues once a day and shows every upcoming 
 
 ## Commands
 
-- `npm run check`: a change is done when this passes. CI runs it too. Run `npm run build` before it.
+- `npm run check`: a change is done when this passes. CI runs it too. It builds the site and prints the output of failures only. `-- --fast` skips the browser.
+- `npm run look -- <page>...`: photographs pages with made-up events, at phone and desktop width in light and dark, into `.look/`, and says what a program can tell is wrong. Add `--empty` for a site without events, or `--click "<button>"` to press something first.
 - `npm run dev`: the site on :5173 and the API on :8080. It reads real venue sites unless `SCRAPE_ON_START=false`, and asks Wikipedia unless `DESCRIBE_EVENTS=false`. Set `DATA_DIR` to a new folder to leave `data/` alone.
 - `node --test tests/<name>.test.ts`: one test file.
 - `npx playwright test -g "<title>"`: one browser test, against the last build. `npx playwright install chromium` gets the browser once.
@@ -12,6 +13,8 @@ Ribalta reads the programme pages of venues once a day and shows every upcoming 
 - `npm run format`: Prettier.
 
 Node 22.18 or later runs the TypeScript in `server/` as it is, so there: write `.ts` in relative imports, and use no enums, namespaces or parameter properties.
+
+In Claude Code, a hook formats and lints each file you edit. Another runs the fast checks when you finish, and sends you back once if you changed a page and did not look at it. Open the images and compare them with `DESIGN.md`.
 
 ## Where code goes
 

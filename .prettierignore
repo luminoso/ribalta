@@ -1,5 +1,7 @@
 dist
 test-results
+.look
+.claude/worktrees
 data
 examples
 .impeccable

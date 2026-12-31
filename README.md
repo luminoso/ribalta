@@ -403,7 +403,8 @@ Needs Node 22.18 or later.
 npm install
 npx playwright install chromium   # the browser for the tests
 npm run dev        # site on :5173, API on :8080
-npm run check      # formatting, types, lint and tests; run npm run build first
+npm run check      # builds it, then formatting, types, lint and tests
+npm run look -- /  # photographs a page with made-up events, into .look/
 npm run scrape     # one reading from the command line; add -- <source-id> for one source
 ```
 

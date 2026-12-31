@@ -14,6 +14,8 @@ export default defineConfig(
       "examples",
       ".impeccable",
       "test-results",
+      ".look",
+      ".claude/worktrees",
       "src/routeTree.gen.ts",
     ],
   },
