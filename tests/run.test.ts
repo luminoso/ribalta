@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { ChangeLog } from "../shared/types.ts";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
+import { createGzip } from "node:zlib";
 import type { DatabaseSync } from "node:sqlite";
 
 process.env.OPENROUTER_API_KEY = "test-key";
@@ -13,9 +14,9 @@ const { PROVIDERS } = await import("../server/providers.ts");
 const { upcomingEvents } = await import("../server/events.ts");
 const { startRun } = await import("../server/scrape/run.ts");
 const { addDays } = await import("../server/scrape/dates.ts");
-const { isPrivate } = await import("../server/scrape/fetch.ts");
+const { fetchPage, isPrivate } = await import("../server/scrape/fetch.ts");
 const { digest } = await import("../server/push.ts");
-const { publicStatus } = await import("../server/public.ts");
+const { atomFeed, publicStatus } = await import("../server/public.ts");
 const { lisbonNow } = await import("../server/env.ts");
 
 const TODAY = lisbonNow().slice(0, 10);
@@ -204,6 +205,88 @@ test("a moved date is reported and saved", async () => {
   shows[1]!.date = day(20);
   assert.deepEqual((await run()).changes.moved, ["Beta"]);
   assert.equal(upcomingEvents(db)[1]!.sessions[0]!.start, day(20));
+});
+
+const starts = () => upcomingEvents(db)[0]!.sessions.map((s) => s.start);
+
+test("another hour on the same day is saved at the next reading", async () => {
+  for (const detail of [undefined, { description: "p" }, { date: "i" }]) {
+    db.exec("DELETE FROM events");
+    db.prepare("UPDATE sources SET recipe = json_set(recipe, '$.detail', json(?))").run(
+      JSON.stringify(detail ?? {}),
+    );
+    if (!detail) db.exec("UPDATE sources SET recipe = json_remove(recipe, '$.detail')");
+    for (const at of [day(5), `${day(5)}T21:00`, `${day(5)}T18:00`]) {
+      shows = [{ id: 1, title: "Alfa", date: at }];
+      details = { "/e/1": `<p>Words.</p><i>${at}</i>` };
+      assert.deepEqual((await run()).changes.moved, []);
+      assert.deepEqual(starts(), [at], JSON.stringify(detail));
+      assert.equal(upcomingEvents(db)[0]!.sessions[0]!.newSince, undefined);
+    }
+  }
+});
+
+test("an event's page is read once while its dates stay the same", async () => {
+  db.exec("UPDATE sources SET recipe = json_set(recipe, '$.detail', json('{\"date\":\"i\"}'))");
+  shows = [{ id: 1, title: "Alfa", date: `${day(5)}T21:00` }];
+  details = { "/e/1": `<i>${day(5)}T21:00</i><i>${day(6)}T21:00</i>` };
+  await run();
+  details = { "/e/1": `<i>${day(7)}T21:00</i>` };
+  await run();
+  assert.deepEqual(starts(), [`${day(5)}T21:00`, `${day(6)}T21:00`]);
+  // Another hour on the listing, while the page with the whole list cannot be read.
+  shows[0]!.date = `${day(5)}T18:00`;
+  failing = "/e/1";
+  await run();
+  assert.equal(starts().length, 2);
+  failing = "";
+  await run();
+  assert.deepEqual(starts(), [`${day(7)}T21:00`]);
+});
+
+test("a stored date that no calendar has does not take the page away", async () => {
+  await run();
+  db.prepare("UPDATE events SET announced_at = ?").run(TODAY);
+  db.exec(`UPDATE events SET last_date = '2099-00-00', sessions = '[{"start":"2099-00-00"}]'
+             WHERE title = 'Alfa'`);
+  assert.deepEqual(titles(), ["Beta"]);
+  assert.match(atomFeed(db, "https://x.pt", "en"), /Beta/);
+  shows[0]!.date = day(6);
+  await run();
+  assert.deepEqual(titles(), ["Alfa", "Beta"]);
+});
+
+test("an answer without end is given up at the limit, and is not asked for again", async () => {
+  let sent = 0;
+  let asked = 0;
+  const endless = createServer((_, res) => {
+    asked++;
+    const zip = createGzip();
+    zip.pipe(res.setHeader("Content-Encoding", "gzip"));
+    const more = () => {
+      if (res.destroyed || sent > 200_000_000) return zip.destroy();
+      sent += 1_000_000;
+      zip.write(Buffer.alloc(1_000_000, "a"), () => setImmediate(more));
+    };
+    more();
+  });
+  await new Promise<void>((r) => endless.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(endless.address() as AddressInfo).port}/`;
+  await assert.rejects(fetchPage(url, "direct"), /The page is too large/);
+  assert.equal(asked, 1);
+  assert.ok(sent < 60_000_000, `${sent} bytes were sent`);
+  endless.closeAllConnections();
+  endless.close();
+});
+
+test("a feed is told from a page, whatever comments it starts with", async () => {
+  useTestModel();
+  aiAnswer = { events: [] };
+  db.exec("UPDATE sources SET parser = 'ai'");
+  latin = { type: "text/html", head: "<!---->".repeat(60) };
+  const started = performance.now();
+  await run();
+  assert.ok(performance.now() - started < 3000);
 });
 
 test("Byparr failing does not hide that the page had no events", async () => {
@@ -617,7 +700,6 @@ test("a time lost while the event's page fails comes back with the next reading"
   shows = [{ id: 1, title: "Alfa", date: day(5) }];
   details = { "/e/1": `<i>${day(5)}T21:30</i>` };
   await run();
-  const starts = () => upcomingEvents(db)[0]!.sessions.map((s) => s.start);
   assert.deepEqual(starts(), [`${day(5)}T21:30`]);
   shows[0]!.date = day(8);
   failing = "/e/1";

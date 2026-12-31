@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { MAX_MISSES } from "../events.ts";
 import { fetch } from "undici";
 import { z } from "zod";
-import { HEADERS, reasonOf, type Visit } from "./fetch.ts";
+import { HEADERS, readBody, reasonOf, type Visit } from "./fetch.ts";
 
 const MAX_BYTES = 5_000_000;
 const KEEP_DAYS = 30;
@@ -61,11 +61,9 @@ export async function fetchPosters(
         break;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) throw new Error("too large");
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await readBody(res, MAX_BYTES, "the picture");
       const type = imageType(bytes);
       if (!type) throw new Error("not an image");
-      if (bytes.length > MAX_BYTES) throw new Error("too large");
       save.run(id, image, type, bytes);
     } catch (e) {
       missed++;

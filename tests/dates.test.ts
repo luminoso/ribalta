@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Session } from "../shared/types.ts";
+import { calmTitle, parsePrice } from "../server/scrape/recipe.ts";
 import { lastDate, parseDates, markAdded } from "../server/scrape/dates.ts";
 
 const TODAY = "2026-12-25";
@@ -37,6 +38,11 @@ const cases: [string, unknown][] = [
   ["2027-07-16T20:30:00Z", [{ start: "2027-07-16T21:30" }]],
   ["2027-07-16T20:30:00+01:00", [{ start: "2027-07-16T20:30" }]],
   ["31 fevereiro", []],
+  ["2027-00-00T00:00:00+00:00", []],
+  ["2027-01-16T25:00:00Z", []],
+  ["2027-00-00 a 2027-00-00", []],
+  ["2027-01-10 a 2027-13-01", []],
+  ["2027-01-16T25:00", [{ start: "2027-01-16" }]],
   ["brevemente", []],
 ];
 for (const [text, expected] of cases) {
@@ -44,6 +50,15 @@ for (const [text, expected] of cases) {
     assert.deepEqual(parseDates(text, TODAY), expected);
   });
 }
+
+test("a text made to be slow is not", () => {
+  const started = performance.now();
+  parseDates("1, ".repeat(100_000), TODAY);
+  calmTitle("ABCDEF ".repeat(40_000));
+  parsePrice("1".repeat(300_000));
+  parsePrice("1.111".repeat(60_000));
+  assert.ok(performance.now() - started < 1000);
+});
 
 test("a stated weekday picks the year", () => {
   // 21 Nov is a Saturday in 2026 and a Sunday in 2027.

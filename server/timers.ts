@@ -121,8 +121,13 @@ export function daily(
   };
   const tick = setInterval(() => {
     if (!timer.next || timer.next > new Date()) return;
-    timer.next = planned(() => true);
-    run();
+    try {
+      timer.next = planned(() => true);
+      run();
+    } catch (e) {
+      // Such as a full disk. The site can still be read, so it goes on.
+      console.error(e);
+    }
   }, 5_000);
   return timer;
 }

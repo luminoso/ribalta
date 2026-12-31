@@ -193,6 +193,7 @@ const SMALL = new Set(
 /** Ticket sites shout. Parts of a title written only in capitals become title case. */
 export function calmTitle(title: string): string {
   return title
+    .slice(0, 500)
     .replace(/\[(estreia[^\]]*|esgotado)\]/gi, "")
     .replace(/\s+/g, " ")
     .trim()
@@ -214,8 +215,11 @@ function calmPart(t: string): string {
 }
 
 const AMOUNT = "\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?";
-/** "7,50 €", or the first amount of "10 a 15 €". */
-const PRICE = new RegExp(`(${AMOUNT})(?:\\s*(?:a|-|–)\\s*(?:${AMOUNT}))?\\s*(?:€|euros?\\b)`, "gi");
+/** "7,50 €", or the first amount of "10 a 15 €". It never starts inside a number, which would be slow. */
+const PRICE = new RegExp(
+  `(?<!\\d\\.?)(${AMOUNT})(?:\\s*(?:a|-|–)\\s*(?:${AMOUNT}))?\\s*(?:€|euros?\\b)`,
+  "gi",
+);
 
 const amount = (s: string) =>
   Number(

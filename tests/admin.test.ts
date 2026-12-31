@@ -19,7 +19,7 @@ import type {
 delete process.env.OPENROUTER_API_KEY;
 const { DEFAULT_SOURCES } = await import("../server/sources.ts");
 const { config } = await import("../server/env.ts");
-const { openDb } = await import("../server/db.ts");
+const { openDb, readSetting } = await import("../server/db.ts");
 const { browserLang, createApp } = await import("../server/app.ts");
 const { createSession, newPassword } = await import("../server/auth.ts");
 const { PROVIDERS } = await import("../server/providers.ts");
@@ -376,6 +376,28 @@ test("backups can be downloaded and imported, by the admin only", async () => {
   cookie = `admin_session=${createSession(db, "password", "admin").value}`;
   assert.equal((await upload(cookie)).status, 200);
   assert.equal((await call("/login", "POST", { password: own }, false)).status, 200);
+
+  // This one has no generated password, and must not get the other server's.
+  const other = await (
+    await get((await call<SettingsPage>("/backups", "POST")).data.backups[0]!.name, {
+      Cookie: cookie,
+    })
+  ).arrayBuffer();
+  config.adminPassword = "correct horse";
+  db = openDb(":memory:");
+  app = createApp(db);
+  cookie = `admin_session=${createSession(db, "password", "admin").value}`;
+  const res = await app.request("/api/admin/backups/import", {
+    method: "POST",
+    body: other,
+    headers: {
+      Cookie: cookie,
+      "X-Forwarded-For": "10.0.0.9",
+      "Content-Type": "application/octet-stream",
+    },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(readSetting(db, "admin_password"), null);
 });
 
 test("OpenRouter's list has its aliases, and with a key only what that key may use", async () => {

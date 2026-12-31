@@ -62,7 +62,7 @@ const EventRecord = z.object({
   category: z.string(),
   venue: z.string(),
 });
-const Days = Json.pipe(z.array(z.string()));
+const Dates = Json.pipe(z.array(z.string()));
 const Tracked = z.array(z.object({ id: z.number(), title: z.string(), misses: z.number() }));
 const Misses = z.object({ m: z.number().nullable() });
 
@@ -80,14 +80,18 @@ function chooseSessions(listed: Parsed["sessions"], detail: Parsed["sessions"]) 
   return detail;
 }
 
-/** The days only. An open run ("até 15 dezembro") starts today every day, so its end stands for it. */
-const daysOf = (sessions: Parsed["sessions"]) =>
-  JSON.stringify(sessions.map((s) => (s.end ?? s.start).slice(0, 10)));
+/** With their hour. An open run ("até 15 dezembro") starts today every day, so its end stands for it. */
+const datesOf = (sessions: Parsed["sessions"]) =>
+  JSON.stringify(sessions.map((s) => s.end?.slice(0, 10) ?? s.start));
 
-/** Different days, not counting those that have passed: they drop off listings by themselves. */
-function daysDiffer(before: string, after: string, today: string): boolean {
-  const coming = (days: string) =>
-    JSON.stringify(Days.parse(days || "[]").filter((d) => d >= today));
+/** Different dates, not counting those that have passed: they drop off listings by themselves. */
+function datesDiffer(before: string, after: string, today: string, daysOnly = false): boolean {
+  const coming = (dates: string) =>
+    JSON.stringify(
+      Dates.parse(dates || "[]")
+        .filter((d) => d.slice(0, 10) >= today)
+        .map((d) => (daysOnly ? d.slice(0, 10) : d)),
+    );
   return coming(before) !== coming(after);
 }
 
@@ -289,8 +293,10 @@ async function runSource(
       // One without a link has a problem already.
       if (item.excludedBy || item.problem || item.url === null) continue;
       const known = find(item.key);
-      const listedDates = daysOf(item.sessions);
-      const relisted = known !== undefined && daysDiffer(known.listed_dates, listedDates, today);
+      const listedDates = datesOf(item.sessions);
+      const relisted = known !== undefined && datesDiffer(known.listed_dates, listedDates, today);
+      const moved =
+        known !== undefined && datesDiffer(known.listed_dates, listedDates, today, true);
 
       let detail: Awaited<ReturnType<typeof readDetail>> | null = null;
       const stale = !known?.detail_at || known.detail_at < addDays(today, -DETAIL_MAX_AGE_DAYS);
@@ -331,7 +337,10 @@ async function runSource(
         continue;
       }
       // Without a fresh detail page, unchanged listing dates must not wipe the known times.
-      const rewrite = sessions.length > 0 && (!known || detail !== null || relisted);
+      // Neither must another hour, when the event's page has the full list and could not be read.
+      const paged = recipe.detail?.date !== undefined && source.parser === "rules";
+      const rewrite =
+        sessions.length > 0 && (!known || detail !== null || moved || (relisted && !paged));
       const last = known && !rewrite ? known.last_date : lastDate(sessions);
       const past = last < today;
       if (!known && past) continue;
@@ -411,7 +420,7 @@ async function runSource(
           );
           if (rewrite) {
             // Times from the event's page say nothing new when only the listing was known.
-            const comparable = source.baselined === 1 && (relisted || known.detail_at !== null);
+            const comparable = source.baselined === 1 && (moved || known.detail_at !== null);
             db.prepare("UPDATE events SET sessions = ?, last_date = ? WHERE id = ?").run(
               JSON.stringify(markAdded(known.sessions, sessions, today, comparable)),
               last,
@@ -422,7 +431,10 @@ async function runSource(
             if (!replacing) changes.returned.push(item.title);
           } else if (known.status !== item.status && known.status !== "unknown") {
             changes[item.status === "sold_out" ? "soldOut" : "onSale"].push(item.title);
-          } else if (rewrite && daysDiffer(daysOf(known.sessions), daysOf(sessions), today)) {
+          } else if (
+            rewrite &&
+            datesDiffer(datesOf(known.sessions), datesOf(sessions), today, true)
+          ) {
             changes.moved.push(item.title);
           }
           if (returned && source.baselined) {

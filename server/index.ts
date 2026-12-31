@@ -13,7 +13,11 @@ import { redirectUri } from "./oidc.ts";
 import { anyEnabled, closeInterruptedRuns, startRun } from "./scrape/run.ts";
 import { daily, timerSettings } from "./timers.ts";
 
-const db = openDataDb();
+// Work in the background that could not write, such as on a full disk. Without this the whole site
+// would stop, start again, and try the same.
+process.on("unhandledRejection", (e) => console.error("failed in the background:", e));
+
+const db = open();
 closeInterruptedRuns(db);
 if (config.passwordLogin && !config.adminPassword && !methods(db).password) {
   console.log(`
@@ -24,6 +28,17 @@ if (config.passwordLogin && !config.adminPassword && !methods(db).password) {
     For a new one: docker exec ribalta reset-password
   ***********************************************************
 `);
+}
+
+function open() {
+  try {
+    return openDataDb();
+  } catch (e) {
+    console.error(
+      `The database in ${config.dataDir} could not be opened: ${messageOf(e)}. Check that the disk has space left and that this user may write there`,
+    );
+    process.exit(1);
+  }
 }
 
 const RETRY_MS = 3_600_000;

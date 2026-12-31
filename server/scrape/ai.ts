@@ -335,7 +335,8 @@ interface Article {
 
 /** The articles of an RSS or Atom feed, or null for any other page. */
 function readFeed(text: string, base: string): Article[] | null {
-  if (!/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<(rss|feed|rdf:RDF)\b/i.test(text)) return null;
+  if (!/^\s*(<\?xml[^>]*>\s*)?(<!--(?:(?!-->)[\s\S])*-->\s*)*<(rss|feed|rdf:RDF)\b/i.test(text))
+    return null;
   const $ = cheerio.load(text, { xml: true });
   return $("item, entry")
     .toArray()

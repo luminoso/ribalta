@@ -4,7 +4,7 @@ import { About, Category, Json, Session, Status } from "../shared/schemas.ts";
 import { nextSession, type EventItem, type SourceEvent } from "../shared/types.ts";
 import { briefOf } from "./brief.ts";
 import { lisbonNow } from "./env.ts";
-import { sameStart } from "./scrape/dates.ts";
+import { isReal, sameStart } from "./scrape/dates.ts";
 import { fold } from "./wiki.ts";
 
 /** Runs in a row an event may be missing from a source before it counts as withdrawn. */
@@ -59,7 +59,8 @@ export function toEvent(raw: unknown): EventItem {
     url: row.url,
     price: row.price,
     status: row.status,
-    sessions: row.sessions,
+    // One date that no calendar has would take the whole page away.
+    sessions: row.sessions.filter(isReal),
     newSince: row.announced_at,
     firstSeen: row.first_seen,
     sources: row.sources ? row.sources.split(",") : [],
@@ -89,7 +90,8 @@ function joinedEvents(db: DatabaseSync): { shown: EventItem[]; copies: Map<numbe
          GROUP BY e.id`,
     )
     .all(MAX_MISSES, today)
-    .map(toEvent);
+    .map(toEvent)
+    .filter((e) => e.sessions.length > 0);
   const { kept, copies } = withoutCopies(events);
   kept.sort(byNext(today));
   return { shown: kept, copies };
@@ -186,10 +188,12 @@ function withoutCopies(events: EventItem[]) {
   const kept: EventItem[] = [];
   /** By the hidden one's id, the one shown instead. */
   const copies = new Map<number, EventItem>();
+  // Once each, and not once for every pair.
+  const cities = new Map(events.map((e) => [e, fold(e.city ?? "")]));
   for (const e of events.sort((a, b) => a.id - b.id)) {
     const first = kept.find(
       (k) =>
-        fold(k.city ?? "") === fold(e.city ?? "") &&
+        cities.get(k) === cities.get(e) &&
         // A source that lists two shows means two shows.
         !k.sources.some((s) => e.sources.includes(s)) &&
         sharesSession(k, e) &&

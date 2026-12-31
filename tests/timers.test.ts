@@ -222,6 +222,24 @@ test("saving other settings does not move a run that is still due today", () => 
   timer.stop();
 });
 
+test("a timer whose work fails goes on to the next day", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const said = t.mock.method(console, "error", () => {});
+  let calls = 0;
+  const timer = daily(
+    () => ({ time: "00:00", spread: 0 }),
+    () => calls > 0,
+    () => {
+      calls++;
+      throw new Error("disk full");
+    },
+  );
+  t.mock.timers.tick(5_000);
+  assert.deepEqual([calls, said.mock.callCount()], [1, 1]);
+  assert.ok(timer.next! > new Date());
+  timer.stop();
+});
+
 test("an existing installation gets the new built-in sources, switched off, and a new one no copies", () => {
   const dir = mkdtempSync(join(tmpdir(), "le-"));
   const count = (db: DatabaseSync, where: string) =>

@@ -87,14 +87,28 @@ function range(start: string, end: string): Session[] {
   return [{ start, end }];
 }
 
+/** A day that exists, with a time or without. Formatting any other one throws. */
+export const isReal = (s: Session) =>
+  [s.start, s.end ?? s.start].every(
+    (at) => /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(at) && !Number.isNaN(dayMs(at.slice(0, 10))),
+  );
+
+/** Longer than any list of dates. Some patterns below take the square of the length. */
+const MAX_TEXT = 5000;
+
 /** Reads the dates in one piece of text, in ISO or Portuguese, or a timestamp. Returns [] when there are none. */
-export function parseDates(input: string, today: string): Session[] {
+export const parseDates = (input: string, today: string): Session[] =>
+  findDates(input.slice(0, MAX_TEXT), today).filter(isReal);
+
+function findDates(input: string, today: string): Session[] {
   // Seconds since 1970, which is how scripts keep them.
   if (/^[12]\d{9}$/.test(input)) return [{ start: lisbonNow(new Date(Number(input) * 1000)) }];
   const raw = input.replace(/\b(20\d{2})\/(\d{2})\/(\d{2})\b/g, "$1-$2-$3");
   const [, from, until] =
     /^\s*(20\d{2}-\d{2}-\d{2})\s*(?:a|até|-|–)\s*(20\d{2}-\d{2}-\d{2})\s*$/i.exec(raw) ?? [];
-  if (from && until) return range(from, until);
+  if (from && until) {
+    return isReal({ start: from, end: until }) ? range(from, until) : [];
+  }
   const iso = [
     ...raw.matchAll(
       /(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?/g,
@@ -102,7 +116,8 @@ export function parseDates(input: string, today: string): Session[] {
   ].flatMap((m) => {
     if (m[6]) return [{ start: lisbonNow(new Date(m[0])) }];
     const day = makeDay(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    return day ? [{ start: m[4] ? `${day}T${m[4]}:${m[5]}` : day }] : [];
+    const timed = m[4] && Number(m[4]) < 24 && Number(m[5]) < 60;
+    return day ? [{ start: timed ? `${day}T${m[4]}:${m[5]}` : day }] : [];
   });
   if (iso.length) return iso;
 

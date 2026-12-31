@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { BlockList, isIP, isIPv4 } from "node:net";
 import { Agent, buildConnector, fetch as fetchFrom, type Response as Answer } from "undici";
 import { z } from "zod";
+import { Json } from "../../shared/schemas.ts";
 import type { FetchMode } from "../../shared/types.ts";
 import { config } from "../env.ts";
 
@@ -16,7 +17,7 @@ export const HEADERS = {
   Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
   "Accept-Language": "pt-PT,pt;q=0.9,en;q=0.5",
 };
-const MAX_CHARS = 8_000_000;
+const MAX_BYTES = 10_000_000;
 
 class BlockedError extends Error {}
 
@@ -101,10 +102,28 @@ export function visit(own?: string): Visit {
 
 // ---- Reading a page ----
 
+class TooLarge extends Error {}
+
+/** Stops at the limit, so that an endless answer, or a small one that unpacks to a huge one, does not fill the memory. */
+export async function readBody(
+  res: { body: AsyncIterable<Uint8Array> | null },
+  max: number,
+  what: string,
+): Promise<Buffer> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of res.body ?? []) {
+    size += part.length;
+    if (size > max) throw new TooLarge(`${what} is too large`);
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
 /** What the server says, then what the page says, then UTF-8. */
 async function decode(res: Answer): Promise<string> {
-  const bytes = await res.arrayBuffer();
-  const start = Buffer.from(bytes.slice(0, 1024)).toString("latin1");
+  const bytes = await readBody(res, MAX_BYTES, "The page");
+  const start = bytes.subarray(0, 1024).toString("latin1");
   const charset =
     /charset\s*=\s*["']?([\w-]+)/i.exec(res.headers.get("content-type") ?? "")?.[1] ??
     /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(start)?.[1];
@@ -143,18 +162,18 @@ async function direct(url: string, { agent }: Way): Promise<Page> {
     throw new BlockedError(`The site blocked the request (HTTP ${res.status})`);
   }
   if (!res.ok) throw new Error(`The site answered HTTP ${res.status}`);
-  if (html.length > MAX_CHARS) throw new Error("The page is too large");
   return { html, via: "direct" };
 }
 
-const Solved = z
-  .object({
+const Solved = Json.pipe(
+  z.object({
     detail: z.unknown().optional(),
     solution: z
       .object({ url: z.string().optional(), response: z.string().optional() })
       .optional()
       .catch(undefined),
-  })
+  }),
+)
   .nullable()
   .catch(null);
 
@@ -174,7 +193,9 @@ async function byparr(url: string, way: Way): Promise<Page> {
       cause: e,
     });
   }
-  const body = Solved.parse(await res.json().catch(() => null));
+  // The page comes as JSON, which makes it longer.
+  const answer = await readBody(res, 2 * MAX_BYTES, "The page from Byparr");
+  const body = Solved.parse(answer.toString());
   const html = body?.solution?.response;
   if (!res.ok || !html) {
     throw new Error(`Byparr failed (HTTP ${res.status}): ${JSON.stringify(body?.detail ?? "")}`);
@@ -208,7 +229,7 @@ export async function fetchPage(
     if (e instanceof BlockedError && !config.byparrUrl) {
       throw new BlockedError(`${e.message}. Set BYPARR_URL to retry through Byparr`);
     }
-    if (e instanceof BlockedError || e instanceof PrivateAddress) throw e;
+    if ([BlockedError, PrivateAddress, TooLarge].some((kind) => e instanceof kind)) throw e;
     // One retry: most failures here are a dropped connection or a restart.
     await new Promise((r) => setTimeout(r, 2000));
     return direct(url, way);

@@ -43,7 +43,11 @@ export function backupRoutes(db: DatabaseSync, timers: Timers) {
       const envDiffers = importBackup(db, archive, () => {
         if (backupsPossible()) backUp(db, timerSettings(db).backups.keep);
       });
-      for (const [key, value] of own) if (value !== null) setSetting(db, key, value);
+      for (const [key, value] of own) {
+        if (value !== null) setSetting(db, key, value);
+        // Or the password of the server it came from would open this one.
+        else db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+      }
       closeInterruptedRuns(db);
       timers.replan();
       void describeEvents(db);
