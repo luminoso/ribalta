@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import type { AnyNode } from "domhandler";
 import { z } from "zod";
-import { CATEGORIES, type Category, type Session, type Status } from "../../shared/types.ts";
+import { Category, Session, Status } from "../../shared/schemas.ts";
 import { mergeSessions, parseDates } from "./dates.ts";
 
 const regex = z.string().refine(
@@ -108,22 +108,24 @@ export const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-export interface Parsed {
-  key: string;
-  title: string;
-  subtitle: string | null;
-  venue: string | null;
-  city: string | null;
-  category: string | null;
-  summary: string | null;
-  image: string | null;
-  url: string | null;
-  price: string | null;
-  status: Status;
-  sessions: Session[];
-  excludedBy: string | null;
-  problem: string | null;
-}
+/** An event as a page gives it. The AI parser's answers are kept in this form. */
+export const Parsed = z.object({
+  key: z.string(),
+  title: z.string(),
+  subtitle: z.string().nullable(),
+  venue: z.string().nullable(),
+  city: z.string().nullable(),
+  category: z.string().nullable(),
+  summary: z.string().nullable(),
+  image: z.string().nullable(),
+  url: z.string().nullable(),
+  price: z.string().nullable(),
+  status: Status,
+  sessions: z.array(Session),
+  excludedBy: z.string().nullable(),
+  problem: z.string().nullable(),
+});
+export type Parsed = z.infer<typeof Parsed>;
 
 type Doc = cheerio.CheerioAPI;
 type Node = cheerio.Cheerio<AnyNode>;
@@ -246,7 +248,7 @@ const CATEGORY_RULES: [RegExp, Category][] = [
 /** The source's own category decides; the title only helps when that says nothing. */
 export function categorize(raw: string | null, title: string): Category {
   // The AI parser answers with one of ours.
-  const own = CATEGORIES.find((c) => c === raw);
+  const own = Category.options.find((c) => c === raw);
   if (own) return own;
   for (const text of [raw ?? "", title]) {
     for (const [pattern, category] of CATEGORY_RULES) if (pattern.test(text)) return category;
@@ -254,16 +256,25 @@ export function categorize(raw: string | null, title: string): Category {
   return "other";
 }
 
-interface JsonLdEvent {
-  name?: string;
-  url?: string;
-  image?: unknown;
-  startDate?: string;
-  endDate?: string;
-  description?: string;
-  location?: { name?: string; address?: { addressLocality?: string } };
-  offers?: unknown;
-}
+/** Sites put all kinds of things in these. What is not text counts as not given. */
+const said = z.string().optional().catch(undefined);
+const JsonLdEvent = z.object({
+  name: said,
+  url: said,
+  image: z.unknown().optional(),
+  startDate: said,
+  endDate: said,
+  description: said,
+  location: z
+    .object({
+      name: said,
+      address: z.object({ addressLocality: said }).optional().catch(undefined),
+    })
+    .optional()
+    .catch(undefined),
+  offers: z.unknown().optional(),
+});
+type JsonLdEvent = z.infer<typeof JsonLdEvent>;
 
 const DAY_MS = 86_400_000;
 
@@ -272,9 +283,9 @@ function jsonLdEvents($: Doc, root: Node): JsonLdEvent[] {
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node !== "object") return;
-    const n = node as Record<string, unknown>;
+    const n: Record<string, unknown> = { ...node };
     if ([n["@type"]].flat().some((t) => typeof t === "string" && /(Event|Festival)$/.test(t))) {
-      found.push(n);
+      found.push(JsonLdEvent.parse(n));
     } else {
       visit(n["@graph"]);
       visit(n["itemListElement"]);
@@ -319,13 +330,16 @@ const text = (v: unknown) => (typeof v === "string" ? cheerio.load(v).text().tri
 
 function jsonLdImage(image: unknown): string | null {
   const first = [image].flat()[0];
-  return typeof first === "string" ? first : ((first as { url?: string } | undefined)?.url ?? null);
+  return typeof first === "string"
+    ? first
+    : (z.object({ url: z.string() }).safeParse(first).data?.url ?? null);
 }
 
+const Offer = z.object({ price: z.unknown(), lowPrice: z.unknown() }).partial();
 function jsonLdPrice(offers: unknown): string | null {
   const prices = [offers]
     .flat()
-    .map((o) => o as { price?: unknown; lowPrice?: unknown } | undefined)
+    .map((offer) => Offer.safeParse(offer).data)
     .map((o) => Number(o?.lowPrice ?? o?.price ?? NaN))
     .filter((n) => n > 0);
   return prices.length ? String(Math.min(...prices)) : null;
@@ -375,7 +389,7 @@ function parseCards(
   seen: Set<string>,
 ): Parsed[] {
   const $ = cheerio.load(html);
-  const body = $.root() as unknown as Node;
+  const body = $.root();
   const cards: { node: Node; ld: JsonLdEvent | undefined }[] = recipe.item
     ? body
         .find(recipe.item)
@@ -478,7 +492,7 @@ export interface Detail {
 
 export function parseDetail(html: string, recipe: Recipe, today: string, url: string): Detail {
   const $ = cheerio.load(html);
-  const body = $.root() as unknown as Node;
+  const body = $.root();
   const d = recipe.detail ?? {};
   const description = readAll($, body, d.description).join("\n\n").trim();
   return {
@@ -493,8 +507,8 @@ export function parseDetail(html: string, recipe: Recipe, today: string, url: st
     image: absolute(read($, body, d.image), url),
     category: read($, body, d.category),
     venue: read($, body, d.venue),
-    follow: [...new Set(readAll($, body, d.follow).map((link) => absolute(link, url)))].filter(
-      (link) => link !== null && link !== url,
-    ) as string[],
+    follow: [...new Set(readAll($, body, d.follow).map((link) => absolute(link, url)))]
+      .filter((link) => link !== null)
+      .filter((link) => link !== url),
   };
 }

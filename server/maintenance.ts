@@ -1,14 +1,18 @@
 import { accessSync, constants, statfsSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { messageOf } from "../shared/errors.ts";
 import { addDays } from "./scrape/dates.ts";
 import { lisbonNow } from "./env.ts";
 import { logAdmin } from "./audit.ts";
-import { setSetting } from "./db.ts";
+import { quickCheck, setSetting } from "./db.ts";
 
 const KEEP_DAYS = 365;
 const MIN_FREE_BYTES = 50_000_000;
 export const LAST_UPKEEP = "last_upkeep";
+
+const DatabaseFile = z.object({ file: z.string() });
 
 /** Why the site cannot do its work, or null when it can. Fast enough to be asked every second. */
 export function healthProblem(db: DatabaseSync): string | null {
@@ -16,7 +20,7 @@ export function healthProblem(db: DatabaseSync): string | null {
     for (const table of ["events", "sources", "settings"]) {
       db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get();
     }
-    const { file } = db.prepare("PRAGMA database_list").get() as { file: string };
+    const { file } = DatabaseFile.parse(db.prepare("PRAGMA database_list").get());
     // Only a database in memory has no file.
     if (!file) return null;
     accessSync(file, constants.W_OK);
@@ -26,7 +30,7 @@ export function healthProblem(db: DatabaseSync): string | null {
     if (bavail * bsize < MIN_FREE_BYTES) return "the disk is almost full";
     return null;
   } catch (e) {
-    return (e as Error).message;
+    return messageOf(e);
   }
 }
 
@@ -38,9 +42,7 @@ export function upkeep(db: DatabaseSync, today = lisbonNow().slice(0, 10)): void
   const log = (what: string, failed: boolean) =>
     logAdmin(db, { who: "Timer", ip: "local", type: "database", failed, what });
   try {
-    const { quick_check: result } = db.prepare("PRAGMA quick_check(1)").get() as {
-      quick_check: string;
-    };
+    const result = quickCheck(db);
     // Changing a damaged file could make it worse.
     if (result !== "ok") throw new Error(`it is damaged: ${result}. Restore a backup`);
     const limit = addDays(today, -KEEP_DAYS);
@@ -64,7 +66,7 @@ export function upkeep(db: DatabaseSync, today = lisbonNow().slice(0, 10)): void
     // Refreshes what SQLite knows about the tables, so it keeps choosing good indexes.
     db.exec("PRAGMA optimize");
   } catch (e) {
-    const what = `The database check failed: ${(e as Error).message}`;
+    const what = `The database check failed: ${messageOf(e)}`;
     console.error(what);
     try {
       log(what, true);

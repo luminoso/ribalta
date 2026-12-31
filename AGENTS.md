@@ -21,7 +21,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 - `server/`: the API, the database, timers, backups, sign-in, notifications. `index.ts` starts it, `app.ts` has the routes, `migrations.ts` changes the database, `env.ts` the settings.
 - `server/scrape/`: from a venue's page to events. `fetch.ts` gets pages, `recipe.ts` reads them by rules, `ai.ts` by a model, `dates.ts` understands Portuguese dates, `run.ts` does a whole reading and stores it.
 - `server/sources.ts`: the built-in sources and their rules.
-- `shared/`: what both sides use. `types.ts` for what the API sends, `i18n.ts` for texts the server writes too.
+- `shared/`: what both sides use. `schemas.ts` for what is stored, `types.ts` for what the API sends, `i18n.ts` for texts the server writes too.
 - `src/pages/`: one file per address. `src/components/`: what pages are made of, with the basic controls in `ui/`. `src/lib/`: the API client, texts, filters, preferences.
 - `tests/`: `node:test` against a real database in memory. `tests/e2e/`: Playwright against the built site with the made-up events of `seed.ts`. No test uses the network: the ones that fetch start their own server.
 - `src/routeTree.gen.ts` comes from the build. Do not edit it.
@@ -40,7 +40,8 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 - an empty or failed page is never read as "everything was cancelled".
 - the linter: fix the cause. Comments that silence it do nothing. When a rule is wrong for a file, the exception goes in `eslint.config.js` with its reason.
 - values that are always there: `must(value, "what it is")` from `shared/must.ts`, not `!`.
-- JSON from a column or a cookie: `Json.pipe(schema)` from `shared/schemas.ts`. Let old stored values pass: someone's server has them.
+- database rows, stored JSON and answers from other services: parse them with a zod schema. `as` is an error in `server/`. JSON in a column or a cookie is `Json.pipe(schema)`.
+- old values: an older version may have stored something in another form. Give the schema a `.catch()` or `.default()`, or one odd row takes the page away on someone's server.
 - `shared/schemas.ts`: browser code imports only its types, through `types.ts`, or every reader downloads zod.
 - TypeScript stays at 6 until typescript-eslint accepts 7.
 - dependencies: 8 at runtime. Ask before you add one.

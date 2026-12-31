@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { AiModel, AiProvider } from "../shared/types.ts";
 
 /**
@@ -19,29 +20,31 @@ export interface Provider {
 export const authorization = (apiKey: string): Record<string, string> =>
   apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
 
-async function getModels<T>(url: string, apiKey: string): Promise<T[]> {
+const said = z.string().optional().catch(undefined);
+const Listed = z.object({
+  id: z.string(),
+  canonical_slug: said,
+  name: said,
+  supported_parameters: z.array(z.string()).optional().catch(undefined),
+  pricing: z.object({ prompt: said, completion: said }).optional().catch(undefined),
+  /** The model behind a name such as "~openai/gpt-mini-latest". */
+  alias_target: z.object({ slug: said }).nullish().catch(undefined),
+});
+const ModelList = z.object({ data: z.array(z.unknown()) });
+
+async function getModels(url: string, apiKey: string) {
   const res = await fetch(url, {
     headers: authorization(apiKey),
     signal: AbortSignal.timeout(15_000),
   });
   if (res.status === 401) throw new Error("The service does not accept this key");
   if (!res.ok) throw new Error(`The service answered HTTP ${res.status}`);
-  const body = (await res.json().catch(() => null)) as { data?: T[] } | null;
-  if (!Array.isArray(body?.data)) throw new Error("The service did not answer with a model list");
-  return body.data;
+  const body = ModelList.safeParse(await res.json().catch(() => null)).data;
+  if (!body) throw new Error("The service did not answer with a model list");
+  return body.data.flatMap((model) => Listed.safeParse(model).data ?? []);
 }
 
 const byName = (a: AiModel, b: AiModel) => a.name.localeCompare(b.name);
-
-interface Listed {
-  id: string;
-  canonical_slug?: string;
-  name?: string;
-  supported_parameters?: string[];
-  pricing?: { prompt?: string; completion?: string };
-  /** The model behind a name such as "~openai/gpt-mini-latest". */
-  alias_target?: { slug?: string } | null;
-}
 
 export const PROVIDERS: Record<AiProvider, Provider> = {
   openrouter: {
@@ -52,9 +55,9 @@ export const PROVIDERS: Record<AiProvider, Provider> = {
     // Only hosts that enforce the answer's schema may be used.
     extra: { provider: { require_parameters: true } },
     async models(baseUrl, apiKey) {
-      const catalog = await getModels<Listed>(`${baseUrl}/models`, "");
+      const catalog = await getModels(`${baseUrl}/models`, "");
       // With a key: only what its account's privacy, provider and guardrail settings allow.
-      const own = apiKey ? await getModels<Listed>(`${baseUrl}/models/user`, apiKey) : catalog;
+      const own = apiKey ? await getModels(`${baseUrl}/models/user`, apiKey) : catalog;
       const allowed = new Set(own.flatMap((m) => [m.id, m.canonical_slug]));
       return (
         catalog
@@ -79,7 +82,7 @@ export const PROVIDERS: Record<AiProvider, Provider> = {
     needsKey: false,
     extra: {},
     async models(baseUrl, apiKey) {
-      const list = await getModels<{ id: string }>(`${baseUrl}/models`, apiKey);
+      const list = await getModels(`${baseUrl}/models`, apiKey);
       return list
         .map((m) => ({ id: m.id, name: m.id, promptPrice: null, completionPrice: null }))
         .sort(byName);

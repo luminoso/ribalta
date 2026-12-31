@@ -52,6 +52,14 @@ export default defineConfig(
     },
   },
 
+  // Rows, stored JSON and answers from other services are parsed with zod, never cast.
+  {
+    files: ["server/**"],
+    rules: {
+      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
+    },
+  },
+
   // The characters XML does not allow are named in order to remove them.
   { files: ["server/public.ts"], rules: { "no-control-regex": "off" } },
   // Marked as deprecated only to stand out: it allows plain HTTP, for a provider on this machine.

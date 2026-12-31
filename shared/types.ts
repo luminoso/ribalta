@@ -1,38 +1,19 @@
-import type { z } from "zod";
-import type * as schemas from "./schemas.ts";
+import type {
+  AiProvider,
+  Category,
+  ChangeLog,
+  Fame,
+  FetchMode,
+  Parser,
+  Session,
+  Status,
+} from "./schemas.ts";
 
-export const CATEGORIES = [
-  "music",
-  "theatre",
-  "dance",
-  "comedy",
-  "cinema",
-  "family",
-  "exhibitions",
-  "workshops",
-  "talks",
-  "other",
-] as const;
-export type Category = (typeof CATEGORIES)[number];
-
-export type Status = "on_sale" | "sold_out" | "unknown";
-
-export type Session = z.infer<typeof schemas.Session>;
+export type { AiProvider, Category, ChangeLog, Fame, FetchMode, Parser, Session, Status };
 
 /** The first one that is not over. A run that has begun counts until its last day. */
 export const nextSession = (sessions: Session[], today: string): Session | undefined =>
   sessions.find((s) => (s.end ?? s.start).slice(0, 10) >= today);
-
-/** 1: has a Wikipedia page. One more for many languages, and one more for many readers. */
-export interface Fame {
-  level: 1 | 2 | 3;
-  name: string;
-  what: { en: string | null; pt: string | null };
-  url: { en: string; pt: string };
-  languages: number;
-  /** Average per month over a year, on the Portuguese and English pages. */
-  views: number;
-}
 
 export interface EventItem {
   id: number;
@@ -64,12 +45,6 @@ export interface EventsResponse {
   area: string;
   version: string;
 }
-
-export type FetchMode = "auto" | "direct" | "byparr";
-
-export type Parser = "rules" | "ai";
-
-export type AiProvider = "openrouter" | "compatible";
 
 /** What the admin sees. The keys themselves never leave the server. */
 export interface AiSettings {
@@ -245,9 +220,6 @@ export interface SourceEvent {
 
 export const CHANGE_KINDS = ["new", "returned", "soldOut", "onSale", "moved", "gone"] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
-/** Event titles by what happened to them. */
-export type ChangeLog = Record<ChangeKind, string[]>;
-
 export interface RunSource {
   runId: number;
   sourceId: string;

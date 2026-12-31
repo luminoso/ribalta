@@ -1,11 +1,28 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { z } from "zod";
+import { messageOf } from "../shared/errors.ts";
 import { config } from "./env.ts";
 import { MIGRATIONS } from "./migrations.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
+
+const Version = z.object({ user_version: z.number() });
+/** How many of MIGRATIONS a database has had. */
+export const versionOf = (db: DatabaseSync) =>
+  Version.parse(db.prepare("PRAGMA user_version").get()).user_version;
+
+const Checked = z.object({ quick_check: z.string() });
+/** "ok", or the first thing that is wrong with the file. */
+export const quickCheck = (db: DatabaseSync) =>
+  Checked.parse(db.prepare("PRAGMA quick_check(1)").get()).quick_check;
+
+const Count = z.object({ n: z.number() });
+/** For a question that answers with one number, called n. */
+export const count = (db: DatabaseSync, sql: string, ...values: SQLInputValue[]) =>
+  Count.parse(db.prepare(sql).get(...values)).n;
 
 /**
  * Keeps the database as it was before an update changes it. There is one such copy at most. A second
@@ -28,7 +45,7 @@ function keepCopy(db: DatabaseSync, path: string): void {
     console.log(`the database before this update is kept as ${copy}`);
   } catch (e) {
     // Such as a full disk. The site should still start, and every change below is all or nothing.
-    console.error(`no copy of the database was made before this update: ${(e as Error).message}`);
+    console.error(`no copy of the database was made before this update: ${messageOf(e)}`);
     rmSync(part, { force: true });
   }
 }
@@ -37,13 +54,12 @@ function keepCopy(db: DatabaseSync, path: string): void {
 export function openDb(path: string, live = false): DatabaseSync {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  const row = db.prepare("PRAGMA user_version").get() as { user_version: number };
-  if (live && row.user_version > 0 && row.user_version < SCHEMA_VERSION) keepCopy(db, path);
-  for (let v = row.user_version; v < MIGRATIONS.length; v++) {
+  const version = versionOf(db);
+  if (live && version > 0 && version < SCHEMA_VERSION) keepCopy(db, path);
+  for (let v = version; v < MIGRATIONS.length; v++) {
     db.exec(`BEGIN; ${MIGRATIONS[v]} PRAGMA user_version = ${v + 1}; COMMIT;`);
   }
-  const count = db.prepare("SELECT count(*) AS n FROM sources").get() as { n: number };
-  if (count.n === 0) {
+  if (count(db, "SELECT count(*) AS n FROM sources") === 0) {
     const insert = db.prepare(
       "INSERT INTO sources (id, name, url, recipe, parser, position, enabled) VALUES (?, ?, ?, ?, ?, ?, 0)",
     );
@@ -64,10 +80,10 @@ export function setSetting(db: DatabaseSync, key: string, value: string): void {
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value);
 }
 
+const Value = z.object({ value: z.string() });
 export function readSetting(db: DatabaseSync, key: string): string | null {
-  const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as
-    { value: string } | undefined;
-  return row?.value ?? null;
+  const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+  return row ? Value.parse(row).value : null;
 }
 
 export function getSetting(db: DatabaseSync, key: string, create: () => string): string {

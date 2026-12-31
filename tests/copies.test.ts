@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDb } from "../server/db.ts";
-import { sourceEvents, upcomingEvents } from "../server/events.ts";
+import { sourceEvents, toEvent, upcomingEvents } from "../server/events.ts";
 
 type Show = [title: string, venue: string, start: string, source?: string, city?: string];
 
@@ -102,4 +102,14 @@ test("a joined show links to the source that sells the tickets", () => {
   assert.deepEqual(link(), [["https://shop.pt", "sold_out"]]);
   db.exec("UPDATE events SET status = 'on_sale' WHERE id = 1");
   assert.deepEqual(link(), [["https://a.pt", "on_sale"]]);
+});
+
+test("a stored description in an older form is left out, and a column that is gone is an error", () => {
+  const db = openDb(":memory:");
+  db.exec(`INSERT INTO events (id, key, title, venue, category, url, status, sessions, last_date, listed_dates, first_seen, about)
+    VALUES (1, 'k', 'Fado', 'Sala', 'music', 'https://a.pt', 'unknown', '[]', '2099-01-01', '[]', '2026-01-01', '{"known":["Ana"]}')`);
+  const row = { ...db.prepare("SELECT * FROM events").get() };
+  assert.deepEqual(toEvent(row).known, []);
+  delete row.venue;
+  assert.throws(() => toEvent(row), /venue/);
 });

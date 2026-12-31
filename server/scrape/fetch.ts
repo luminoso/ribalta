@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP, isIPv4 } from "node:net";
 import { Agent, buildConnector, fetch as fetchFrom, type Response as Answer } from "undici";
+import { z } from "zod";
 import type { FetchMode } from "../../shared/types.ts";
 import { config } from "../env.ts";
 
@@ -27,7 +28,7 @@ for (const range of [
   ...["172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/3"],
   ...["::/127", "fc00::/7", "fe80::/10", "ff00::/8"],
 ]) {
-  const [address, bits] = range.split("/") as [string, string];
+  const [address = "", bits] = range.split("/");
   PRIVATE.addSubnet(address, Number(bits), isIPv4(address) ? "ipv4" : "ipv6");
 }
 /** Also for an IPv4 address written as IPv6. Not an address at all counts as private. */
@@ -42,9 +43,10 @@ class PrivateAddress extends Error {
     super("The page leads to a private address, which is not opened");
   }
 }
+const asError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
 /** fetch() says only "fetch failed" and keeps the reason in `cause`. */
 export const reasonOf = (e: unknown) => {
-  const { cause, message } = e as Error;
+  const { cause, message } = asError(e);
   return cause instanceof PrivateAddress ? cause.message : message;
 };
 
@@ -119,6 +121,8 @@ async function decode(res: Answer): Promise<string> {
 const CHALLENGE =
   /<title>\s*(just a moment|attention required|um momento|access denied)|cf-chl-widget|id="challenge-form"|captcha-delivery\.com|_Incapsula_Resource/i;
 
+const WithCode = z.object({ code: z.string() });
+
 async function direct(url: string, { agent }: Way): Promise<Page> {
   let res: Answer;
   try {
@@ -128,9 +132,11 @@ async function direct(url: string, { agent }: Way): Promise<Page> {
       dispatcher: agent,
     });
   } catch (e) {
-    if ((e as Error).cause instanceof PrivateAddress) throw (e as Error).cause;
-    const cause = (e as { cause?: { code?: string } }).cause?.code;
-    throw new Error(`Could not reach the site (${cause ?? (e as Error).name})`, { cause: e });
+    const { cause, name } = asError(e);
+    if (cause instanceof PrivateAddress) throw cause;
+    throw new Error(`Could not reach the site (${WithCode.safeParse(cause).data?.code ?? name})`, {
+      cause: e,
+    });
   }
   const html = await decode(res);
   if ([401, 403, 429, 503].includes(res.status) || CHALLENGE.test(html.slice(0, 20_000))) {
@@ -140,6 +146,17 @@ async function direct(url: string, { agent }: Way): Promise<Page> {
   if (html.length > MAX_CHARS) throw new Error("The page is too large");
   return { html, via: "direct" };
 }
+
+const Solved = z
+  .object({
+    detail: z.unknown().optional(),
+    solution: z
+      .object({ url: z.string().optional(), response: z.string().optional() })
+      .optional()
+      .catch(undefined),
+  })
+  .nullable()
+  .catch(null);
 
 async function byparr(url: string, way: Way): Promise<Page> {
   if (!config.byparrUrl) throw new Error("Byparr is not configured (set BYPARR_URL)");
@@ -153,14 +170,11 @@ async function byparr(url: string, way: Way): Promise<Page> {
       signal: AbortSignal.timeout(90_000),
     });
   } catch (e) {
-    throw new Error(`Could not reach Byparr at ${config.byparrUrl} (${(e as Error).name})`, {
+    throw new Error(`Could not reach Byparr at ${config.byparrUrl} (${asError(e).name})`, {
       cause: e,
     });
   }
-  const body = (await res.json().catch(() => null)) as {
-    detail?: unknown;
-    solution?: { url?: string; response?: string };
-  } | null;
+  const body = Solved.parse(await res.json().catch(() => null));
   const html = body?.solution?.response;
   if (!res.ok || !html) {
     throw new Error(`Byparr failed (HTTP ${res.status}): ${JSON.stringify(body?.detail ?? "")}`);

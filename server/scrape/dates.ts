@@ -67,7 +67,7 @@ function resolveRange(
     const end = endIn(y);
     const same = startIn(y);
     const start = same && end && same > end ? startIn(y - 1) : same;
-    return start && end ? [[start, end] as [string, string]] : [];
+    return start && end ? [[start, end] satisfies [string, string]] : [];
   });
   if (endYear) return ranges[0] ?? null;
   const from = addDays(today, -60);
@@ -111,14 +111,9 @@ export function parseDates(input: string, today: string): Session[] {
   const sessions: Session[] = [];
   let rest = text.replace(WEEKDAY, " ").replace(/\s+/g, " ");
   const take = (pattern: string, use: (m: RegExpMatchArray) => Session[]) => {
-    rest = rest.replace(new RegExp(pattern, "g"), (...args) => {
-      const groups = args.slice(
-        0,
-        args.findIndex((a) => typeof a === "number"),
-      );
-      sessions.push(...use(groups as unknown as RegExpMatchArray));
-      return " ";
-    });
+    const found = new RegExp(pattern, "g");
+    for (const m of rest.matchAll(found)) sessions.push(...use(m));
+    rest = rest.replace(found, " ");
   };
 
   take("\\b(\\d{1,2})/(\\d{1,2})/(20\\d{2})\\b", (m) => {

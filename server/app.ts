@@ -11,6 +11,7 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import { messageOf } from "../shared/errors.ts";
 import {
   ACTION_TYPES,
   ACTIVITY_TYPES,
@@ -20,8 +21,6 @@ import {
 import type {
   AdminAction,
   AdminStats,
-  AiProvider,
-  ChangeLog,
   EventsResponse,
   ImportResult,
   PreviewResult,
@@ -32,7 +31,7 @@ import type {
   SourceRow,
 } from "../shared/types.ts";
 import { adminLog, logAdmin } from "./audit.ts";
-import { readSetting, setSetting } from "./db.ts";
+import { count, readSetting, setSetting } from "./db.ts";
 import { backUp, backupsPossible, importBackup, listBackups, readBackup } from "./backup.ts";
 import {
   createSession,
@@ -73,7 +72,7 @@ import {
   closeInterruptedRuns,
   isRunning,
   startRun,
-  type SourceRecord,
+  SourceRecord,
 } from "./scrape/run.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
 import { healthProblem } from "./maintenance.ts";
@@ -81,7 +80,7 @@ import { saveSiteInfo, siteInfo, SiteInput } from "./site.ts";
 import { saveTimerSettings, TimerInput, timerSettings } from "./timers.ts";
 import { isLang, LANGS, type Lang } from "../shared/i18n.ts";
 import { must } from "../shared/must.ts";
-import { Json } from "../shared/schemas.ts";
+import { AiProvider, ChangeLog, FetchMode, Json, Parser } from "../shared/schemas.ts";
 import { atomFeed, publicStatus, renderPage } from "./public.ts";
 
 const SESSION_COOKIE = "admin_session";
@@ -98,7 +97,7 @@ const recipeText = z
     } catch (e) {
       ctx.addIssue({
         code: "custom",
-        message: `The rules are not valid JSON: ${(e as Error).message}`,
+        message: `The rules are not valid JSON: ${messageOf(e)}`,
       });
       return z.NEVER;
     }
@@ -114,16 +113,14 @@ const recipeText = z
 const SourceInput = z.object({
   name: z.string().trim().min(1, "Give the source a name").max(120),
   url: httpUrl,
-  fetchMode: z.enum(["auto", "direct", "byparr"]),
-  parser: z.enum(["rules", "ai"]),
+  fetchMode: FetchMode,
+  parser: Parser,
   recipe: recipeText,
   aiHint: z.string().max(2000),
 });
 
-const AiProviderName = z.enum(Object.keys(PROVIDERS) as [AiProvider, ...AiProvider[]]);
-
 const AiDraft = z.object({
-  provider: AiProviderName,
+  provider: AiProvider,
   baseUrl: z.union([httpUrl, z.literal("")]),
   model: z.string().trim().max(200),
   apiKey: z.string().trim().max(500).optional(),
@@ -160,11 +157,82 @@ function parseFlow(cookie: string | undefined): Flow | null {
   }
 }
 
+const SignInError = z.object({
+  error_description: z.string().optional().catch(undefined),
+  cause: z.object({ message: z.string() }).optional().catch(undefined),
+});
 /** The library puts the useful part in the cause. */
 function describeError(e: unknown): string {
-  const error = e as Error & { error_description?: string; cause?: { message?: string } };
-  return [error.message, error.error_description, error.cause?.message].filter(Boolean).join(": ");
+  const more = SignInError.safeParse(e).data;
+  return [messageOf(e), more?.error_description, more?.cause?.message].filter(Boolean).join(": ");
 }
+
+const Manifest = Json.pipe(z.looseObject({}));
+const LastReading = z.object({ at: z.string().nullable() });
+const Poster = z.object({
+  type: z.string(),
+  data: z.custom<Uint8Array<ArrayBuffer>>((bytes) => bytes instanceof Uint8Array),
+});
+const Visits = z.array(z.object({ day: z.string(), views: z.number(), visitors: z.number() }));
+const Snapshot = z.object({
+  snapshot: z.string(),
+  snapshot_at: z.string(),
+  snapshot_via: z.string(),
+});
+const Tracked = z.object({ tracked: z.number(), upcoming: z.number() });
+
+const RunSourceRow = z
+  .object({
+    run_id: z.number(),
+    source_id: z.string(),
+    source_name: z.string(),
+    started_at: z.string(),
+    ok: z.number(),
+    via: z.enum(["direct", "byparr"]).nullable(),
+    ms: z.number(),
+    listed: z.number(),
+    excluded: z.number(),
+    cost: z.number(),
+    error: z.string().nullable(),
+    warnings: Json.pipe(z.array(z.string())),
+    changes: Json.pipe(ChangeLog),
+  })
+  .transform((r): RunSource => ({
+    runId: r.run_id,
+    sourceId: r.source_id,
+    sourceName: r.source_name,
+    startedAt: r.started_at,
+    ok: r.ok === 1,
+    via: r.via,
+    ms: r.ms,
+    listed: r.listed,
+    excluded: r.excluded,
+    cost: r.cost,
+    error: r.error,
+    warnings: r.warnings,
+    changes: r.changes,
+  }));
+const RunRow = z
+  .object({
+    id: z.number(),
+    trigger: z.enum(["schedule", "manual", "startup", "cli"]),
+    started_by: z.string().nullable(),
+    started_at: z.string(),
+    finished_at: z.string().nullable(),
+    status: z.enum(["running", "ok", "partial", "failed"]),
+    notified: z.number(),
+    about_cost: z.number(),
+  })
+  .transform((r): Omit<Run, "sources"> => ({
+    id: r.id,
+    trigger: r.trigger,
+    startedBy: r.started_by,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at,
+    status: r.status,
+    notified: r.notified,
+    aboutCost: r.about_cost,
+  }));
 
 /** Keeps the last ten. */
 function dropOldest(kept: Map<string, unknown>): void {
@@ -270,11 +338,13 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   // ---- Public ----
 
   app.get("/api/events", (c) => {
-    const last = db
-      .prepare(
-        "SELECT max(finished_at) AS at FROM runs WHERE status IN ('ok', 'partial') AND only_source IS NULL",
-      )
-      .get() as { at: string | null };
+    const last = LastReading.parse(
+      db
+        .prepare(
+          "SELECT max(finished_at) AS at FROM runs WHERE status IN ('ok', 'partial') AND only_source IS NULL",
+        )
+        .get(),
+    );
     c.header("Cache-Control", "no-cache");
     return c.json({
       events: upcomingEvents(db),
@@ -292,9 +362,9 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     // Without an extension too: pages opened before 0.9.1 still ask that way.
     const id = /^(\d+)(?:\.(?:jpg|png|gif|webp|avif))?$/.exec(c.req.param("file"))?.[1];
     if (!id) return c.notFound();
-    const poster = db
-      .prepare("SELECT type, data FROM posters WHERE event_id = ?")
-      .get(Number(id)) as { type: string; data: Uint8Array<ArrayBuffer> } | undefined;
+    const poster = Poster.optional().parse(
+      db.prepare("SELECT type, data FROM posters WHERE event_id = ?").get(Number(id)),
+    );
     if (!poster) return c.notFound();
     // From the picture itself, whatever the address says.
     c.header("Content-Type", poster.type);
@@ -331,10 +401,12 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const hour = Math.floor(Date.now() / 3_600_000);
     if (signUps.hour !== hour) signUps = { hour, by: new Map() };
     const from = network(clientIp(c));
-    const count = (signUps.by.get(from) ?? 0) + 1;
-    signUps.by.set(from, count);
-    const { n } = db.prepare("SELECT count(*) AS n FROM push_subscriptions").get() as { n: number };
-    return count <= MAX_SIGN_UPS && n < MAX_SUBSCRIPTIONS;
+    const tries = (signUps.by.get(from) ?? 0) + 1;
+    signUps.by.set(from, tries);
+    return (
+      tries <= MAX_SIGN_UPS &&
+      count(db, "SELECT count(*) AS n FROM push_subscriptions") < MAX_SUBSCRIPTIONS
+    );
   };
   app.get("/api/push/key", (c) => c.json({ key: vapid(db).publicKey }));
   app.post("/api/push/subscribe", async (c) => {
@@ -479,22 +551,23 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
 
   admin.get("/stats", (c) => {
     const today = lisbonNow().slice(0, 10);
-    const rows = db
-      .prepare(
-        "SELECT day, sum(views) AS views, count(*) AS visitors FROM visits WHERE day > ? GROUP BY day",
-      )
-      .all(addDays(today, -30)) as { day: string; views: number; visitors: number }[];
+    const rows = Visits.parse(
+      db
+        .prepare(
+          "SELECT day, sum(views) AS views, count(*) AS visitors FROM visits WHERE day > ? GROUP BY day",
+        )
+        .all(addDays(today, -30)),
+    );
     const byDay = new Map(rows.map((r) => [r.day, r]));
     const days = Array.from({ length: 30 }, (_, i) => {
       const day = addDays(today, i - 29);
       return { day, views: byDay.get(day)?.views ?? 0, visitors: byDay.get(day)?.visitors ?? 0 };
     });
     const events = upcomingEvents(db);
-    const subs = db.prepare("SELECT count(*) AS n FROM push_subscriptions").get() as { n: number };
     return c.json({
       upcoming: events.length,
       soldOut: events.filter((e) => e.status === "sold_out").length,
-      subscribers: subs.n,
+      subscribers: count(db, "SELECT count(*) AS n FROM push_subscriptions"),
       viewsToday: byDay.get(today)?.views ?? 0,
       visitorsToday: byDay.get(today)?.visitors ?? 0,
       days,
@@ -504,36 +577,12 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     } satisfies AdminStats);
   });
 
-  const toRunSource = (r: Record<string, unknown>): RunSource => ({
-    runId: r.run_id as number,
-    sourceId: r.source_id as string,
-    sourceName: r.source_name as string,
-    startedAt: r.started_at as string,
-    ok: r.ok === 1,
-    via: r.via as RunSource["via"],
-    ms: r.ms as number,
-    listed: r.listed as number,
-    excluded: r.excluded as number,
-    cost: r.cost as number,
-    error: r.error as string | null,
-    warnings: JSON.parse(r.warnings as string) as string[],
-    changes: JSON.parse(r.changes as string) as ChangeLog,
-  });
-
   const perRun = db.prepare("SELECT * FROM run_sources WHERE run_id = ? ORDER BY started_at");
-  const toRun = (r: Record<string, unknown>, source?: string): Run => ({
-    id: r.id as number,
-    trigger: r.trigger as Run["trigger"],
-    startedBy: r.started_by as string | null,
-    startedAt: r.started_at as string,
-    finishedAt: r.finished_at as string | null,
-    status: r.status as Run["status"],
-    notified: r.notified as number,
-    aboutCost: r.about_cost as number,
-    sources: (perRun.all(r.id as number) as Record<string, unknown>[])
-      .map(toRunSource)
-      .filter((s) => !source || s.sourceId === source),
-  });
+  const toRun = (row: unknown, source?: string): Run => {
+    const run = RunRow.parse(row);
+    const sources = z.array(RunSourceRow).parse(perRun.all(run.id));
+    return { ...run, sources: sources.filter((s) => !source || s.sourceId === source) };
+  };
   admin.get("/runs", (c) => {
     const source = c.req.query("source");
     const runs = db
@@ -542,7 +591,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
          ${source ? "WHERE id IN (SELECT run_id FROM run_sources WHERE source_id = ?)" : ""}
          ORDER BY id DESC LIMIT 30`,
       )
-      .all(...(source ? [source] : [])) as Record<string, unknown>[];
+      .all(...(source ? [source] : []));
     return c.json(runs.map((r) => toRun(r, source)));
   });
   admin.get("/activity", (c) => {
@@ -551,17 +600,14 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     const only = ACTIVITY_TYPES.find((t) => t === c.req.query("type"));
     const runs =
       !only || only === "reading"
-        ? (db
+        ? db
             .prepare("SELECT * FROM runs WHERE started_at < ? ORDER BY started_at DESC LIMIT ?")
-            .all(before, LIMIT + 1) as Record<string, unknown>[])
+            .all(before, LIMIT + 1)
+            .map((r) => toRun(r))
         : [];
     const types = only ? ACTION_TYPES.filter((t) => t === only) : ACTION_TYPES;
     const items: ActivityItem[] = [
-      ...runs.map((r) => ({
-        type: "reading" as const,
-        at: r.started_at as string,
-        run: toRun(r),
-      })),
+      ...runs.map((run) => ({ type: "reading" as const, at: run.startedAt, run })),
       ...adminLog(db, types, before, LIMIT + 1),
     ].sort((a, b) => b.at.localeCompare(a.at));
     const page = items.slice(0, LIMIT);
@@ -585,20 +631,28 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
 
   const toSource = (s: SourceRecord): SourceRow => {
     const today = lisbonNow().slice(0, 10);
-    const counts = db
-      .prepare(
-        `SELECT count(*) AS tracked, count(*) FILTER (WHERE e.last_date >= ? AND es.misses < ?) AS upcoming
+    const counts = Tracked.parse(
+      db
+        .prepare(
+          `SELECT count(*) AS tracked, count(*) FILTER (WHERE e.last_date >= ? AND es.misses < ?) AS upcoming
          FROM event_sources es JOIN events e ON e.id = es.event_id WHERE es.source_id = ?`,
-      )
-      .get(today, MAX_MISSES, s.id) as { tracked: number; upcoming: number };
-    const runs = db
-      .prepare("SELECT * FROM run_sources WHERE source_id = ? ORDER BY run_id DESC LIMIT 20")
-      .all(s.id) as Record<string, unknown>[];
-    const change = db
-      .prepare(
-        "SELECT max(started_at) AS at FROM run_sources WHERE source_id = ? AND change_count > 0",
-      )
-      .get(s.id) as { at: string | null };
+        )
+        .get(today, MAX_MISSES, s.id),
+    );
+    const runs = z
+      .array(RunSourceRow)
+      .parse(
+        db
+          .prepare("SELECT * FROM run_sources WHERE source_id = ? ORDER BY run_id DESC LIMIT 20")
+          .all(s.id),
+      );
+    const change = LastReading.parse(
+      db
+        .prepare(
+          "SELECT max(started_at) AS at FROM run_sources WHERE source_id = ? AND change_count > 0",
+        )
+        .get(s.id),
+    );
     return {
       id: s.id,
       name: s.name,
@@ -610,21 +664,20 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       aiHint: s.ai_hint,
       hasDefault: DEFAULT_SOURCES.some((d) => d.id === s.id),
       ...counts,
-      lastRun: runs[0] ? toRunSource(runs[0]) : null,
+      lastRun: runs[0] ?? null,
       lastChange: change.at,
-      history: runs
-        .map((r) => ({ runId: r.run_id as number, listed: r.listed as number, ok: r.ok === 1 }))
-        .reverse(),
+      history: runs.map(({ runId, listed, ok }) => ({ runId, listed, ok })).reverse(),
     };
   };
   const findSource = (id: string) =>
-    db.prepare("SELECT * FROM sources WHERE id = ?").get(id) as unknown as SourceRecord | undefined;
+    SourceRecord.optional().parse(db.prepare("SELECT * FROM sources WHERE id = ?").get(id));
 
   admin.get("/sources", (c) =>
     c.json(
-      (
-        db.prepare("SELECT * FROM sources ORDER BY position, id").all() as unknown as SourceRecord[]
-      ).map(toSource),
+      z
+        .array(SourceRecord)
+        .parse(db.prepare("SELECT * FROM sources ORDER BY position, id").all())
+        .map(toSource),
     ),
   );
   admin.get("/sources/:id", (c) => {
@@ -708,18 +761,19 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   const PageInput = z.object({
     sourceId: z.string().optional(),
     url: httpUrl,
-    fetchMode: z.enum(["auto", "direct", "byparr"]),
+    fetchMode: FetchMode,
   });
   const loadPage = async (from: z.infer<typeof PageInput>, refetch: boolean) => {
     let page = refetch ? undefined : pages.get(from.url);
     let cached = Boolean(page);
     if (!page && !refetch && from.sourceId) {
-      const s = db
-        .prepare(
-          "SELECT snapshot, snapshot_at, snapshot_via FROM sources WHERE id = ? AND url = ? AND snapshot IS NOT NULL",
-        )
-        .get(from.sourceId, from.url) as
-        { snapshot: string; snapshot_at: string; snapshot_via: string } | undefined;
+      const s = Snapshot.optional().parse(
+        db
+          .prepare(
+            "SELECT snapshot, snapshot_at, snapshot_via FROM sources WHERE id = ? AND url = ? AND snapshot IS NOT NULL",
+          )
+          .get(from.sourceId, from.url),
+      );
       if (s) {
         page = { html: s.snapshot, via: s.snapshot_via, at: s.snapshot_at };
         cached = true;
@@ -735,7 +789,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
     return { ...page, cached };
   };
   const PreviewInput = PageInput.extend({
-    parser: z.enum(["rules", "ai"]),
+    parser: Parser,
     recipe: recipeText,
     aiHint: z.string().max(2000),
     refetch: z.boolean(),
@@ -779,7 +833,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
         ),
       } satisfies PreviewResult);
     } catch (e) {
-      return c.json({ error: (e as Error).message }, 422);
+      return c.json({ error: messageOf(e) }, 422);
     }
   });
 
@@ -808,7 +862,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
         const cost = result.cost > 0 ? `, $${result.cost.toFixed(3)}` : "";
         changed(c, "ai", `Had AI write rules for ${data.url} (${result.tries} questions${cost})`);
       } catch (e) {
-        jobs.set(id, { state: "failed", error: (e as Error).message });
+        jobs.set(id, { state: "failed", error: messageOf(e) });
         changed(c, "ai", `Had AI write rules for ${data.url}, which failed`, true);
       }
     })();
@@ -862,7 +916,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       changed(c, "backup", `Made the backup ${backUp(db, timerSettings(db).backups.keep).name}`);
       return c.json(settingsPage(), 201);
     } catch (e) {
-      return c.json({ error: `The backup failed. ${(e as Error).message}` }, 500);
+      return c.json({ error: `The backup failed. ${messageOf(e)}` }, 500);
     }
   });
   admin.get("/backups/:name", (c) => {
@@ -892,7 +946,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       changed(c, "backup", `Imported the backup ${name}`);
       return c.json({ page: settingsPage(), envDiffers } satisfies ImportResult);
     } catch (e) {
-      return c.json({ error: `Nothing was changed. ${(e as Error).message}` }, 422);
+      return c.json({ error: `Nothing was changed. ${messageOf(e)}` }, 422);
     }
   };
   admin.post("/backups/restore", async (c) => {
@@ -933,17 +987,17 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
       changed(c, "ai", `Tested ${name}: ${verdict}`, !result.correct);
       return c.json(result);
     } catch (e) {
-      changed(c, "ai", `Tested ${name}: ${(e as Error).message}`, true);
-      return c.json({ error: (e as Error).message }, 422);
+      changed(c, "ai", `Tested ${name}: ${messageOf(e)}`, true);
+      return c.json({ error: messageOf(e) }, 422);
     }
   });
   admin.get("/ai/models", async (c) => {
-    const provider = AiProviderName.safeParse(c.req.query("provider"));
+    const provider = AiProvider.safeParse(c.req.query("provider"));
     if (!provider.success) return c.json({ error: "No such provider" }, 400);
     try {
       return c.json(await listModels(db, provider.data));
     } catch (e) {
-      return c.json({ error: `Could not load the model list. ${(e as Error).message}` }, 502);
+      return c.json({ error: `Could not load the model list. ${messageOf(e)}` }, 502);
     }
   });
 
@@ -985,7 +1039,7 @@ export function createApp(db: DatabaseSync, timers = NO_TIMERS) {
   app.get("/", index);
   app.get("/manifest.webmanifest", (c) => {
     const { name } = siteInfo(db);
-    const file = JSON.parse(readFileSync("./dist/manifest.webmanifest", "utf8")) as object;
+    const file = Manifest.parse(readFileSync("./dist/manifest.webmanifest", "utf8"));
     return c.json({ ...file, name, short_name: name }, 200, {
       "Content-Type": "application/manifest+json",
     });

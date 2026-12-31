@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Category, Fame } from "../shared/types.ts";
+import { z } from "zod";
+import { Fame, Json } from "../shared/schemas.ts";
+import type { Category } from "../shared/types.ts";
 import { config } from "./env.ts";
 
 const KEEP_DAYS = 90;
@@ -36,7 +38,8 @@ export const fold = (s: string) =>
 export class Throttled extends Error {}
 
 let nextCall = 0;
-async function get<T>(url: string): Promise<T | null> {
+const Refused = z.object({ error: z.object({ code: z.string().optional() }).or(z.string()) });
+async function get<T extends z.ZodType>(url: string, schema: T): Promise<z.infer<T> | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const wait = nextCall - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -49,11 +52,12 @@ async function get<T>(url: string): Promise<T | null> {
     });
     if (res.status === 404) return null;
     if (res.ok) {
-      const body = (await res.json()) as T & { error?: { code?: string } };
+      const body: unknown = await res.json();
       // MediaWiki reports some failures with status 200. Taken as an answer, one would be
       // remembered as "nobody by that name".
-      if (body.error) throw new Throttled(`Wikipedia: ${body.error.code}`);
-      return body;
+      const refused = Refused.safeParse(body).data;
+      if (refused) throw new Throttled(`Wikipedia: ${JSON.stringify(refused.error)}`);
+      return schema.parse(body);
     }
     if (res.status !== 429 && res.status < 500) throw new Error(`Wikipedia: HTTP ${res.status}`);
     nextCall =
@@ -65,10 +69,32 @@ async function get<T>(url: string): Promise<T | null> {
   throw new Throttled("Wikipedia asked us to slow down");
 }
 
-interface Entity {
-  descriptions?: Partial<Record<"en" | "pt", { value: string }>>;
-  sitelinks?: Record<string, { title: string }>;
-}
+const Description = z.object({ value: z.string() }).optional();
+const Entities = z.object({
+  entities: z.record(
+    z.string(),
+    z.object({
+      descriptions: z.object({ en: Description, pt: Description }).optional().catch(undefined),
+      // Wikidata gives an empty list, and not an empty object, when there are none.
+      sitelinks: z
+        .record(z.string(), z.object({ title: z.string() }))
+        .optional()
+        .catch(undefined),
+    }),
+  ),
+});
+const Found = z.object({
+  search: z
+    .array(
+      z.object({
+        id: z.string(),
+        description: z.string().optional(),
+        match: z.object({ text: z.string().optional() }).optional(),
+      }),
+    )
+    .optional(),
+});
+const Views = z.object({ items: z.array(z.object({ views: z.number() })) });
 
 const link = (lang: string, title: string) =>
   `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}`;
@@ -81,8 +107,9 @@ async function monthlyViews(lang: string, title: string): Promise<number> {
       .slice(0, 10)
       .replaceAll("-", "");
   const page = encodeURIComponent(title.replaceAll(" ", "_"));
-  const data = await get<{ items: { views: number }[] }>(
+  const data = await get(
     `${config.wikiViewsUrl}/${lang}.wikipedia/all-access/user/${page}/monthly/${month(12)}/${month(0)}`,
+    Views,
   );
   if (!data?.items.length) return 0;
   return Math.round(data.items.reduce((n, i) => n + i.views, 0) / data.items.length);
@@ -98,9 +125,7 @@ async function search(name: string, category: Category, context: string): Promis
     limit: "7",
     search: name,
   });
-  const found = await get<{
-    search?: { id: string; description?: string; match?: { text?: string } }[];
-  }>(`${config.wikidataUrl}?${query}`);
+  const found = await get(`${config.wikidataUrl}?${query}`, Found);
   const fitting = (found?.search ?? []).filter((s) => {
     const what = s.description ?? "";
     if (fold(s.match?.text ?? "") !== fold(name) || !FITS[category]?.test(what)) return false;
@@ -115,7 +140,7 @@ async function search(name: string, category: Category, context: string): Promis
     (category !== "cinema" && fitting.find((s) => !isFilm(s.description ?? ""))) || fitting[0];
   if (!hit) return null;
 
-  const details = await get<{ entities: Record<string, Entity> }>(
+  const details = await get(
     `${config.wikidataUrl}?${new URLSearchParams({
       action: "wbgetentities",
       format: "json",
@@ -123,6 +148,7 @@ async function search(name: string, category: Category, context: string): Promis
       languages: "en|pt",
       ids: hit.id,
     })}`,
+    Entities,
   );
   const entity = details?.entities[hit.id];
   const pages = Object.entries(entity?.sitelinks ?? {}).filter(
@@ -142,9 +168,12 @@ async function search(name: string, category: Category, context: string): Promis
   const pt = title("pt");
   const other = link(site.slice(0, -4), first.title);
   return {
-    level: (1 +
-      Number(pages.length >= INTERNATIONAL) +
-      Number(views >= WELL_KNOWN_VIEWS)) as Fame["level"],
+    level:
+      pages.length >= INTERNATIONAL && views >= WELL_KNOWN_VIEWS
+        ? 3
+        : pages.length >= INTERNATIONAL || views >= WELL_KNOWN_VIEWS
+          ? 2
+          : 1,
     name,
     what: {
       en: entity?.descriptions?.en?.value ?? hit.description ?? null,
@@ -159,6 +188,8 @@ async function search(name: string, category: Category, context: string): Promis
   };
 }
 
+const Known = z.object({ data: Json.pipe(Fame.nullable()) });
+
 /** How well known a name is, from Wikipedia. Answers are kept, "nobody" included. */
 export async function lookUp(
   db: DatabaseSync,
@@ -170,8 +201,10 @@ export async function lookUp(
   const key = `${category}:${fold(name)}`;
   const known = db
     .prepare("SELECT data FROM known_names WHERE key = ? AND checked_at > date('now', ?)")
-    .get(key, `-${KEEP_DAYS} days`) as { data: string } | undefined;
-  if (known) return JSON.parse(known.data) as Fame | null;
+    .get(key, `-${KEEP_DAYS} days`);
+  // An answer an older version wrote differently is looked up again.
+  const answer = Known.safeParse(known).data;
+  if (answer) return answer.data;
   const fame = await search(name, category, context);
   db.prepare(
     "INSERT OR REPLACE INTO known_names (key, data, checked_at) VALUES (?, ?, date('now'))",

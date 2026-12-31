@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useEffect, useState, type SubmitEvent } from "react";
 import { toast } from "sonner";
+import { messageOf } from "@shared/errors";
 import { Credit } from "@/components/site-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -117,7 +118,7 @@ function SignIn({ session }: { session: Session | undefined }) {
       });
       await client.invalidateQueries({ queryKey: ["admin"] });
     } catch (err) {
-      setError((err as Error).message);
+      setError(messageOf(err));
     } finally {
       setBusy(false);
     }

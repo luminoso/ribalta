@@ -1,10 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
-import { siteInfo } from "./site.ts";
+import { z } from "zod";
 import { CATEGORY_LABELS, createFormat, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
 import { CHANGE_KINDS, nextSession } from "../shared/types.ts";
-import type { ChangeLog, EventItem, PublicStatus } from "../shared/types.ts";
+import { ChangeLog, Json } from "../shared/schemas.ts";
+import type { EventItem, PublicStatus } from "../shared/types.ts";
+import { count } from "./db.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
+import { siteInfo } from "./site.ts";
 
 const escape = (s: string) =>
   s
@@ -138,6 +141,15 @@ function tally(values: string[]): Map<string, number> {
   return counts;
 }
 
+const SourceNames = z.array(
+  z.object({ id: z.string(), name: z.string(), url: z.string(), enabled: z.number() }),
+);
+const History = z.array(z.object({ started_at: z.string(), listed: z.number(), ok: z.number() }));
+const Marks = z.object({ success: z.string().nullable(), change: z.string().nullable() });
+const Changes = z.array(
+  z.object({ started_at: z.string(), source_name: z.string(), changes: Json.pipe(ChangeLog) }),
+);
+
 export function publicStatus(
   db: DatabaseSync,
   nextRun: Date | null,
@@ -150,9 +162,9 @@ export function publicStatus(
     return (start < today ? today : start).slice(0, 7);
   };
   const events = upcomingEvents(db);
-  const sources = db
-    .prepare("SELECT id, name, url, enabled FROM sources ORDER BY position, id")
-    .all() as { id: string; name: string; url: string; enabled: number }[];
+  const sources = SourceNames.parse(
+    db.prepare("SELECT id, name, url, enabled FROM sources ORDER BY position, id").all(),
+  );
   const history = db.prepare(
     "SELECT started_at, listed, ok FROM run_sources WHERE source_id = ? ORDER BY run_id DESC LIMIT 30",
   );
@@ -161,24 +173,21 @@ export function publicStatus(
             max(started_at) FILTER (WHERE change_count > 0) AS change
      FROM run_sources WHERE source_id = ?`,
   );
-  const upcoming = db.prepare(
-    `SELECT count(*) AS n FROM event_sources es JOIN events e ON e.id = es.event_id
-     WHERE es.source_id = ? AND es.misses < ? AND e.last_date >= ?`,
-  );
-  const changes = (
+  const upcoming = `SELECT count(*) AS n FROM event_sources es JOIN events e ON e.id = es.event_id
+     WHERE es.source_id = ? AND es.misses < ? AND e.last_date >= ?`;
+  const changes = Changes.parse(
     db
       .prepare(
         `SELECT started_at, source_name, changes FROM run_sources
          WHERE change_count > 0 AND change_count <= 40 ORDER BY run_id DESC, started_at DESC LIMIT 60`,
       )
-      .all() as { started_at: string; source_name: string; changes: string }[]
+      .all(),
   )
-    .flatMap((r) => {
-      const log = JSON.parse(r.changes) as ChangeLog;
-      return CHANGE_KINDS.flatMap((kind) =>
-        log[kind].map((title) => ({ at: r.started_at, source: r.source_name, kind, title })),
-      );
-    })
+    .flatMap((r) =>
+      CHANGE_KINDS.flatMap((kind) =>
+        r.changes[kind].map((title) => ({ at: r.started_at, source: r.source_name, kind, title })),
+      ),
+    )
     .slice(0, 40);
 
   return {
@@ -188,8 +197,8 @@ export function publicStatus(
     running,
     upcoming: events.length,
     sources: sources.map((s) => {
-      const rows = history.all(s.id) as { started_at: string; listed: number; ok: number }[];
-      const m = marks.get(s.id) as { success: string | null; change: string | null };
+      const rows = History.parse(history.all(s.id));
+      const m = Marks.parse(marks.get(s.id));
       return {
         id: s.id,
         name: s.name,
@@ -199,7 +208,7 @@ export function publicStatus(
         lastSuccess: m.success,
         lastChange: m.change,
         ok: rows[0] ? rows[0].ok === 1 : null,
-        upcoming: (upcoming.get(s.id, MAX_MISSES, today) as { n: number }).n,
+        upcoming: count(db, upcoming, s.id, MAX_MISSES, today),
         history: rows
           .map((r) => ({ at: r.started_at, listed: r.listed, ok: r.ok === 1 }))
           .reverse(),

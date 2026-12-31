@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
-import { nextSession, type EventItem, type Session, type SourceEvent } from "../shared/types.ts";
+import { z } from "zod";
+import { About, Category, Json, Session, Status } from "../shared/schemas.ts";
+import { nextSession, type EventItem, type SourceEvent } from "../shared/types.ts";
 import { briefOf } from "./brief.ts";
-import type { About } from "./describe.ts";
 import { lisbonNow } from "./env.ts";
 import { sameStart } from "./scrape/dates.ts";
 import { fold } from "./wiki.ts";
@@ -16,29 +17,52 @@ export const MAX_MISSES = 4;
 const posterPath = (id: number, type: string, version: number) =>
   `/posters/${id}.${type === "image/jpeg" ? "jpg" : type.replace("image/", "")}?v=${version}`;
 
-export function toEvent(row: Record<string, unknown>): EventItem {
-  const own = briefOf(row.summary as string | null, row.description as string | null);
-  const about = row.about ? (JSON.parse(row.about as string) as About) : null;
+const EventRow = z.object({
+  id: z.number(),
+  title: z.string(),
+  subtitle: z.string().nullable(),
+  venue: z.string(),
+  city: z.string().nullable(),
+  category: Category.catch("other"),
+  summary: z.string().nullable(),
+  description: z.string().nullable(),
+  // One that an older version wrote differently is written again. Until then there is none.
+  about: Json.pipe(About).nullable().catch(null),
+  url: z.string(),
+  price: z.string().nullable(),
+  status: Status.catch("unknown"),
+  sessions: Json.pipe(z.array(Session)),
+  announced_at: z.string().nullable(),
+  first_seen: z.string(),
+  // Only when the question joins them.
+  sources: z.string().optional(),
+  poster_type: z.string().nullish(),
+  poster_version: z.number().nullish(),
+});
+
+/** From a row of the events table, with its poster and sources if they were asked for. */
+export function toEvent(raw: unknown): EventItem {
+  const row = EventRow.parse(raw);
+  const own = briefOf(row.summary, row.description);
+  const { about } = row;
   return {
-    id: row.id as number,
-    title: row.title as string,
-    subtitle: row.subtitle as string | null,
-    venue: row.venue as string,
-    city: row.city as string | null,
-    category: row.category as EventItem["category"],
+    id: row.id,
+    title: row.title,
+    subtitle: row.subtitle,
+    venue: row.venue,
+    city: row.city,
+    category: row.category,
     brief: { en: about?.en ?? own, pt: about?.pt ?? own },
     known: about?.known ?? [],
-    description: row.description as string | null,
-    image: row.poster_type
-      ? posterPath(row.id as number, row.poster_type as string, row.poster_version as number)
-      : null,
-    url: row.url as string,
-    price: row.price as string | null,
-    status: row.status as EventItem["status"],
-    sessions: JSON.parse(row.sessions as string) as Session[],
-    newSince: row.announced_at as string | null,
-    firstSeen: row.first_seen as string,
-    sources: row.sources ? (row.sources as string).split(",") : [],
+    description: row.description,
+    image: row.poster_type ? posterPath(row.id, row.poster_type, row.poster_version ?? 0) : null,
+    url: row.url,
+    price: row.price,
+    status: row.status,
+    sessions: row.sessions,
+    newSince: row.announced_at,
+    firstSeen: row.first_seen,
+    sources: row.sources ? row.sources.split(",") : [],
   };
 }
 
@@ -53,10 +77,9 @@ export const upcomingEvents = (db: DatabaseSync): EventItem[] => joinedEvents(db
 
 function joinedEvents(db: DatabaseSync): { shown: EventItem[]; copies: Map<number, EventItem> } {
   const today = lisbonNow().slice(0, 10);
-  const events = (
-    db
-      .prepare(
-        `SELECT e.*, group_concat(s.name) AS sources, p.type AS poster_type,
+  const events = db
+    .prepare(
+      `SELECT e.*, group_concat(s.name) AS sources, p.type AS poster_type,
            p.version AS poster_version
          FROM events e
          JOIN event_sources es ON es.event_id = e.id AND es.misses < ?
@@ -64,13 +87,19 @@ function joinedEvents(db: DatabaseSync): { shown: EventItem[]; copies: Map<numbe
          LEFT JOIN (SELECT event_id, type, length(data) AS version FROM posters) p ON p.event_id = e.id
          WHERE e.last_date >= ?
          GROUP BY e.id`,
-      )
-      .all(MAX_MISSES, today) as Record<string, unknown>[]
-  ).map(toEvent);
+    )
+    .all(MAX_MISSES, today)
+    .map(toEvent);
   const { kept, copies } = withoutCopies(events);
   kept.sort(byNext(today));
   return { shown: kept, copies };
 }
+
+const ListedRow = z.object({
+  key: z.string(),
+  detail_at: z.string().nullable(),
+  misses: z.number(),
+});
 
 /** What one source gave, as stored, and what became of it on the site. */
 export function sourceEvents(
@@ -86,16 +115,16 @@ export function sourceEvents(
       `SELECT e.*, es.misses FROM events e JOIN event_sources es ON es.event_id = e.id
        WHERE es.source_id = ? AND e.last_date >= ?`,
     )
-    .all(source.id, today) as Record<string, unknown>[];
+    .all(source.id, today);
   return rows
     .map((row) => {
       const e = toEvent(row);
-      const misses = row.misses as number;
+      const { key, detail_at: detailAt, misses } = ListedRow.parse(row);
       const gone = misses >= MAX_MISSES;
       const other = gone ? undefined : copies.get(e.id);
       return {
         id: e.id,
-        key: row.key as string,
+        key,
         title: e.title,
         url: e.url,
         venue: e.venue,
@@ -105,7 +134,7 @@ export function sourceEvents(
         status: e.status,
         sessions: e.sessions,
         firstSeen: e.firstSeen,
-        detailAt: row.detail_at as string | null,
+        detailAt,
         misses,
         gone,
         shownAs: other ? { title: other.title, sources: other.sources } : null,

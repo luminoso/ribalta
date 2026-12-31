@@ -2,35 +2,33 @@ import * as cheerio from "cheerio";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import {
-  CATEGORIES,
-  type AiModel,
-  type AiProvider,
-  type AiSettings,
-  type AiTest,
-} from "../../shared/types.ts";
+import { AiProvider, Category, Json } from "../../shared/schemas.ts";
+import type { AiModel, AiSettings, AiTest } from "../../shared/types.ts";
 import { getSetting, setSetting } from "../db.ts";
 import { upcomingEvents } from "../events.ts";
 import { authorization, PROVIDERS } from "../providers.ts";
-import { calmTitle, parsePrice, slug, type Parsed } from "./recipe.ts";
+import { calmTitle, parsePrice, slug, Parsed } from "./recipe.ts";
 import { lastDate, mergeSessions, parseDates } from "./dates.ts";
 
 const MAX_TEXT = 200_000;
 /** The newest ones. The rest wait for the next reading. */
 const MAX_ARTICLES = 30;
 
-interface Saved {
-  provider?: AiProvider;
-  describe?: boolean;
-  providers?: Partial<Record<AiProvider, { baseUrl?: string; model?: string; apiKey?: string }>>;
-}
+const Account = z.object({
+  baseUrl: z.string().optional(),
+  model: z.string().optional(),
+  apiKey: z.string().optional(),
+});
+const Saved = z.object({
+  provider: AiProvider.optional(),
+  describe: z.boolean().optional(),
+  providers: z.partialRecord(AiProvider, Account).optional(),
+});
+type Saved = z.infer<typeof Saved>;
+const SavedAi = Json.pipe(Saved.extend(Account.shape));
 
 function savedAi(db: DatabaseSync): Saved {
-  const saved = JSON.parse(getSetting(db, "ai", () => "{}")) as Saved & {
-    baseUrl?: string;
-    model?: string;
-    apiKey?: string;
-  };
+  const saved = SavedAi.parse(getSetting(db, "ai", () => "{}"));
   if (saved.providers || !saved.baseUrl) return saved;
   // Until 0.3 there was one provider, known only by its address.
   const { baseUrl, model, apiKey, describe } = saved;
@@ -70,7 +68,7 @@ export function publicAiSettings(db: DatabaseSync): AiSettings {
     provider,
     describe,
     ready,
-    providers: (Object.keys(PROVIDERS) as AiProvider[]).map((id) => {
+    providers: AiProvider.options.map((id) => {
       const { baseUrl, model, apiKey } = aiConfig(db, id);
       const { name, keyEnv, baseUrl: fixed } = PROVIDERS[id];
       return {
@@ -165,7 +163,7 @@ const Output = z.object({
       subtitle: z.string().nullable(),
       venue: z.string().nullable(),
       city: z.string().nullable(),
-      category: z.enum(CATEGORIES),
+      category: Category,
       dates: z.array(z.object({ start: z.string(), end: z.string().nullable() })),
       price: z.string().nullable(),
       sold_out: z.boolean().nullable(),
@@ -222,6 +220,27 @@ export class AiError extends Error {
   }
 }
 
+const failed = z.object({ message: z.string().optional().catch(undefined) }).nullish();
+/** Services differ in what they leave out, so what is missing or odd counts as not said. */
+const Reply = z
+  .object({
+    error: failed.catch(undefined),
+    choices: z
+      .array(
+        z.object({
+          finish_reason: z.string().nullish().catch(undefined),
+          error: failed.catch(undefined),
+          message: z.object({ content: z.string().nullish() }).nullish().catch(undefined),
+        }),
+      )
+      .nullish()
+      .catch(undefined),
+    usage: z.object({ cost: z.number().nullish() }).nullish().catch(undefined),
+    model: z.string().nullish().catch(undefined),
+  })
+  .nullable()
+  .catch(null);
+
 /**
  * One question with structured output: the model must answer in the JSON schema. The answer is
  * still checked here before anything uses it, because not every service enforces it.
@@ -232,7 +251,7 @@ export async function askModel<T extends z.ZodType>(
   ai: AiConfig = aiConfig(db),
 ): Promise<{ data: z.infer<T>; cost: number; model: string }> {
   if (!ai.ready) throw new AiError("No AI model is set up. Choose one in AI settings");
-  const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
+  const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
   const res = await fetch(`${ai.baseUrl}/chat/completions`, {
     method: "POST",
     headers: { ...authorization(ai.apiKey), "Content-Type": "application/json" },
@@ -247,18 +266,11 @@ export async function askModel<T extends z.ZodType>(
       messages: [{ role: "system", content: system }, ...turns],
     }),
   }).catch((e: unknown) => {
-    throw new AiError(`The AI provider could not be reached (${(e as Error).name})`);
+    throw new AiError(
+      `The AI provider could not be reached (${e instanceof Error ? e.name : String(e)})`,
+    );
   });
-  const body = (await res.json().catch(() => null)) as {
-    error?: { message?: string };
-    choices?: {
-      finish_reason?: string;
-      error?: { message?: string };
-      message?: { content?: string };
-    }[];
-    usage?: { cost?: number };
-    model?: string;
-  } | null;
+  const body = Reply.parse(await res.json().catch(() => null));
   const choice = body?.choices?.[0];
   const failure = body?.error?.message ?? choice?.error?.message;
   if (!res.ok || failure) {
@@ -346,11 +358,14 @@ function readFeed(text: string, base: string): Article[] | null {
     });
 }
 
-interface ReadArticles {
-  feed: string;
+const ReadArticles = z.object({
+  feed: z.string(),
   /** The events of each article that was read, by its link. */
-  articles: Record<string, Parsed[]>;
-}
+  articles: z.record(z.string(), z.array(Parsed)),
+});
+type ReadArticles = z.infer<typeof ReadArticles>;
+/** What an earlier reading kept. If it cannot be read, everything is asked again. The list is from a page that was not a feed. */
+const Kept = Json.pipe(z.union([ReadArticles, z.array(Parsed), z.null()]));
 
 /**
  * An article is read once. Asked again, a model would name its events a little differently, and they
@@ -365,7 +380,7 @@ async function parseFeed(
   previous?: { hash: string | null; result: string | null },
 ): Promise<AiResult> {
   const hash = createHash("sha256").update(hint).digest("hex");
-  const before = JSON.parse(previous?.result ?? "null") as ReadArticles | Parsed[] | null;
+  const before = Kept.safeParse(previous?.result ?? "null").data;
   const old = before && !Array.isArray(before) && before.feed === base ? before.articles : {};
   const inFeed = new Set(feed.map((a) => a.link));
   const articles = Object.fromEntries(
@@ -438,8 +453,8 @@ export async function parseWithAi(
     .update(JSON.stringify([text, links, ai.model, hint]))
     .digest("hex");
   // An empty answer may have been a slip, so it is asked again.
-  if (previous?.result && previous.result !== "[]" && previous.hash === hash) {
-    const items = JSON.parse(previous.result) as Parsed[];
+  const items = previous?.hash === hash ? Kept.safeParse(previous.result).data : null;
+  if (previous?.result && Array.isArray(items) && items.length > 0) {
     return {
       items,
       saved: previous.result,

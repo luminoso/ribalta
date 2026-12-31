@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { MAX_MISSES } from "../events.ts";
 import { fetch } from "undici";
+import { z } from "zod";
 import { HEADERS, reasonOf, type Visit } from "./fetch.ts";
 
 const MAX_BYTES = 5_000_000;
@@ -17,6 +18,8 @@ function imageType(bytes: Uint8Array): string | null {
   return null;
 }
 
+const Wanted = z.array(z.object({ id: z.number(), image: z.string() }));
+
 /**
  * Copies each poster once and serves it from here. Venue sites refuse a browser that asks for
  * dozens of posters at a time, and this also keeps readers' addresses from them.
@@ -29,14 +32,16 @@ export async function fetchPosters(
   pauseMs: number,
   site: Visit,
 ): Promise<string[]> {
-  const wanted = db
-    .prepare(
-      `SELECT e.id, e.image FROM events e
+  const wanted = Wanted.parse(
+    db
+      .prepare(
+        `SELECT e.id, e.image FROM events e
        JOIN event_sources es ON es.event_id = e.id AND es.source_id = ? AND es.misses < ?
        LEFT JOIN posters p ON p.event_id = e.id
        WHERE e.last_date >= ? AND e.image IS NOT NULL AND p.source_url IS NOT e.image`,
-    )
-    .all(sourceId, MAX_MISSES, today) as { id: number; image: string }[];
+      )
+      .all(sourceId, MAX_MISSES, today),
+  );
   const save = db.prepare(
     "INSERT OR REPLACE INTO posters (event_id, source_url, type, data) VALUES (?, ?, ?, ?)",
   );

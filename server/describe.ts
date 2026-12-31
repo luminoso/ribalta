@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import type { Category, Fame } from "../shared/types.ts";
+import { messageOf } from "../shared/errors.ts";
+import { Category, type About, type Fame } from "../shared/schemas.ts";
 import { config, lisbonNow } from "./env.ts";
 import { logAdmin } from "./audit.ts";
 import { AiError, aiConfig, askModel } from "./scrape/ai.ts";
@@ -11,23 +12,17 @@ const MAX_NAMES = 4;
 /** Raise this when namesIn finds more, so that every event is looked at again. */
 const NAMES_VERSION = 4;
 
-export interface About {
-  /** Written by the AI. Null means the venue's own words are used. */
-  en: string | null;
-  pt: string | null;
-  known: Fame[];
-}
-
-interface Row {
-  id: number;
-  title: string;
-  subtitle: string | null;
-  category: Category;
-  summary: string | null;
-  description: string | null;
-  about: string | null;
-  about_hash: string | null;
-}
+const Row = z.object({
+  id: z.number(),
+  title: z.string(),
+  subtitle: z.string().nullable(),
+  category: Category.catch("other"),
+  summary: z.string().nullable(),
+  description: z.string().nullable(),
+  about: z.string().nullable(),
+  about_hash: z.string().nullable(),
+});
+type Row = z.infer<typeof Row>;
 
 const Answer = z.object({
   about_en: z.string().nullable(),
@@ -127,14 +122,17 @@ export async function describeEvents(db: DatabaseSync, only?: number[]): Promise
 async function work(db: DatabaseSync, only: number[] | undefined): Promise<number> {
   const ai = aiConfig(db);
   const useAi = ai.describe && ai.ready;
-  const rows = (
-    db
-      .prepare(
-        `SELECT id, title, subtitle, category, summary, description, about, about_hash FROM events
+  const rows = z
+    .array(Row)
+    .parse(
+      db
+        .prepare(
+          `SELECT id, title, subtitle, category, summary, description, about, about_hash FROM events
          WHERE last_date >= ? ORDER BY last_date`,
-      )
-      .all(lisbonNow().slice(0, 10)) as unknown as Row[]
-  ).filter((r) => !only || only.includes(r.id));
+        )
+        .all(lisbonNow().slice(0, 10)),
+    )
+    .filter((r) => !only || only.includes(r.id));
   let cost = 0;
   let failures = 0;
   let aiFailures = 0;
@@ -183,7 +181,7 @@ async function work(db: DatabaseSync, only: number[] | undefined): Promise<numbe
       save((await describe(db, row, false)).about, useAi ? null : hash);
       failures = 0;
     } catch (e) {
-      console.warn(`no background for "${row.title}": ${(e as Error).message}`);
+      console.warn(`no background for "${row.title}": ${messageOf(e)}`);
       // The rest waits for the next reading instead of failing one by one.
       if (e instanceof Throttled || ++failures === 3) break;
     }

@@ -1,4 +1,6 @@
 import { serve } from "@hono/node-server";
+import { z } from "zod";
+import { messageOf } from "../shared/errors.ts";
 import { createApp } from "./app.ts";
 import { logAdmin } from "./audit.ts";
 import { methods, newPassword } from "./auth.ts";
@@ -37,9 +39,9 @@ async function scheduledReading(trigger: "schedule" | "startup"): Promise<void> 
     return;
   }
   await run.done;
-  const { status } = db.prepare("SELECT status FROM runs WHERE id = ?").get(run.runId) as {
-    status: string;
-  };
+  const { status } = z
+    .object({ status: z.string() })
+    .parse(db.prepare("SELECT status FROM runs WHERE id = ?").get(run.runId));
   // Every source failing at once usually means our own connection was down.
   if (status === "failed" && trigger === "schedule") {
     setTimeout(() => startRun(db, "schedule"), RETRY_MS);
@@ -81,7 +83,7 @@ const backups = daily(
       const what = `Made the backup ${name}`;
       logAdmin(db, { who: "Timer", ip: "local", type: "backup", failed: false, what });
     } catch (e) {
-      const why = (e as Error).message;
+      const why = messageOf(e);
       console.error(`backup failed: ${why}`);
       const what = `Backup failed: ${why}`;
       logAdmin(db, { who: "Timer", ip: "local", type: "backup", failed: true, what });

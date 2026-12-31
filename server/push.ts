@@ -1,8 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import * as webpush from "web-push";
 import { z } from "zod";
+import { messageOf } from "../shared/errors.ts";
 import { config, lisbonNow } from "./env.ts";
 import { getSetting } from "./db.ts";
+import { Json } from "../shared/schemas.ts";
 import { createFormat, LANGS, SERVER_TEXT, type Lang } from "../shared/i18n.ts";
 import { nextSession, type EventItem } from "../shared/types.ts";
 
@@ -32,19 +34,20 @@ const PUSH_HOSTS =
 /** The server later posts to this address, so it must be a real push service. */
 export const isPushService = (endpoint: string) => PUSH_HOSTS.test(new URL(endpoint).hostname);
 
+const Vapid = Json.pipe(z.object({ publicKey: z.string(), privateKey: z.string() }));
 export function vapid(db: DatabaseSync) {
-  return JSON.parse(getSetting(db, "vapid", () => JSON.stringify(webpush.generateVAPIDKeys()))) as {
-    publicKey: string;
-    privateKey: string;
-  };
+  return Vapid.parse(getSetting(db, "vapid", () => JSON.stringify(webpush.generateVAPIDKeys())));
 }
 
-interface Row {
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-  filters: string;
-}
+const Row = z.object({
+  endpoint: z.string(),
+  p256dh: z.string(),
+  auth: z.string(),
+  filters: Json.pipe(PushFilters),
+});
+type Row = z.infer<typeof Row>;
+const subscribers = (db: DatabaseSync) =>
+  z.array(Row).parse(db.prepare("SELECT * FROM push_subscriptions").all());
 
 export interface Message {
   title: string;
@@ -65,11 +68,11 @@ async function send(db: DatabaseSync, row: Row, message: Message): Promise<boole
     );
     return true;
   } catch (e) {
-    const status = (e as { statusCode?: number }).statusCode;
+    const status = e instanceof webpush.WebPushError ? e.statusCode : undefined;
     if (status === 404 || status === 410) {
       db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").run(row.endpoint);
     } else {
-      console.error(`push failed (${status ?? (e as Error).message})`);
+      console.error(`push failed (${status ?? messageOf(e)})`);
     }
     return false;
   }
@@ -107,10 +110,10 @@ export function digest(events: EventItem[], lang: Lang): Message {
 /** One digest per subscriber, whatever the number of events. Returns how many were delivered. */
 export async function notifyNew(db: DatabaseSync, events: EventItem[]): Promise<number> {
   if (!events.length) return 0;
-  const rows = db.prepare("SELECT * FROM push_subscriptions").all() as unknown as Row[];
+  const rows = subscribers(db);
   const results = await Promise.all(
     rows.map(async (row) => {
-      const filters = PushFilters.parse(JSON.parse(row.filters));
+      const { filters } = row;
       const mine = events.filter((e) => matches(e, filters));
       return mine.length ? send(db, row, digest(mine, filters.lang)) : false;
     }),
@@ -119,10 +122,10 @@ export async function notifyNew(db: DatabaseSync, events: EventItem[]): Promise<
 }
 
 export async function sendTest(db: DatabaseSync): Promise<{ sent: number; total: number }> {
-  const rows = db.prepare("SELECT * FROM push_subscriptions").all() as unknown as Row[];
+  const rows = subscribers(db);
   const results = await Promise.all(
     rows.map((r) => {
-      const text = SERVER_TEXT[PushFilters.parse(JSON.parse(r.filters)).lang];
+      const text = SERVER_TEXT[r.filters.lang];
       return send(db, r, { title: text.testTitle, body: text.testBody, url: "/" });
     }),
   );

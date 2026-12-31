@@ -1,21 +1,16 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import type {
-  ChangeLog,
-  EventItem,
-  FetchMode,
-  Parser,
-  Run,
-  RunSource,
-} from "../../shared/types.ts";
+import { messageOf } from "../../shared/errors.ts";
+import type { ChangeLog, EventItem, Run, RunSource } from "../../shared/types.ts";
 import { must } from "../../shared/must.ts";
-import { Json, Session } from "../../shared/schemas.ts";
+import { FetchMode, Json, Parser, Session } from "../../shared/schemas.ts";
+import { count } from "../db.ts";
 import { config, lisbonNow } from "../env.ts";
 import { describeEvents } from "../describe.ts";
 import { timerSettings } from "../timers.ts";
 import { MAX_MISSES, toEvent, upcomingEvents } from "../events.ts";
 import { notifyNew } from "../push.ts";
-import { parseWithAi } from "./ai.ts";
+import { parseWithAi, type AiResult } from "./ai.ts";
 import { fold } from "../wiki.ts";
 import { addDays, lastDate, markAdded, mergeSessions, sameStart } from "./dates.ts";
 import { fetchPage, visit, type Visit } from "./fetch.ts";
@@ -36,39 +31,38 @@ const DESCRIBE_FIRST = 10;
 /** Between requests to one site. Tests set it to 0. */
 const PAUSE_MS = Number(process.env.SCRAPE_PAUSE_MS ?? 700);
 
-export interface SourceRecord {
-  id: string;
-  name: string;
-  url: string;
-  enabled: number;
-  fetch_mode: FetchMode;
-  parser: Parser;
-  recipe: string;
-  ai_hint: string;
-  ai_hash: string | null;
-  ai_result: string | null;
-  baselined: number;
-}
+export const SourceRecord = z.object({
+  id: z.string(),
+  name: z.string(),
+  url: z.string(),
+  enabled: z.number(),
+  fetch_mode: FetchMode,
+  parser: Parser,
+  recipe: z.string(),
+  ai_hint: z.string(),
+  ai_hash: z.string().nullable(),
+  ai_result: z.string().nullable(),
+  baselined: z.number(),
+});
+export type SourceRecord = z.infer<typeof SourceRecord>;
 
-interface EventRecord {
-  id: number;
-  url: string;
-  key: string;
-  title: string;
-  status: string;
-  sessions: string;
-  listed_dates: string;
-  detail_at: string | null;
-  last_date: string;
-  first_seen: string;
-  announced_at: string | null;
-  image: string | null;
-  category: string;
-  venue: string;
-}
-
-const Sessions = Json.pipe(z.array(Session));
-const storedSessions = (event: EventRecord) => Sessions.parse(event.sessions);
+const EventRecord = z.object({
+  id: z.number(),
+  url: z.string(),
+  status: z.string(),
+  sessions: Json.pipe(z.array(Session)),
+  listed_dates: z.string(),
+  detail_at: z.string().nullable(),
+  last_date: z.string(),
+  first_seen: z.string(),
+  announced_at: z.string().nullable(),
+  image: z.string().nullable(),
+  category: z.string(),
+  venue: z.string(),
+});
+const Days = Json.pipe(z.array(z.string()));
+const Tracked = z.array(z.object({ id: z.number(), title: z.string(), misses: z.number() }));
+const Misses = z.object({ m: z.number().nullable() });
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Between half and one and a half times as long, so requests do not tick like a clock. */
@@ -91,7 +85,7 @@ const daysOf = (sessions: Parsed["sessions"]) =>
 /** Different days, not counting those that have passed: they drop off listings by themselves. */
 function daysDiffer(before: string, after: string, today: string): boolean {
   const coming = (days: string) =>
-    JSON.stringify((JSON.parse(days || "[]") as string[]).filter((d) => d >= today));
+    JSON.stringify(Days.parse(days || "[]").filter((d) => d >= today));
   return coming(before) !== coming(after);
 }
 
@@ -164,7 +158,9 @@ async function otherPages(first: string, source: SourceRecord, recipe: Recipe, s
 
 async function readListing(db: DatabaseSync, source: SourceRecord, today: string, site: Visit) {
   const recipe = Recipe.parse(JSON.parse(source.recipe));
-  const parse = async (html: string) => {
+  const parse = async (
+    html: string,
+  ): Promise<Pick<AiResult, "items" | "cost" | "warnings" | "mayBeEmpty">> => {
     if (source.parser === "ai") {
       const r = await parseWithAi(db, html, source.url, source.ai_hint, today, {
         hash: source.ai_hash,
@@ -180,7 +176,7 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
     return {
       items: parseListing(html, recipe, source.url, today),
       cost: 0,
-      warnings: [] as string[],
+      warnings: [],
       mayBeEmpty: saysEmpty(html, recipe),
     };
   };
@@ -202,7 +198,7 @@ async function readListing(db: DatabaseSync, source: SourceRecord, today: string
       page = rendered;
     } catch (e) {
       // The page itself did load, so "no events found" stays the headline.
-      parsed.warnings.push(`Byparr did not help: ${(e as Error).message}`);
+      parsed.warnings.push(`Byparr did not help: ${messageOf(e)}`);
     }
   }
   db.prepare("UPDATE sources SET snapshot = ?, snapshot_at = ?, snapshot_via = ? WHERE id = ?").run(
@@ -275,7 +271,8 @@ async function runSource(
       if (i.problem) result.warnings.push(`Skipped "${i.title || "untitled card"}": ${i.problem}`);
     }
 
-    const find = db.prepare("SELECT * FROM events WHERE key = ?");
+    const byKey = db.prepare("SELECT * FROM events WHERE key = ?");
+    const find = (key: string) => EventRecord.optional().parse(byKey.get(key));
     const stored = (id: number) =>
       toEvent(must(db.prepare("SELECT * FROM events WHERE id = ?").get(id), `event ${id}`));
     const present = new Set<number>();
@@ -287,7 +284,7 @@ async function runSource(
     for (const item of items) {
       // One without a link has a problem already.
       if (item.excludedBy || item.problem || item.url === null) continue;
-      const known = find.get(item.key) as EventRecord | undefined;
+      const known = find(item.key);
       const listedDates = daysOf(item.sessions);
       const relisted = known !== undefined && daysDiffer(known.listed_dates, listedDates, today);
 
@@ -300,7 +297,7 @@ async function runSource(
         try {
           detail = await readDetail(item.url, source.fetch_mode, recipe, today, site);
         } catch (e) {
-          result.warnings.push(`No details for "${item.title}": ${(e as Error).message}`);
+          result.warnings.push(`No details for "${item.title}": ${messageOf(e)}`);
         }
       }
 
@@ -340,12 +337,12 @@ async function runSource(
             source.baselined === 1 &&
             items.some((other) => {
               if (other.key === item.key || showOf(other) !== showOf(item)) return false;
-              const first = find.get(other.key) as EventRecord | undefined;
+              const first = find(other.key);
               return (
                 first !== undefined &&
                 first.first_seen < today &&
                 first.last_date >= today &&
-                !storedSessions(first).some((a) => sessions.some((b) => sameStart(a, b)))
+                !first.sessions.some((a) => sessions.some((b) => sameStart(a, b)))
               );
             });
           const inserted = db
@@ -377,9 +374,9 @@ async function runSource(
           id = Number(inserted.lastInsertRowid);
         } else {
           id = known.id;
-          const { m } = db
-            .prepare("SELECT min(misses) AS m FROM event_sources WHERE event_id = ?")
-            .get(id) as { m: number | null };
+          const { m } = Misses.parse(
+            db.prepare("SELECT min(misses) AS m FROM event_sources WHERE event_id = ?").get(id),
+          );
           const returned = !past && ((m !== null && m >= MAX_MISSES) || known.last_date < today);
           db.prepare(
             `UPDATE events SET title = ?, subtitle = ?, venue = ?, city = ?, category = ?,
@@ -408,7 +405,7 @@ async function runSource(
             // Times from the event's page say nothing new when only the listing was known.
             const comparable = source.baselined === 1 && (relisted || known.detail_at !== null);
             db.prepare("UPDATE events SET sessions = ?, last_date = ? WHERE id = ?").run(
-              JSON.stringify(markAdded(storedSessions(known), sessions, today, comparable)),
+              JSON.stringify(markAdded(known.sessions, sessions, today, comparable)),
               last,
               id,
             );
@@ -417,10 +414,7 @@ async function runSource(
             if (!replacing) changes.returned.push(item.title);
           } else if (known.status !== item.status && known.status !== "unknown") {
             changes[item.status === "sold_out" ? "soldOut" : "onSale"].push(item.title);
-          } else if (
-            rewrite &&
-            daysDiffer(daysOf(storedSessions(known)), daysOf(sessions), today)
-          ) {
+          } else if (rewrite && daysDiffer(daysOf(known.sessions), daysOf(sessions), today)) {
             changes.moved.push(item.title);
           }
           if (returned && source.baselined) {
@@ -445,12 +439,14 @@ async function runSource(
       }
     }
 
-    const tracked = db
-      .prepare(
-        `SELECT e.id, e.title, es.misses FROM event_sources es JOIN events e ON e.id = es.event_id
+    const tracked = Tracked.parse(
+      db
+        .prepare(
+          `SELECT e.id, e.title, es.misses FROM event_sources es JOIN events e ON e.id = es.event_id
          WHERE es.source_id = ? AND e.last_date >= ? AND es.misses < ?`,
-      )
-      .all(source.id, today, MAX_MISSES) as { id: number; title: string; misses: number }[];
+        )
+        .all(source.id, today, MAX_MISSES),
+    );
     for (const t of tracked) {
       if (present.has(t.id)) continue;
       db.prepare("UPDATE event_sources SET misses = ? WHERE event_id = ? AND source_id = ?").run(
@@ -459,10 +455,8 @@ async function runSource(
         source.id,
       );
       if (replacing) continue;
-      const { n } = db
-        .prepare("SELECT count(*) AS n FROM event_sources WHERE event_id = ? AND misses < ?")
-        .get(t.id, MAX_MISSES) as { n: number };
-      if (n === 0) changes.gone.push(t.title);
+      const listing = "SELECT count(*) AS n FROM event_sources WHERE event_id = ? AND misses < ?";
+      if (count(db, listing, t.id, MAX_MISSES) === 0) changes.gone.push(t.title);
     }
     // Not if the parser or rules were changed while this reading was under way.
     db.prepare("UPDATE sources SET baselined = 1 WHERE id = ? AND parser = ? AND recipe = ?").run(
@@ -473,7 +467,7 @@ async function runSource(
     result.ok = true;
     result.warnings.push(...(await fetchPosters(db, source.id, today, PAUSE_MS * 2, site)));
   } catch (e) {
-    result.error = (e as Error).message;
+    result.error = messageOf(e);
   }
   result.ms = Date.now() - started;
   return { result, fresh };
@@ -493,13 +487,17 @@ export function startRun(
   startedBy: string | null = null,
 ): { runId: number; done: Promise<void>; described: Promise<void> } | null {
   if (running) return null;
-  const sources = db
-    .prepare(
-      sourceId
-        ? "SELECT * FROM sources WHERE id = ?"
-        : "SELECT * FROM sources WHERE enabled = 1 ORDER BY position, id",
-    )
-    .all(...(sourceId ? [sourceId] : [])) as unknown as SourceRecord[];
+  const sources = z
+    .array(SourceRecord)
+    .parse(
+      db
+        .prepare(
+          sourceId
+            ? "SELECT * FROM sources WHERE id = ?"
+            : "SELECT * FROM sources WHERE enabled = 1 ORDER BY position, id",
+        )
+        .all(...(sourceId ? [sourceId] : [])),
+    );
   running = true;
   const runId = Number(
     db

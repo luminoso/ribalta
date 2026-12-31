@@ -12,8 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { messageOf } from "../shared/errors.ts";
 import type { BackupFile } from "../shared/types.ts";
-import { openDb, SCHEMA_VERSION } from "./db.ts";
+import { openDb, quickCheck, SCHEMA_VERSION, versionOf } from "./db.ts";
 import { config, CONTAINER_NAMES, ENV_NAMES, SERVER_TZ } from "./env.ts";
 import { pack, unpack } from "./tar.ts";
 
@@ -54,20 +55,18 @@ export function readBackup(name: string): Buffer | null {
 function check(path: string): void {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const row = db.prepare("PRAGMA quick_check").get() as { quick_check: string };
-    if (row.quick_check !== "ok") throw new Error(row.quick_check);
+    const result = quickCheck(db);
+    if (result !== "ok") throw new Error(result);
     for (const table of ["sources", "events", "settings"]) {
       db.prepare(`SELECT count(*) FROM ${table}`).get();
     }
   } catch (e) {
-    throw new Error(`This is not a working backup (${(e as Error).message})`, { cause: e });
+    throw new Error(`This is not a working backup (${messageOf(e)})`, { cause: e });
   } finally {
     db.close();
   }
   const again = new DatabaseSync(path, { readOnly: true });
-  const { user_version: version } = again.prepare("PRAGMA user_version").get() as {
-    user_version: number;
-  };
+  const version = versionOf(again);
   again.close();
   if (version > SCHEMA_VERSION) {
     throw new Error("This backup is from a newer version of Ribalta. Update this one first");
@@ -105,11 +104,8 @@ export function backUp(db: DatabaseSync, keep: number): BackupFile {
   if (!backupsPossible()) throw new Error(`There is no folder ${config.backupDir}`);
   const now = new Date();
   // Down to the millisecond, so that two backups never share a name.
-  const [day, time] = now.toLocaleString("sv-SE", { timeZone: SERVER_TZ }).split(" ") as [
-    string,
-    string,
-  ];
-  const stamp = `${day}-${time.replaceAll(":", "")}${String(now.getMilliseconds()).padStart(3, "0")}`;
+  const [day, time] = now.toLocaleString("sv-SE", { timeZone: SERVER_TZ }).split(" ");
+  const stamp = `${day}-${(time ?? "").replaceAll(":", "")}${String(now.getMilliseconds()).padStart(3, "0")}`;
   const name = `ribalta-${stamp}.tar.gz`;
   const path = join(config.backupDir, name);
   const copy = `${path}.db`;
@@ -145,7 +141,7 @@ function open<T>(archive: Uint8Array, use: (file: string, env: string) => T): T 
   try {
     files = unpack(archive);
   } catch (e) {
-    throw new Error(`This is not a backup archive (${(e as Error).message})`, { cause: e });
+    throw new Error(`This is not a backup archive (${messageOf(e)})`, { cause: e });
   }
   const data = files.get("events.db");
   if (!data) throw new Error("This archive has no events.db in it");
@@ -169,25 +165,23 @@ export function importBackup(db: DatabaseSync, archive: Uint8Array, before: () =
     // A backup from an older version gets the tables and columns added since.
     openDb(file).close();
     before();
-    const names = (schema: string) =>
-      (
-        db
-          .prepare(
-            `SELECT name FROM ${schema}.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
-          )
-          .all() as { name: string }[]
-      ).map((t) => t.name);
+    const names = (sql: string) =>
+      db
+        .prepare(sql)
+        .all()
+        .map((row) => String(row.name));
+    const tables = names(
+      "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    );
     // Neither of these is allowed inside a transaction.
     db.prepare("ATTACH ? AS backup").run(file);
     db.exec("PRAGMA foreign_keys = OFF");
     try {
       db.exec("BEGIN IMMEDIATE");
       try {
-        for (const table of names("main")) {
-          const columns = (
-            db.prepare(`PRAGMA main.table_info(${table})`).all() as { name: string }[]
-          )
-            .map((c) => `"${c.name}"`)
+        for (const table of tables) {
+          const columns = names(`PRAGMA main.table_info(${table})`)
+            .map((name) => `"${name}"`)
             .join(", ");
           db.exec(`DELETE FROM main.${table};
             INSERT INTO main.${table} (${columns}) SELECT ${columns} FROM backup.${table};`);
@@ -220,7 +214,7 @@ export function restore(path: string, dataDir: string): string | null {
         db.exec("PRAGMA journal_mode = DELETE");
       } catch (e) {
         // A damaged database is a good reason to restore, one in use is not.
-        if (/locked|busy/i.test((e as Error).message)) {
+        if (/locked|busy/i.test(messageOf(e))) {
           throw new Error("The database is in use. Stop the server first", { cause: e });
         }
       } finally {

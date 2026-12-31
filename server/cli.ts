@@ -15,8 +15,11 @@ if (command === "restore" && arg) {
 const db = openDataDb();
 if (command === "scrape") {
   if (arg && !db.prepare("SELECT 1 FROM sources WHERE id = ?").get(arg)) {
-    const ids = db.prepare("SELECT id FROM sources").all() as { id: string }[];
-    throw new Error(`No source "${arg}". There are: ${ids.map((s) => s.id).join(", ")}`);
+    const ids = db
+      .prepare("SELECT id FROM sources")
+      .all()
+      .map((s) => String(s.id));
+    throw new Error(`No source "${arg}". There are: ${ids.join(", ")}`);
   }
   const run = must(startRun(db, "cli", arg), "a reading, because one is in progress");
   await run.done;

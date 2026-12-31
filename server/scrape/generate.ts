@@ -3,7 +3,9 @@ import type { AnyNode, Element } from "domhandler";
 import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { CATEGORIES, type FetchMode, type GeneratedRules } from "../../shared/types.ts";
+import { messageOf } from "../../shared/errors.ts";
+import { Category } from "../../shared/schemas.ts";
+import type { FetchMode, GeneratedRules } from "../../shared/types.ts";
 import { must } from "../../shared/must.ts";
 import { DEFAULT_SOURCES } from "../sources.ts";
 import { askModel, type Turn } from "./ai.ts";
@@ -38,7 +40,8 @@ export function skeleton(html: string, same = SAME): string {
     $(el).text($(el).text().trim().slice(0, 1500));
   });
 
-  const elements = (nodes: cheerio.Cheerio<AnyNode>) => nodes.toArray() as Element[];
+  const isElement = (node: AnyNode): node is Element => node.nodeType === 1;
+  const elements = (nodes: cheerio.Cheerio<AnyNode>) => nodes.toArray().filter(isElement);
   const shape = (el: Element) => {
     const parts = elements($(el).find("*").addBack());
     return [...new Set(parts.map((n) => `${n.tagName}.${n.attribs.class ?? ""}`))].sort().join(" ");
@@ -82,7 +85,7 @@ export function skeleton(html: string, same = SAME): string {
     .addBack()
     .contents()
     .each((_, n) => {
-      // Numbers from the DOM standard: a comment, and text.
+      // Numbers from the DOM standard: 8 is a comment and 3 is text.
       if (n.nodeType === 8) $(n).remove();
       else if (n.nodeType === 3 && "data" in n) {
         const t = n.data.replace(/\s+/g, " ");
@@ -187,7 +190,7 @@ const LISTING = `Write the rules for the page that lists the events.
 - title and url are required unless that data has them. url is the link to the event's own page, usually { sel, attr: "href" }.
 - date: every element with a date. Portuguese and ISO dates are understood, ranges and lists too ("13 e 14 fevereiro", "até 15 dezembro", "sáb, 21 nov 21h30"). If day, month and time are in separate elements, select the element around them. Null if the card has no date: it is then read from the event's own page.
 - venue: from the card, or const when the whole page is one venue. city: the same, as const when you know it.
-- category: the page's own label, any wording. The program sorts it into ${CATEGORIES.join(", ")}.
+- category: the page's own label, any wording. The program sorts it into ${Category.options.join(", ")}.
 - summary: a sentence on the card about the event. image: the poster's address, often { sel: "img", attr: "src" } or a data- attribute when images load late.
 - price: text with an amount. soldOut: something found only on sold-out cards. Null when no card shows one.
 - key: gives an event a permanent identity from its link. The program uses the whole link when this is null, which is right for most sites. Set it only when the link has a stable number or name next to parts that change. For bol.pt use prefix "bol" and regex "/Bilhetes/(\\\\d+)".
@@ -274,7 +277,7 @@ async function refine<T extends z.ZodType>(
       answer = await askModel(db, { name, schema, system: PROMPT, turns });
     } catch (e) {
       // What already works is kept.
-      failure = `${(e as Error).message}.`;
+      failure = `${messageOf(e)}.`;
       break;
     }
     cost += answer.cost;
@@ -288,7 +291,7 @@ async function refine<T extends z.ZodType>(
       problems = [
         e instanceof z.ZodError
           ? e.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(". ")
-          : (e as Error).message,
+          : messageOf(e),
       ];
     }
     if (!problems.length) break;
@@ -366,10 +369,7 @@ export async function generateRules(
       if (samples.length) await sleep(1000);
       samples.push({ event, url, html: (await fetchPage(url, input.fetchMode, links)).html });
     } catch (e) {
-      problems = [
-        ...problems,
-        `The page of ${quote([event])} could not be read: ${(e as Error).message}.`,
-      ];
+      problems = [...problems, `The page of ${quote([event])} could not be read: ${messageOf(e)}.`];
     }
   }
   const [first] = samples;

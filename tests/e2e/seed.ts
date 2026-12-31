@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { logAdmin } from "../../server/audit.ts";
-import type { About } from "../../server/describe.ts";
 import { lisbonNow } from "../../server/env.ts";
 import { addDays } from "../../server/scrape/dates.ts";
 import { saveSiteInfo } from "../../server/site.ts";
+import type { About } from "../../shared/schemas.ts";
 import type { Category, ChangeLog, Fame, Session, Status } from "../../shared/types.ts";
 
 interface Show {
