@@ -45,6 +45,8 @@ export const SourceRecord = z.object({
   baselined: z.number(),
 });
 export type SourceRecord = z.infer<typeof SourceRecord>;
+export const findSource = (db: DatabaseSync, id: string) =>
+  SourceRecord.optional().parse(db.prepare("SELECT * FROM sources WHERE id = ?").get(id));
 
 const EventRecord = z.object({
   id: z.number(),

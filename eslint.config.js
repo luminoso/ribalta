@@ -52,6 +52,18 @@ export default defineConfig(
     },
   },
 
+  // A file this long hides what belongs together. Those that were longer already are listed.
+  { rules: { "max-lines": ["error", 400] } },
+  {
+    files: [
+      "server/migrations.ts",
+      "server/scrape/{ai,generate,recipe,run}.ts",
+      "src/pages/admin/sources/$id.tsx",
+      "tests/{admin,run}.test.ts",
+    ],
+    rules: { "max-lines": "off" },
+  },
+
   // Rows, stored JSON and answers from other services are parsed with zod, never cast.
   {
     files: ["server/**"],

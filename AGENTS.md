@@ -1,6 +1,6 @@
 # Working in this repository
 
-Ribalta reads the programme pages of venues once a day and shows every upcoming event on one page. One TypeScript package, one process, one SQLite file: Hono on Node behind, React in front. It is released, and it runs on other people's servers. The README explains what it does. Read `DESIGN.md` before you change how it looks.
+Ribalta reads the programme pages of venues once a day and shows every upcoming event on one page. One process and one SQLite file: Hono on Node behind, React in front. It is released and runs on other people's servers. The README explains what it does. Read `DESIGN.md` before you change how it looks.
 
 ## Commands
 
@@ -10,15 +10,15 @@ Ribalta reads the programme pages of venues once a day and shows every upcoming 
 - `node --test tests/<name>.test.ts`: one test file.
 - `npx playwright test -g "<title>"`: one browser test, against the last build. `npx playwright install chromium` gets the browser once.
 - `npm run lint`: ESLint and knip, which finds unused files, exports and packages.
-- `npm run format`: Prettier.
 
 Node 22.18 or later runs the TypeScript in `server/` as it is, so there: write `.ts` in relative imports, and use no enums, namespaces or parameter properties.
 
-In Claude Code, a hook formats and lints each file you edit. Another runs the fast checks when you finish, and sends you back once if you changed a page and did not look at it. Open the images and compare them with `DESIGN.md`.
+In Claude Code, a hook formats and lints each file you edit. Another runs the fast checks when you finish, and sends you back once if you did not look at a page you changed. Compare the images with `DESIGN.md`.
 
 ## Where code goes
 
-- `server/`: the API, the database, timers, backups, sign-in, notifications. `index.ts` starts it, `app.ts` has the routes, `migrations.ts` changes the database, `env.ts` the settings.
+- `server/`: the API, the database, timers, backups, sign-in, notifications. `index.ts` starts it, `app.ts` has what every request goes through, `migrations.ts` changes the database, `env.ts` the settings.
+- `server/api/`: the routes, one file for each group, mounted in `app.ts`. Admin routes are mounted behind its sign-in check.
 - `server/scrape/`: from a venue's page to events. `fetch.ts` gets pages, `recipe.ts` reads them by rules, `ai.ts` by a model, `dates.ts` understands Portuguese dates, `run.ts` does a whole reading and stores it.
 - `server/sources.ts`: the built-in sources and their rules.
 - `shared/`: what both sides use. `schemas.ts` for what is stored, `types.ts` for what the API sends, `i18n.ts` for texts the server writes too.
@@ -46,6 +46,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 - TypeScript stays at 6 until typescript-eslint accepts 7.
 - dependencies: 8 at runtime. Ask before you add one.
 - text for people: plain and short, no em dashes.
+- files: 400 lines at most.
 
 ## Add a source
 
@@ -82,7 +83,7 @@ Never rename one or change what a value means. One that an admin changes while i
 
 - describe what users will notice under `## [Unreleased]` at the top of `CHANGELOG.md`. Add that heading when it is missing, with `### Added`, `### Changed` or `### Fixed` below it.
 - commit messages: one sentence in the imperative, such as "Add an About page and GoatCounter".
-- `update.yml` releases dependency updates every Tuesday, but not while `main` has unreleased work. Keep work on a branch until it can be released.
+- `update.yml` releases dependency updates every Tuesday, but not while `main` has unreleased work. So keep work on a branch until then.
 
 ## Do not
 
