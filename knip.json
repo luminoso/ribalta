@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["server/cli.ts", "src/pages/**/*.tsx", "tests/**/*.test.ts", "scripts/**/*.{ts,mjs}"],
+  "entry": ["src/pages/**/*.tsx", "tests/**/*.test.ts", "scripts/**/*.{ts,mjs}"],
   "project": ["{server,shared,src,scripts,tests}/**/*.{ts,tsx,mjs,css}"],
   "ignoreIssues": {
     "src/components/ui/**": ["exports"]

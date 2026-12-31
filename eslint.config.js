@@ -5,6 +5,20 @@ import reactHooks from "eslint-plugin-react-hooks";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
+const noBang = {
+  selector: "TSNonNullExpression",
+  message:
+    'No "!". Handle the missing value, or use must(value, "what it is") from shared/must.ts when it is always there.',
+};
+const noCast = [
+  "TSAsExpression:not([typeAnnotation.typeName.name='const'])",
+  "TSTypeAssertion",
+].map((selector) => ({
+  selector,
+  message:
+    "No casts in server/. Parse it with a zod schema: Json.pipe(...) for stored JSON, z.array(Row).parse(...) for rows.",
+}));
+
 export default defineConfig(
   {
     ignores: [
@@ -53,7 +67,7 @@ export default defineConfig(
   },
 
   // A file this long hides what belongs together. Those that were longer already are listed.
-  { rules: { "max-lines": ["error", 400] } },
+  { rules: { "max-lines": ["error", { max: 400 }] } },
   {
     files: [
       "server/migrations.ts",
@@ -64,13 +78,14 @@ export default defineConfig(
     rules: { "max-lines": "off" },
   },
 
-  // Rows, stored JSON and answers from other services are parsed with zod, never cast.
+  // In place of the rule in the set, whose message does not say what to do. In a test, a missing
+  // value fails the test, which is what the test is for.
+  { rules: { "@typescript-eslint/no-non-null-assertion": "off" } },
   {
-    files: ["server/**"],
-    rules: {
-      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
-    },
+    files: ["server/**", "shared/**", "src/**"],
+    rules: { "no-restricted-syntax": ["error", noBang] },
   },
+  { files: ["server/**"], rules: { "no-restricted-syntax": ["error", noBang, ...noCast] } },
 
   // The characters XML does not allow are named in order to remove them.
   { files: ["server/public.ts"], rules: { "no-control-regex": "off" } },
@@ -79,8 +94,6 @@ export default defineConfig(
   {
     files: ["tests/**"],
     rules: {
-      // A value that is missing fails the test, which is what the test is for.
-      "@typescript-eslint/no-non-null-assertion": "off",
       // A helper takes the type of an answer from the test that asks for it.
       "@typescript-eslint/no-unnecessary-type-parameters": "off",
       // A request handler that throws ends the run, which is right.

@@ -1,10 +1,10 @@
 # Working in this repository
 
-Ribalta reads the programme pages of venues once a day and shows every upcoming event on one page. One process and one SQLite file: Hono on Node behind, React in front. It is released and runs on other people's servers. The README explains what it does. Read `DESIGN.md` before you change how it looks.
+Ribalta reads venues' programme pages once a day and shows every upcoming event on one page. One process and one SQLite file: Hono on Node behind, React in front. It is released and runs on other people's servers. The README explains what it does. Read `DESIGN.md` before you change how it looks.
 
 ## Commands
 
-- `npm run check`: a change is done when this passes. CI runs it too. It builds the site and prints the output of failures only. `-- --fast` skips the browser.
+- `npm run check`: a change is done when this passes. CI runs it too. It builds the site first. `-- --fast` skips the browser.
 - `npm run look -- <page>...`: photographs pages with made-up events, at phone and desktop width in light and dark, into `.look/`, and says what a program can tell is wrong. Add `--empty` for a site without events, or `--click "<button>"` to press something first.
 - `npm run dev`: the site on :5173 and the API on :8080. Set `SCRAPE_ON_START=false` and `DESCRIBE_EVENTS=false` to leave venues and Wikipedia alone, and `DATA_DIR` to a new folder to leave `data/` alone.
 - `node --test tests/<name>.test.ts`: one test file.
@@ -37,7 +37,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 - input: parse request bodies with zod, as `body()` does. Pass SQL values as `?`.
 - secrets: the AI key, passwords and session secrets never leave the server and are never logged.
 - readers: nothing is stored that identifies them. The README's Privacy section is a promise.
-- an empty or failed page is never read as "everything was cancelled".
+- an empty or failed page never means "everything was cancelled".
 - the linter: fix the cause. Comments that silence it do nothing. When a rule is wrong for a file, the exception goes in `eslint.config.js` with its reason.
 - values that are always there: `must(value, "what it is")` from `shared/must.ts`, not `!`.
 - database rows, stored JSON and answers from other services: parse them with a zod schema. `as` is an error in `server/`. JSON in a column or a cookie is `Json.pipe(schema)`.
@@ -46,7 +46,6 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 - TypeScript stays at 6 until typescript-eslint accepts 7.
 - dependencies: 8 at runtime. Ask before you add one. `.npmrc` refuses versions younger than a week.
 - text for people: plain and short, no em dashes.
-- files: 400 lines at most.
 
 ## Add a source
 
@@ -77,12 +76,12 @@ One that belongs to the installation is an environment variable. It goes in all 
 
 `PORT`, `DATA_DIR`, `BACKUP_DIR`, `SCRAPE_ON_START`, `WIKIDATA_URL` and `WIKI_VIEWS_URL` are only in `server/env.ts` on purpose: the image or a developer sets them.
 
-Never rename one or change what a value means. One that an admin changes while it runs is a row in `settings` instead: `server/site.ts` is a short example, and `src/pages/admin/settings.tsx` its form.
+Never rename one or change what a value means. What an admin changes while it runs is a row in `settings` instead: `server/site.ts` is a short example, and `src/pages/admin/settings.tsx` its form.
 
 ## Finish
 
 - describe what users will notice under `## [Unreleased]` at the top of `CHANGELOG.md`. Add the heading when it is missing.
-- commit messages: one sentence in the imperative, such as "Add an About page and GoatCounter".
+- commit messages: one sentence in the imperative, such as "Add an About page".
 - `update.yml` releases dependency updates every Tuesday, but not while `main` has unreleased work. So keep work on a branch until then.
 
 ## Do not
