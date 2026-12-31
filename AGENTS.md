@@ -44,7 +44,7 @@ In Claude Code, a hook formats and lints each file you edit. Another runs the fa
 - old values: an older version may have stored something in another form. Give the schema a `.catch()` or `.default()`, or one odd row takes the page away on someone's server.
 - `shared/schemas.ts`: browser code imports only its types, through `types.ts`, or every reader downloads zod.
 - TypeScript stays at 6 until typescript-eslint accepts 7.
-- dependencies: 8 at runtime. Ask before you add one. `.npmrc` refuses versions younger than a week.
+- dependencies: 8 at runtime. Ask before you add one. `.npmrc` refuses versions younger than a day.
 - text for people: plain and short, no em dashes.
 
 ## Add a source
