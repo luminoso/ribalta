@@ -9,6 +9,9 @@ import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
 import { siteInfo } from "./site.ts";
 
+/** Slow to make, and every page needs one for each event. */
+const FORMATS = { en: createFormat("en"), pt: createFormat("pt") };
+
 const escape = (s: string) =>
   s
     .replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -16,7 +19,7 @@ const escape = (s: string) =>
 
 const line = (e: EventItem, lang: Lang) =>
   [
-    e.sessions.map(createFormat(lang).sessionText).join("; "),
+    e.sessions.map(FORMATS[lang].sessionText).join("; "),
     e.venue,
     e.city,
     e.status === "sold_out" ? SERVER_TEXT[lang].soldOut : null,
@@ -38,7 +41,7 @@ function linkPreview(db: DatabaseSync, event: EventItem | undefined, lang: Lang,
     "og:locale": lang === "pt" ? "pt_PT" : "en_GB",
     "og:title": event?.title ?? site.name,
     "og:description": event
-      ? [next && createFormat(lang).sessionText(next), place, event.brief[lang]]
+      ? [next && FORMATS[lang].sessionText(next), place, event.brief[lang]]
           .filter(Boolean)
           .join(" · ")
       : SERVER_TEXT[lang].description(site.area),

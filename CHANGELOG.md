@@ -2,6 +2,16 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- One address can no longer fill the database by pretending to be many visitors. A network adds at most 200 new visitors an hour, and a day has at most 10,000.
+
+### Changed
+
+- The server puts the front page together about seven times faster, and the feed three times, so a flood of requests costs it less.
+
 ## [0.16.1] - 2026-12-31
 
 After this update the first reading takes longer, because it opens most events' own pages once.

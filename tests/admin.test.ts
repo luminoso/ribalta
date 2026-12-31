@@ -507,6 +507,34 @@ test("subscribing cannot fill the disk", async () => {
   assert.equal((await subscribe(32, "10.0.0.4")).status, 429);
 });
 
+test("counting visits cannot fill the disk", async () => {
+  const visit = (from: string, browser: string) =>
+    app.request("/api/visit", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": from,
+        "User-Agent": browser,
+      },
+    });
+  const counted = () => ({
+    ...db.prepare("SELECT count(*) AS visitors, sum(views) AS views FROM visits").get(),
+  });
+  for (let n = 0; n < 250; n++) assert.equal((await visit("10.0.0.1", `B${n}`)).status, 204);
+  assert.deepEqual(counted(), { visitors: 200, views: 200 });
+  await visit("10.0.0.1", "B1");
+  await visit("10.0.0.2", "B1");
+  assert.deepEqual(
+    counted(),
+    { visitors: 201, views: 202 },
+    "known readers and others still count",
+  );
+  db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9799)
+    INSERT INTO visits SELECT (SELECT day FROM visits LIMIT 1), 'v' || i, 1 FROM n`);
+  await visit("10.0.0.3", "B1");
+  assert.equal(counted().visitors, 10_000);
+});
+
 test("a refused request says so, and is not a failure of the server", async () => {
   const post = (headers: Record<string, string>, body = "") =>
     app.request("/api/visit", { method: "POST", headers, body });

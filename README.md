@@ -65,7 +65,7 @@ The log is gone when the container is recreated. Then make a new password. This 
 docker exec ribalta reset-password
 ```
 
-To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. The short `compose.yaml` above does not read `.env`: use the one in this repository for this and every other setting below. It then replaces the generated one.
+To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. It then replaces the generated one. The short `compose.yaml` above does not read `.env`: use the one in this repository for this and every other setting below.
 
 ### Your own instance
 
@@ -170,11 +170,13 @@ Keep one replica: SQLite allows a single writer, and the volume is local to one 
 
 Browsers allow push notifications only on `https://` addresses and `localhost`. Put the app behind your reverse proxy with a certificate, and pass the original `Host` header.
 
-Then set `TRUST_PROXY=true`. Without it every visitor looks like the same one, and five wrong passwords from anybody lock everyone out of the password sign-in for 15 minutes. New notification subscriptions are then limited to 30 an hour for everyone together.
+Then set `TRUST_PROXY=true`. Without it every visitor looks like the same one, and five wrong passwords from anybody lock everyone out of the password sign-in for 15 minutes. New notification subscriptions are then limited to 30 an hour for everyone together, and new visitors are counted up to 200 an hour.
 
 On iPhone and iPad, notifications work only after the reader adds the page to the home screen.
 
 If the site is open to the internet, limit `/admin` and `/api/admin` to your own network at the proxy.
+
+Ribalta limits password guesses, notification sign-ups and what the visit counter stores. It does not limit how often somebody asks for a page, because only the proxy can turn a flood away before it costs anything. In Traefik that is the `rateLimit` middleware. Allow bursts of a few hundred requests: one visit can load a hundred posters.
 
 ### Link previews
 

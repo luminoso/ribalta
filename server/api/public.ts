@@ -15,6 +15,24 @@ import { body, clientIp, origin, type Timers } from "./http.ts";
 
 const BOTS = /bot|crawl|spider|slurp|preview|headless|curl|wget|python|monitor/i;
 
+/** New visitors from one network in an hour. A school or a phone company can share one address. */
+const MAX_NEW_VISITORS = 200;
+/** Each is a row for a year. */
+const MAX_VISITORS_A_DAY = 10_000;
+
+/** Says yes this many times an hour to each network. */
+function hourly(max: number) {
+  let used = { hour: 0, by: new Map<string, number>() };
+  return (c: Context) => {
+    const hour = Math.floor(Date.now() / 3_600_000);
+    if (used.hour !== hour) used = { hour, by: new Map() };
+    const from = network(clientIp(c));
+    const tries = (used.by.get(from) ?? 0) + 1;
+    used.by.set(from, tries);
+    return tries <= max;
+  };
+}
+
 const LastReading = z.object({ at: z.string().nullable() });
 const Poster = z.object({
   type: z.string(),
@@ -68,6 +86,7 @@ export function publicRoutes(db: DatabaseSync, timers: Timers) {
   // Visitors are counted with a hash whose salt is random and changes daily, so nobody can be
   // recognised from one day to the next.
   let salt = { day: "", value: "" };
+  const mayBeNew = hourly(MAX_NEW_VISITORS);
   app.post("/api/visit", (c) => {
     const ua = c.req.header("user-agent") ?? "";
     if (!ua || BOTS.test(ua)) return c.body(null, 204);
@@ -77,25 +96,24 @@ export function publicRoutes(db: DatabaseSync, timers: Timers) {
       .update(`${salt.value}${clientIp(c)}${ua}`)
       .digest("hex")
       .slice(0, 16);
-    db.prepare(
-      "INSERT INTO visits (day, visitor) VALUES (?, ?) ON CONFLICT DO UPDATE SET views = views + 1",
-    ).run(day, visitor);
+    const { changes } = db
+      .prepare("UPDATE visits SET views = views + 1 WHERE day = ? AND visitor = ?")
+      .run(day, visitor);
+    // The name of the browser is part of the hash, so one address could pretend to be many readers.
+    if (
+      changes === 0 &&
+      mayBeNew(c) &&
+      count(db, "SELECT count(*) AS n FROM visits WHERE day = ?", day) < MAX_VISITORS_A_DAY
+    ) {
+      db.prepare("INSERT INTO visits (day, visitor) VALUES (?, ?)").run(day, visitor);
+    }
     return c.body(null, 204);
   });
 
   // Anyone can subscribe, so it must not be a way to fill the disk.
-  let signUps = { hour: 0, by: new Map<string, number>() };
-  const maySignUp = (c: Context) => {
-    const hour = Math.floor(Date.now() / 3_600_000);
-    if (signUps.hour !== hour) signUps = { hour, by: new Map() };
-    const from = network(clientIp(c));
-    const tries = (signUps.by.get(from) ?? 0) + 1;
-    signUps.by.set(from, tries);
-    return (
-      tries <= MAX_SIGN_UPS &&
-      count(db, "SELECT count(*) AS n FROM push_subscriptions") < MAX_SUBSCRIPTIONS
-    );
-  };
+  const fewSignUps = hourly(MAX_SIGN_UPS);
+  const maySignUp = (c: Context) =>
+    fewSignUps(c) && count(db, "SELECT count(*) AS n FROM push_subscriptions") < MAX_SUBSCRIPTIONS;
   app.get("/api/push/key", (c) => c.json({ key: vapid(db).publicKey }));
   app.post("/api/push/subscribe", async (c) => {
     const { data, error } = await body(c, Subscription);
