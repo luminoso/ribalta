@@ -3,6 +3,21 @@ import { inspect, settle, VIEWS, watch } from "./inspect.ts";
 import { allPages } from "./pages.ts";
 import { test } from "./test.ts";
 
+test.describe("a very narrow screen", () => {
+  test.use({ signedIn: true, viewport: { width: 320, height: 640 } });
+  test("no page is wider than it", async ({ context }) => {
+    await Promise.all(
+      allPages().map(async (path) => {
+        const page = await context.newPage();
+        await page.goto(path);
+        await settle(page);
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(width, path).toBe(320);
+      }),
+    );
+  });
+});
+
 for (const { name, ...view } of VIEWS) {
   test.describe(name, () => {
     test.use(view);

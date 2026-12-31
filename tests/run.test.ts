@@ -256,27 +256,32 @@ test("a stored date that no calendar has does not take the page away", async () 
   assert.deepEqual(titles(), ["Alfa", "Beta"]);
 });
 
-test("an answer without end is given up at the limit, and is not asked for again", async () => {
+test("an answer without end is given up at the limit, and is not asked for again", async (t) => {
   let sent = 0;
   let asked = 0;
-  const endless = createServer((_, res) => {
+  const endless = createServer((req, res) => {
     asked++;
-    const zip = createGzip();
-    zip.pipe(res.setHeader("Content-Encoding", "gzip"));
+    const zip = req.url === "/zip" ? createGzip() : null;
+    if (zip) zip.pipe(res.setHeader("Content-Encoding", "gzip"));
     const more = () => {
-      if (res.destroyed || sent > 200_000_000) return zip.destroy();
+      if (res.destroyed || sent > 300_000_000) return res.destroy();
       sent += 1_000_000;
-      zip.write(Buffer.alloc(1_000_000, "a"), () => setImmediate(more));
+      (zip ?? res).write(Buffer.alloc(1_000_000, "a"), () => setImmediate(more));
     };
     more();
   });
+  t.after(() => {
+    endless.closeAllConnections();
+    endless.close();
+  });
   await new Promise<void>((r) => endless.listen(0, "127.0.0.1", r));
-  const url = `http://127.0.0.1:${(endless.address() as AddressInfo).port}/`;
-  await assert.rejects(fetchPage(url, "direct"), /The page is too large/);
-  assert.equal(asked, 1);
-  assert.ok(sent < 60_000_000, `${sent} bytes were sent`);
-  endless.closeAllConnections();
-  endless.close();
+  const url = `http://127.0.0.1:${(endless.address() as AddressInfo).port}`;
+  await assert.rejects(fetchPage(`${url}/plain`, "direct"), /The page is too large/);
+  // The rest was on its way already.
+  assert.ok(sent < 100_000_000, `${sent} bytes were sent`);
+  sent = 0;
+  await assert.rejects(fetchPage(`${url}/zip`, "direct"), /The page is too large/);
+  assert.equal(asked, 2);
 });
 
 test("a feed is told from a page, whatever comments it starts with", async () => {

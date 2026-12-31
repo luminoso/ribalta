@@ -24,6 +24,7 @@ interface Session {
   /** Name of the sign-in provider, such as Authelia. */
   provider: string | null;
 }
+const SESSION = ["admin", "session"];
 
 /** Why the provider sent the browser back without a session. */
 const SIGN_IN_ERRORS: Record<string, string> = {
@@ -44,8 +45,22 @@ const TABS = [
 function AdminLayout() {
   const client = useQueryClient();
   const session = useQuery({
-    queryKey: ["admin", "session"],
-    queryFn: () => api<Session>("/admin/session"),
+    queryKey: SESSION,
+    queryFn: async () => {
+      const before = client.getQueryData<{ signedIn: boolean; ended: boolean }>(SESSION);
+      const next = await api<Session>("/admin/session");
+      const ended = !next.signedIn && before !== undefined && (before.signedIn || before.ended);
+      // Back in, perhaps from another tab. What failed meanwhile is asked for again.
+      if (next.signedIn && before?.ended) {
+        void client.invalidateQueries({
+          queryKey: ["admin"],
+          predicate: (q) => q.queryKey[1] !== SESSION[1],
+        });
+      }
+      return { ...next, ended };
+    },
+    // Asked again whenever somebody comes back to this window.
+    staleTime: 0,
   });
   const signOut = useMutation({
     mutationFn: () => api("/admin/logout", "POST", {}),
@@ -62,21 +77,26 @@ function AdminLayout() {
 
   if (session.isPending) return null;
   if (session.data) setTimeZone(session.data.timeZone);
-  if (!session.data?.signedIn) return <SignIn session={session.data} />;
-  return (
+  const ended = session.data?.ended ?? false;
+  if (!session.data?.signedIn && !ended) return <SignIn session={session.data} />;
+  const who = session.data?.who;
+  const page = (
     <>
       <header className="border-b bg-card">
         <div className="shell flex min-h-14 flex-wrap items-center gap-x-6 gap-y-1 py-2">
           <Link to="/" className="text-lg font-bold tracking-tight" title="Open the public page">
             {SITE.name}
           </Link>
-          <nav aria-label="Admin" className="flex gap-1 max-sm:order-last max-sm:w-full">
+          <nav
+            aria-label="Admin"
+            className="flex flex-wrap gap-1 max-sm:order-last max-sm:-mx-2 max-sm:w-[calc(100%+1rem)] max-sm:gap-0"
+          >
             {TABS.map(([to, label]) => (
               <Link
                 key={to}
                 to={to}
                 activeOptions={{ exact: to === "/admin" }}
-                className="rounded-md px-2.5 py-1.5 text-muted-foreground hover:text-foreground data-[status=active]:bg-muted data-[status=active]:font-semibold data-[status=active]:text-foreground"
+                className="rounded-md px-2.5 py-1.5 text-muted-foreground hover:text-foreground data-[status=active]:bg-muted data-[status=active]:font-semibold data-[status=active]:text-foreground max-sm:px-2"
               >
                 {label}
               </Link>
@@ -90,7 +110,7 @@ function AdminLayout() {
             >
               <UserRound aria-hidden />
               <span className="sr-only">Signed in as </span>
-              <span className="max-w-40 truncate max-sm:sr-only">{session.data.who}</span>
+              <span className="max-w-40 truncate max-sm:sr-only">{who}</span>
             </Link>
             <ThemeToggle toDark="Use dark theme" toLight="Use light theme" />
             <Button variant="ghost" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
@@ -103,13 +123,20 @@ function AdminLayout() {
         <Outlet />
       </main>
       <footer className="shell border-t py-5 text-sm text-muted-foreground">
-        <Credit by="by" /> <span className="data">v{session.data.version}</span>
+        <Credit by="by" /> <span className="data">v{session.data?.version}</span>
       </footer>
+    </>
+  );
+  return (
+    <>
+      {ended && <SignIn session={session.data} ended />}
+      {/* Kept while somebody signs in again, or what they had typed would be lost. */}
+      <div hidden={ended}>{page}</div>
     </>
   );
 }
 
-function SignIn({ session }: { session: Session | undefined }) {
+function SignIn({ session, ended }: { session: Session | undefined; ended?: boolean }) {
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,14 +160,25 @@ function SignIn({ session }: { session: Session | undefined }) {
   return (
     <main className="mx-auto grid min-h-[80dvh] max-w-sm content-center px-4">
       <h1 className="text-2xl font-bold">Admin</h1>
+      {ended && (
+        <p role="status" className="mt-3">
+          Your session has ended. Keep this tab open: what you had typed is still here, and comes
+          back when you sign in again.
+        </p>
+      )}
       {reason && SIGN_IN_ERRORS[reason] && (
         <p role="alert" className="mt-3 text-destructive">
           {SIGN_IN_ERRORS[reason]}
         </p>
       )}
       {provider && (
-        <a href="/api/admin/oidc/start" className={buttonVariants({ className: "mt-4" })}>
+        <a
+          href="/api/admin/oidc/start"
+          target={ended ? "_blank" : undefined}
+          className={buttonVariants({ className: "mt-4" })}
+        >
           Sign in with {provider}
+          {ended && " in a new tab"}
         </a>
       )}
       {session?.password && (

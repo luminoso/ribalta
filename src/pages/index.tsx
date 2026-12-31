@@ -1,6 +1,6 @@
 import type { EventItem, EventsResponse } from "@shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { EventSheet } from "@/components/event-sheet";
 import { EventsTable, type Sort } from "@/components/events-table";
@@ -26,7 +26,7 @@ import {
 } from "@/lib/events";
 import { useI18n, usePageTitle } from "@/lib/i18n";
 import { readPrefs, savePrefs } from "@/lib/prefs";
-import { cn } from "@/lib/utils";
+import { cn, smooth } from "@/lib/utils";
 import { useVisit } from "@/lib/visit";
 
 export const Route = createFileRoute("/")({
@@ -87,6 +87,7 @@ function EventsPage() {
   useVisit();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const { history } = useRouter();
   const now = today();
   const { data, dataUpdatedAt, error, refetch, isPending } = useQuery({
     queryKey: ["events"],
@@ -129,7 +130,7 @@ function EventsPage() {
       requestAnimationFrame(() => {
         const rows = [...document.querySelectorAll<HTMLElement>("[data-day]")];
         const target = rows.find((r) => (r.dataset.day ?? "") >= day) ?? rows.at(-1);
-        target?.scrollIntoView({ block: "start", behavior: "smooth" });
+        target?.scrollIntoView({ block: "start", behavior: smooth() });
       });
     },
     [setSort],
@@ -223,9 +224,12 @@ function EventsPage() {
         event={data?.events.find((e) => e.id === search.event)}
         open={Boolean(data && search.event)}
         now={now}
-        onClose={() =>
-          void navigate({ search: ({ event: _, ...s }) => s, replace: true, resetScroll: false })
-        }
+        onClose={() => {
+          // Opened from the list, so the list is one step back. From a link there is nothing behind.
+          if (history.location.state.opened) history.back();
+          else
+            void navigate({ search: ({ event: _, ...s }) => s, replace: true, resetScroll: false });
+        }}
       />
     </div>
   );

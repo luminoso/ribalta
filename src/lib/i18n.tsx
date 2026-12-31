@@ -28,6 +28,11 @@ const en = {
   notFound: "This page does not exist",
   notFoundHelp: "The address may have changed.",
   seeEvents: "See the events",
+  broken: "This page could not be shown",
+  brokenHelp: "Reload it to try again. If that does not help, your browser may be too old.",
+  reload: "Reload",
+  /** Read aloud before the short messages at the bottom. */
+  messages: "Messages",
 
   skip: "Skip to the events",
   heading: SITE.area ? `Upcoming events in and around ${SITE.area}` : "Upcoming events",
@@ -41,7 +46,8 @@ const en = {
   empty: "No events yet",
   emptyHelp: "Nothing has been collected so far. The first reading takes a few minutes.",
   noMatch: "No events match these filters",
-  noMatchHelp: (n: number) => `There are ${n} events in total. Remove a filter to see more.`,
+  noMatchHelp: (n: number) =>
+    `There ${n === 1 ? "is 1 event" : `are ${n} events`} in total. Remove a filter to see more.`,
   clearFilters: "Clear filters",
 
   ribbon: "Events per day. Arrow keys choose a day, Enter goes to it",
@@ -182,6 +188,11 @@ const pt: typeof en = {
   notFound: "Esta página não existe",
   notFoundHelp: "O endereço pode ter mudado.",
   seeEvents: "Ver os eventos",
+  broken: "Não foi possível mostrar esta página",
+  brokenHelp:
+    "Recarregue-a para tentar outra vez. Se não resultar, o browser pode ser demasiado antigo.",
+  reload: "Recarregar",
+  messages: "Mensagens",
 
   skip: "Saltar para os eventos",
   heading: SITE.area ? `Próximos eventos em ${SITE.area} e arredores` : "Próximos eventos",
@@ -194,7 +205,8 @@ const pt: typeof en = {
   empty: "Ainda não há eventos",
   emptyHelp: "Ainda não foi recolhido nada. A primeira leitura demora alguns minutos.",
   noMatch: "Nenhum evento com estes filtros",
-  noMatchHelp: (n) => `Há ${n} eventos no total. Retire um filtro para ver mais.`,
+  noMatchHelp: (n) =>
+    `Há ${plural(n, "evento", "eventos")} no total. Retire um filtro para ver mais.`,
   clearFilters: "Limpar filtros",
 
   ribbon: "Eventos por dia. Setas para escolher o dia, Enter para ir para lá",
@@ -319,6 +331,8 @@ const LANGUAGES = {
 /** The address wins, then the saved choice, then what the server picked from the browser. */
 function firstLang(): Lang {
   const asked = new URLSearchParams(location.search).get("lang");
+  // The address loses it on the first change of a filter. An own choice made before stays.
+  if (isLang(asked) && !readPrefs().lang) savePrefs({ lang: asked });
   const found = [asked, readPrefs().lang, document.documentElement.lang.slice(0, 2)].find(isLang);
   return found ?? "en";
 }

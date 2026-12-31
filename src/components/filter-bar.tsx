@@ -95,6 +95,7 @@ function FilterMenu({
         <ChevronDown className="text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent
+        aria-label={label}
         align="start"
         className="max-h-[60vh] w-64 gap-0 overflow-y-auto p-1.5 text-[15px]"
       >
@@ -272,7 +273,11 @@ export function FilterBar({
             {t.when[filters.when]}
             <ChevronDown className="text-muted-foreground" />
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-56 gap-0 p-1.5 text-[15px]">
+          <PopoverContent
+            aria-label={t.period}
+            align="start"
+            className="w-56 gap-0 p-1.5 text-[15px]"
+          >
             <PeriodList value={filters.when} onChange={(when) => set({ when })} />
           </PopoverContent>
         </Popover>
@@ -289,7 +294,11 @@ export function FilterBar({
             {shownOnly > 0 && <span className="data">({shownOnly})</span>}
             <ChevronDown className="text-muted-foreground" />
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-52 gap-0 p-1.5 text-[15px]">
+          <PopoverContent
+            aria-label={t.show}
+            align="start"
+            className="w-52 gap-0 p-1.5 text-[15px]"
+          >
             {switches}
           </PopoverContent>
         </Popover>

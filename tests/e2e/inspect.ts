@@ -48,7 +48,7 @@ export async function inspect(page: Page): Promise<string[]> {
       .map((element) => element.outerHTML.slice(0, 120));
   });
   if (wide.length > 0) problems.push(`wider than the screen: ${wide.join(" | ")}`);
-  const headings = await page.locator("h1").count();
+  const headings = await page.locator("h1:visible").count();
   if (headings !== 1) problems.push(`${headings} h1 headings, where a page has one`);
   const { violations } = await new AxeBuilder({ page })
     // Off by default. Who controls the browser by voice says the words they see.

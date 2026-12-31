@@ -65,7 +65,7 @@ The log is gone when the container is recreated. Then make a new password. This 
 docker exec ribalta reset-password
 ```
 
-To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. It then replaces the generated one.
+To choose your own, set `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. The short `compose.yaml` above does not read `.env`: use the one in this repository for this and every other setting below. It then replaces the generated one.
 
 ### Your own instance
 
@@ -252,7 +252,7 @@ Your name at the top of the admin area opens `/admin/sessions`, which lists ever
 
 ## Languages
 
-English is the default. The public pages use the first language on the browser's list that is English or Portuguese. The header has a switch, and the choice is remembered for a year, like the filters. `?lang=pt` or `?lang=en` in the address forces one, which also works for `/feed.xml`. Notifications follow the reader's choice too. The admin area is in English only.
+English is the default. The public pages use the first language on the browser's list that is English or Portuguese. The header has a switch, and the choice is remembered for a year, like the filters. `?lang=pt` or `?lang=en` in the address forces one, which also works for `/feed.xml`. For a reader who never used the switch, it is remembered as well. Notifications follow the reader's choice too. The admin area is in English only.
 
 Event titles and descriptions stay as the venue wrote them.
 
@@ -264,7 +264,7 @@ The event list is also in the page's plain HTML, so changedetection.io and simil
 
 ## Sites that block bots
 
-Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All sixteen built-in sources answered plain requests in December 2026.
+Each source is fetched directly, always through [Byparr](https://github.com/ThePhaseless/Byparr), or automatically. Automatic sends a plain request and turns to Byparr only if the site blocks it or no events are found. All eighteen built-in sources answered plain requests in December 2026.
 
 `BYPARR_URL` can point at an instance you already run. If you have none, add one:
 
@@ -421,7 +421,7 @@ The checks open every page in a browser, on a phone and on a desktop, light and 
 Nobody has to remember to update the dependencies:
 
 - **Monday:** Dependabot looks for new versions and opens pull requests, which are tested like any other. A new version has to be a week old first. Security fixes do not wait.
-- **Tuesday:** `update.yml` merges the minor and patch updates that passed. Then it builds the image with the newest Node and Alpine packages and compares it with the last release. If anything changed, it releases a patch version with the list in the changelog. If nothing did, there is no release.
+- **Tuesday:** `update.yml` merges the minor and patch updates that passed. Then it builds the image with the newest Node and Alpine packages and compares it with the last release. It stops when `main` has work of a person that is not released, or when the last release is a pre-release. If anything changed, it releases a patch version with the list in the changelog. If nothing did, there is no release.
 
 Three things wait for you:
 

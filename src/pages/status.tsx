@@ -69,7 +69,7 @@ function StatusPage() {
             </p>
 
             <div className="mt-8">
-              <table className="w-full text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-4 [&_td]:align-top md:[&_td]:pr-6 [&_th]:pr-6 [&_th]:pb-2 [&_th]:font-semibold">
+              <table className="w-full text-left [&_td]:border-t [&_td]:py-3 [&_td]:pr-3 [&_td]:align-top md:[&_td]:pr-6 [&_th]:pr-3 [&_th]:pb-2 [&_th]:font-semibold md:[&_th]:pr-6">
                 <thead>
                   <tr>
                     <th scope="col">{t.source}</th>

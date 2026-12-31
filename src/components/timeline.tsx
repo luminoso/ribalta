@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { groupByDay, isWeekend, newness, type Entry } from "@/lib/events";
+import { groupBy, groupByDay, isWeekend, newness, type Entry } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { FameLine, NewLabel, Poster, SoldOutLabel } from "./event-bits";
@@ -20,6 +20,7 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
             to="/"
             search={(s) => ({ ...s, event: e.id })}
             resetScroll={false}
+            state={{ opened: true }}
             className={cn(
               "after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary",
               soldOut && "text-muted-foreground",
@@ -63,10 +64,10 @@ function Row({ entry: { event: e, session }, now }: { entry: Entry; now: string 
 
 export function Timeline({ entries, now }: { entries: Entry[]; now: string }) {
   const { t, f } = useI18n();
-  const months = Map.groupBy(groupByDay(entries), (d) => d.day.slice(0, 7));
+  const months = groupBy(groupByDay(entries), (d) => d.day.slice(0, 7));
   return (
     <div>
-      {[...months].map(([month, days]) => (
+      {months.map(([month, days]) => (
         <section key={month} aria-label={f.monthLong(`${month}-01`)}>
           <h2 className="sticky top-(--sticky-top) z-10 border-b bg-background pt-4 pb-1.5 text-lg font-bold first-letter:uppercase">
             {f.monthLong(`${month}-01`)}

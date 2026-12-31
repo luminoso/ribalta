@@ -108,6 +108,7 @@ export function EventsTable({
                   to="/"
                   search={(s) => ({ ...s, event: e.id })}
                   resetScroll={false}
+                  state={{ opened: true }}
                   className={cn(
                     "font-semibold group-hover:underline after:absolute after:inset-0",
                     soldOut && "text-muted-foreground",

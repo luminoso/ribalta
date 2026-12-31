@@ -2,6 +2,29 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+After this update the first reading takes longer, because it opens most events' own pages once.
+
+### Fixed
+
+- A show that moves to another hour on the same day is corrected at the next reading, when the venue's list says the hour. Before, it took up to a week, and sources without rules for the event's page kept the old hour. Where only the event's own page has the hour, it still takes up to a week.
+- A date that does not exist, such as `2027-00-00`, no longer takes the front page and the feed away.
+- A venue's page or poster that is far too large is given up while it downloads. Before, it could use up the memory and stop the site. Text made to be slow to read no longer holds everything up either.
+- When a session ends while an admin is typing, what they typed is still there after they sign in again. With Authelia, signing in then opens a new tab.
+- A disk that fills up no longer stops the site when a reading or a backup cannot be saved. When the site cannot start for that reason, the log says so.
+- Importing a backup from another server no longer leaves that server's password behind.
+- The list and "Added" open again in older browsers, such as Safari 16. If a page cannot be shown, it says so in the reader's language.
+- Back works at the first press after closing an event.
+- `?lang=pt` in a link lasts after a filter is changed.
+- "Added" says when it is loading and when there is nothing.
+- An error while a source is open no longer closes its page.
+- With the keyboard, the ribbon of days shows when it is selected, and the filter menus have names for screen readers. Scrolling respects the setting for less motion, no page is wider than a small phone, and the red buttons are easier to read in the dark theme.
+
+### Changed
+
+- Pages are put together faster when there are many events: about a third of the time with 1,000.
+
 ## [0.16.0] - 2026-12-31
 
 ### Added

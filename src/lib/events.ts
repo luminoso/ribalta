@@ -132,6 +132,16 @@ export function filterEntries(entries: Entry[], f: Filters, now: string): Entry[
   });
 }
 
+/** Map.groupBy, which Safari before 17.4 does not have. */
+export function groupBy<T>(items: T[], keyOf: (item: T) => string): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return [...groups];
+}
+
 export function groupByDay(entries: Entry[]): { day: string; entries: Entry[] }[] {
   const days: { day: string; entries: Entry[] }[] = [];
   for (const entry of entries) {

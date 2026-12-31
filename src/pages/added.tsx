@@ -6,7 +6,7 @@ import { FameLine, NewLabel, Poster, SoldOutLabel } from "@/components/event-bit
 import { EventSheet } from "@/components/event-sheet";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { api } from "@/lib/api";
-import { newness, today } from "@/lib/events";
+import { groupBy, newness, today } from "@/lib/events";
 import { useI18n, usePageTitle } from "@/lib/i18n";
 import { useVisit } from "@/lib/visit";
 
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/added")({ component: AddedPage });
 
 function AddedPage() {
   const { t, f, category } = useI18n();
-  const { data, error } = useQuery({
+  const { data, error, isPending } = useQuery({
     queryKey: ["events"],
     queryFn: () => api<EventsResponse>("/events"),
   });
@@ -23,7 +23,7 @@ function AddedPage() {
   const now = today();
   usePageTitle(t.recentlyAdded);
   useVisit();
-  const days = [...Map.groupBy(data?.events ?? [], (e) => e.firstSeen)].sort(([a], [b]) =>
+  const days = groupBy(data?.events ?? [], (e) => e.firstSeen).sort(([a], [b]) =>
     b.localeCompare(a),
   );
 
@@ -34,6 +34,16 @@ function AddedPage() {
         <h1 className="text-3xl font-bold">{t.recentlyAdded}</h1>
         <p className="mt-2 max-w-[65ch] text-lg text-muted-foreground">{t.addedIntro}</p>
         {error && <p className="mt-4 text-destructive">{t.loadFailed}</p>}
+        {isPending && (
+          <p role="status" className="mt-8">
+            {t.loading}
+          </p>
+        )}
+        {data?.events.length === 0 && (
+          <p className="mt-8">
+            {t.empty}. {t.emptyHelp}
+          </p>
+        )}
         {days.map(([day, events]) => (
           <section key={day} className="mt-8">
             <h2 className="flex flex-wrap items-baseline gap-x-3 border-b pb-1.5 text-lg font-bold">

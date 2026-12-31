@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { addDays, isWeekend, type Entry } from "@/lib/events";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { cn, smooth } from "@/lib/utils";
 
 /** Narrow screens scroll sideways, so a finger can hit a week. Wide ones show every day at once. */
 const minColumn = (width: number) => (width < 640 ? 6.5 : 3);
@@ -69,7 +69,7 @@ export function Ribbon({
     if (!el || currentIndex < 0 || hover !== null || total <= width) return;
     const x = currentIndex * column;
     if (x < el.scrollLeft + 24 || x > el.scrollLeft + width - 48) {
-      el.scrollTo({ left: x - width / 4, behavior: "smooth" });
+      el.scrollTo({ left: x - width / 4, behavior: smooth() });
     }
   }, [currentIndex, column, total, width, hover]);
 
@@ -137,7 +137,7 @@ export function Ribbon({
             aria-valuemax={days.length - 1}
             aria-valuenow={cursor ?? Math.max(0, currentIndex)}
             aria-valuetext={label(cursor ?? Math.max(0, currentIndex))}
-            className="relative h-[72px] cursor-pointer select-none sm:h-[88px]"
+            className="relative h-[72px] cursor-pointer select-none focus-visible:-outline-offset-2 sm:h-[88px]"
             style={{ width: total }}
             onPointerMove={(e) => e.pointerType === "mouse" && setHover(indexAt(e))}
             onPointerLeave={() => setHover(null)}

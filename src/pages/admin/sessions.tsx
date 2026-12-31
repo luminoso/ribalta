@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { LoadError, PageTitle } from "@/components/admin-bits";
 import { Button } from "@/components/ui/button";
 import { stamp } from "@/lib/admin";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/sessions")({ component: Sessions });
 
@@ -26,7 +26,12 @@ function Sessions() {
     mutationFn: () => api("/admin/sessions", "DELETE"),
     // This browser is signed out too, and nothing it has loaded should stay.
     onSuccess: () => location.reload(),
-    onError: (e) => toast.error(`Nobody was signed out. ${e.message}`),
+    onError: (e) => {
+      // This one had ended already, and the sign-in page says so.
+      if (!(e instanceof ApiError && e.status === 401)) {
+        toast.error(`Nobody was signed out. ${e.message}`);
+      }
+    },
   });
   const current = data?.find((s) => s.current);
   const provider = data?.find((s) => s.provider)?.provider;

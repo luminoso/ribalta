@@ -49,8 +49,8 @@ function SourcePage() {
     refetchOnWindowFocus: false,
   });
   if (id === "new") return <Editor key="new" source={null} />;
-  if (error) return <LoadError error={error} />;
-  return data ? <Editor key={data.id} source={data} /> : null;
+  // One failed question later on must not take away what is being edited.
+  return data ? <Editor key={data.id} source={data} /> : <LoadError error={error} />;
 }
 
 function Labelled({
