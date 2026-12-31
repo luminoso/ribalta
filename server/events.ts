@@ -3,6 +3,7 @@ import { z } from "zod";
 import { About, Category, Json, Session, Status } from "../shared/schemas.ts";
 import { nextSession, type EventItem, type SourceEvent } from "../shared/types.ts";
 import { briefOf } from "./brief.ts";
+import { remembered } from "./db.ts";
 import { lisbonNow } from "./env.ts";
 import { isReal, sameStart } from "./scrape/dates.ts";
 import { fold } from "./wiki.ts";
@@ -74,9 +75,9 @@ const byNext = (today: string) => {
 };
 
 /** Everything still to come that at least one source still lists. */
-export const upcomingEvents = (db: DatabaseSync): EventItem[] => joinedEvents(db).shown;
+export const upcomingEvents = (db: DatabaseSync) => joinedEvents(db).shown;
 
-function joinedEvents(db: DatabaseSync): { shown: EventItem[]; copies: Map<number, EventItem> } {
+const joinedEvents = remembered((db) => {
   const today = lisbonNow().slice(0, 10);
   const events = db
     .prepare(
@@ -94,8 +95,9 @@ function joinedEvents(db: DatabaseSync): { shown: EventItem[]; copies: Map<numbe
     .filter((e) => e.sessions.length > 0);
   const { kept, copies } = withoutCopies(events);
   kept.sort(byNext(today));
-  return { shown: kept, copies };
-}
+  const shown: readonly EventItem[] = kept;
+  return { shown, copies };
+});
 
 const ListedRow = z.object({
   key: z.string(),

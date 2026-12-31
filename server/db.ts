@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { z } from "zod";
 import { messageOf } from "../shared/errors.ts";
-import { config } from "./env.ts";
+import { config, lisbonNow } from "./env.ts";
 import { MIGRATIONS } from "./migrations.ts";
 import { DEFAULT_SOURCES } from "./sources.ts";
 
@@ -23,6 +23,35 @@ const Count = z.object({ n: z.number() });
 /** For a question that answers with one number, called n. */
 export const count = (db: DatabaseSync, sql: string, ...values: SQLInputValue[]) =>
   Count.parse(db.prepare(sql).get(...values)).n;
+
+const DataVersion = z.object({ data_version: z.number() });
+/** Writes that change nothing readers see. */
+const quiet = new WeakMap<DatabaseSync, number>();
+export const quietly = (db: DatabaseSync, changes: number | bigint) =>
+  quiet.set(db, (quiet.get(db) ?? 0) + Number(changes));
+
+/** SQLite only misses a change that was read before it was taken back. This corrects that one too. */
+const MAX_AGE_MS = 5 * 60_000;
+
+/**
+ * Remembers what `make` gives until something is written, by this program or another one, or the
+ * day changes. SQLite counts the writes itself, so nobody has to remember to clear anything. What
+ * it gives is shared, so do not change it.
+ */
+export function remembered<T>(make: (db: DatabaseSync) => T): (db: DatabaseSync) => T {
+  const kept = new WeakMap<DatabaseSync, { state: string; at: number; value: T }>();
+  return (db) => {
+    const { n } = Count.parse(db.prepare("SELECT total_changes() AS n").get());
+    const { data_version: others } = DataVersion.parse(db.prepare("PRAGMA data_version").get());
+    const state = [n - (quiet.get(db) ?? 0), others, lisbonNow().slice(0, 10)].join();
+    const now = Date.now();
+    const last = kept.get(db);
+    if (last?.state === state && now - last.at < MAX_AGE_MS) return last.value;
+    const value = make(db);
+    kept.set(db, { state, at: now, value });
+    return value;
+  };
+}
 
 /**
  * Keeps the database as it was before an update changes it. There is one such copy at most. A second

@@ -20,6 +20,7 @@ delete process.env.OPENROUTER_API_KEY;
 const { DEFAULT_SOURCES } = await import("../server/sources.ts");
 const { config } = await import("../server/env.ts");
 const { openDb, readSetting } = await import("../server/db.ts");
+const { upcomingEvents } = await import("../server/events.ts");
 const { browserLang, createApp } = await import("../server/app.ts");
 const { createSession, newPassword } = await import("../server/auth.ts");
 const { PROVIDERS } = await import("../server/providers.ts");
@@ -522,8 +523,10 @@ test("counting visits cannot fill the disk", async () => {
   });
   for (let n = 0; n < 250; n++) assert.equal((await visit("10.0.0.1", `B${n}`)).status, 204);
   assert.deepEqual(counted(), { visitors: 200, views: 200 });
+  const list = upcomingEvents(db);
   await visit("10.0.0.1", "B1");
   await visit("10.0.0.2", "B1");
+  assert.equal(upcomingEvents(db), list, "and the list of events is not made again for them");
   assert.deepEqual(
     counted(),
     { visitors: 201, views: 202 },

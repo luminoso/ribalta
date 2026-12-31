@@ -4,7 +4,7 @@ import { CATEGORY_LABELS, createFormat, SERVER_TEXT, type Lang } from "../shared
 import { CHANGE_KINDS, nextSession } from "../shared/types.ts";
 import { ChangeLog, Json } from "../shared/schemas.ts";
 import type { EventItem, PublicStatus } from "../shared/types.ts";
-import { count } from "./db.ts";
+import { count, remembered } from "./db.ts";
 import { config, lisbonNow } from "./env.ts";
 import { MAX_MISSES, upcomingEvents } from "./events.ts";
 import { siteInfo } from "./site.ts";
@@ -59,6 +59,17 @@ function linkPreview(db: DatabaseSync, event: EventItem | undefined, lang: Lang,
   );
 }
 
+const itemsIn = (lang: Lang) =>
+  remembered((db) =>
+    upcomingEvents(db)
+      .map(
+        (e) =>
+          `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e, lang))}${e.brief[lang] ? `<br>${escape(e.brief[lang])}` : ""}</li>`,
+      )
+      .join("\n"),
+  );
+const ITEMS = { en: itemsIn("en"), pt: itemsIn("pt") };
+
 /**
  * The page is drawn by JavaScript. This gives everything else (feed readers, search engines,
  * changedetection.io) the same list in plain HTML, and sets the head in the reader's language.
@@ -72,14 +83,8 @@ export function renderPage(
 ): string {
   const text = SERVER_TEXT[lang];
   const events = upcomingEvents(db);
-  const items = events
-    .map(
-      (e) =>
-        `<li><a href="${escape(e.url)}">${escape(e.title)}</a>${e.subtitle ? `, ${escape(e.subtitle)}` : ""}<br>${escape(line(e, lang))}${e.brief[lang] ? `<br>${escape(e.brief[lang])}` : ""}</li>`,
-    )
-    .join("\n");
   const site = siteInfo(db);
-  const list = `<noscript><h1>${escape(text.list(site.area))}</h1><ul>${items}</ul></noscript>`;
+  const list = `<noscript><h1>${escape(text.list(site.area))}</h1><ul>${ITEMS[lang](db)}</ul></noscript>`;
   // Functions, because "$&" in a replacement text would mean something.
   return html
     .replace('<html lang="en">', lang === "pt" ? '<html lang="pt-PT">' : '<html lang="en">')

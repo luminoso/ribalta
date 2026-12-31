@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { adminLog } from "../server/audit.ts";
 import { createApp } from "../server/app.ts";
-import { openDb } from "../server/db.ts";
+import { openDb, quietly, remembered } from "../server/db.ts";
 import { upkeep } from "../server/maintenance.ts";
 
 const count = (db: ReturnType<typeof openDb>, table: string) =>
@@ -77,4 +77,35 @@ test("/healthz fails when a table is gone or the folder is read-only, and recove
   assert.equal(await status(), 503);
   db.close();
   assert.equal(await status(), 503);
+});
+
+test("what is remembered is made again after any write, on another day, or in five minutes", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-10T12:00:00Z") });
+  const path = join(mkdtempSync(join(tmpdir(), "le-")), "events.db");
+  const db = openDb(path);
+  let made = 0;
+  const get = remembered(() => ++made);
+  const isNew = (why: string) => {
+    const before = made;
+    assert.equal(get(db), before + 1, why);
+    assert.equal(get(db), before + 1, `${why}, once`);
+  };
+  isNew("the first time");
+  db.exec("UPDATE sources SET name = 'x' WHERE id = 'teatroaveirense'");
+  isNew("a change");
+  const other = openDb(path);
+  other.exec("UPDATE sources SET name = 'y'");
+  isNew("another program");
+  other.close();
+  db.exec("DELETE FROM sources");
+  isNew("everything deleted");
+  const visit = db.prepare("INSERT INTO visits (day, visitor) VALUES ('2027-01-10', 'a')").run();
+  quietly(db, visit.changes);
+  assert.equal(get(db), made, "a visit changes nothing");
+  t.mock.timers.setTime(Date.parse("2027-01-10T23:58:00Z"));
+  isNew("much later");
+  t.mock.timers.setTime(Date.parse("2027-01-11T00:00:10Z"));
+  isNew("another day");
+  const before = made;
+  assert.equal(get(openDb(":memory:")), before + 1, "each database has its own");
 });

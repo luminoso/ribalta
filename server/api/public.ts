@@ -4,7 +4,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { EventsResponse } from "../../shared/types.ts";
 import { network } from "../auth.ts";
-import { count } from "../db.ts";
+import { count, quietly } from "../db.ts";
 import { config, lisbonNow } from "../env.ts";
 import { upcomingEvents } from "../events.ts";
 import { atomFeed, publicStatus } from "../public.ts";
@@ -53,7 +53,7 @@ export function publicRoutes(db: DatabaseSync, timers: Timers) {
     );
     c.header("Cache-Control", "no-cache");
     return c.json({
-      events: upcomingEvents(db),
+      events: [...upcomingEvents(db)],
       updatedAt: last.at,
       area: siteInfo(db).area,
       version: config.version,
@@ -99,13 +99,15 @@ export function publicRoutes(db: DatabaseSync, timers: Timers) {
     const { changes } = db
       .prepare("UPDATE visits SET views = views + 1 WHERE day = ? AND visitor = ?")
       .run(day, visitor);
+    quietly(db, changes);
     // The name of the browser is part of the hash, so one address could pretend to be many readers.
     if (
       changes === 0 &&
       mayBeNew(c) &&
       count(db, "SELECT count(*) AS n FROM visits WHERE day = ?", day) < MAX_VISITORS_A_DAY
     ) {
-      db.prepare("INSERT INTO visits (day, visitor) VALUES (?, ?)").run(day, visitor);
+      const added = db.prepare("INSERT INTO visits (day, visitor) VALUES (?, ?)").run(day, visitor);
+      quietly(db, added.changes);
     }
     return c.body(null, 204);
   });
